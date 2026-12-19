@@ -1,6 +1,7 @@
 package app.playerm
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -17,6 +18,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 val SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
+
+/** Một thông báo nổi. */
+data class Toast(val id: Long, val text: String, val error: Boolean, val ms: Long)
 
 val TABS = listOf("local" to "Trên máy", "pk" to "PikPak", "nas" to "NAS")
 
@@ -40,6 +44,14 @@ class AppState {
     var error by mutableStateOf<String?>(null)
     var query by mutableStateOf("")
     var reloadTick by mutableStateOf(0)
+    /** Tăng mỗi khi danh sách mới hiện ra, để các hàng trượt vào. */
+    var listGen by mutableStateOf(0)
+    var listShownAt = 0L
+    /** Hướng trượt của danh sách: 1 = sang phải / vào sâu, -1 = sang trái / lùi ra. */
+    var navDir by mutableStateOf(1)
+    /** Số lần tải hỏng liên tiếp ở thư mục hiện tại (để giãn thời gian tự thử lại). */
+    var fails by mutableStateOf(0)
+    private var failKey = ""
     var dataTick by mutableStateOf(0)
     private val cache = HashMap<String, List<Entry>>()
 
@@ -61,7 +73,31 @@ class AppState {
     var fullscreen by mutableStateOf(false)
     var typing by mutableStateOf(false)
     var dialog by mutableStateOf<Dlg?>(null)
-    var status by mutableStateOf("")
+    var statusText by mutableStateOf("")
+    val toasts = mutableStateListOf<Toast>()
+    private var toastSeq = 0L
+
+    /** Gán chữ vào đây để hiện thông báo (nổi trên video, hoặc thanh trên ở cách vẽ native). */
+    var status: String
+        get() = statusText
+        set(v) {
+            statusText = v
+            if (v.isNotEmpty()) notify(v)
+        }
+
+    fun notify(text: String, error: Boolean = looksLikeError(text)) {
+        val last = toasts.lastOrNull()
+        // Âm lượng đổi liên tục: sửa thông báo đang có thay vì chồng thêm.
+        if (last != null && text.startsWith("Âm lượng") && last.text.startsWith("Âm lượng")) {
+            toasts[toasts.lastIndex] = last.copy(text = text)
+            return
+        }
+        toasts += Toast(++toastSeq, text, error, if (error) 6500L else 3500L)
+        while (toasts.size > 3) toasts.removeAt(0)
+    }
+
+    private fun looksLikeError(t: String) =
+        t.startsWith("Không") || t.contains("lỗi", ignoreCase = true) || t.startsWith("VLC không")
     /** Lần cuối rê chuột trên video (để hiện lại lớp điều khiển). */
     var lastMove by mutableStateOf(0L)
 
@@ -76,12 +112,29 @@ class AppState {
     fun stackKey(t: String = tab): String = t + "|" + stack(t).joinToString("/") { it.nasId + ":" + it.loc }
 
     fun enter(e: Entry) {
+        navDir = 1
         stacks[tab] = stack() + e
         query = ""
     }
 
     fun goTo(depth: Int) {
+        navDir = -1
         stacks[tab] = stack().take(depth)
+    }
+
+    fun selectTab(id: String) {
+        if (id == tab) return
+        val from = TABS.indexOfFirst { it.first == tab }
+        val to = TABS.indexOfFirst { it.first == id }
+        navDir = if (to >= from) 1 else -1
+        tab = id
+        query = ""
+    }
+
+    private fun show(list: List<Entry>) {
+        listing = list
+        listShownAt = System.currentTimeMillis()
+        listGen++
     }
 
     fun refresh() {
@@ -100,7 +153,7 @@ class AppState {
         val t = tab
         val key = stackKey(t)
         cache[key]?.let {
-            listing = it
+            show(it)
             error = null
             loading = false
             return
@@ -112,10 +165,12 @@ class AppState {
             val folder = stack(t).lastOrNull()
             val r = withContext(Dispatchers.IO) { source(t).list(folder) }
             cache[key] = r
-            if (stackKey() == key) listing = r
+            fails = 0
+            if (stackKey() == key) show(r)
         } catch (ce: CancellationException) {
             throw ce
         } catch (e: Exception) {
+            if (failKey == key) fails++ else { failKey = key; fails = 1 }
             if (stackKey() == key) error = e.message ?: e.toString()
         } finally {
             if (stackKey() == key) loading = false

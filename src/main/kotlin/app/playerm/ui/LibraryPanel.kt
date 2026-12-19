@@ -16,12 +16,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,28 +51,7 @@ fun LibraryPanel(app: AppState, actions: Actions) {
     LaunchedEffect(app.stackKey(), app.reloadTick) { app.load() }
 
     Column(Modifier.width(300.dp).fillMaxHeight().background(Pal.surface)) {
-        // 3 tab
-        Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            for ((id, label) in TABS) {
-                val on = app.tab == id
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(if (on) Pal.accent else Pal.bg)
-                        .clickable { app.tab = id; app.query = "" }
-                        .padding(vertical = 7.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        label,
-                        color = if (on) Pal.text else Pal.muted,
-                        fontSize = 12.sp,
-                        fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
-                    )
-                }
-            }
-        }
+        PillTabs(TABS, app.tab) { app.selectTab(it) }
 
         PmField(
             value = app.query,
@@ -101,17 +85,20 @@ fun LibraryPanel(app: AppState, actions: Actions) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             val err = app.error
             when {
-                app.loading -> Note("Đang tải…")
+                app.loading -> SkeletonRows()
+                err != null && (app.tab == "nas" || (app.tab == "pk" && !err.startsWith("Chưa đăng nhập"))) ->
+                    ErrorPlug(err, app.fails) { app.refresh() }
                 err != null -> Column(Modifier.padding(12.dp)) {
                     Text(err, color = Pal.accent, fontSize = 12.sp)
                     Spacer(Modifier.height(8.dp))
-                    PmButton("Thử lại", { app.refresh() })
+                    if (app.tab == "pk") PmButton("Đăng nhập", { app.dialog = Dlg.PikPak }, primary = true)
+                    else PmButton("Thử lại", { app.refresh() })
                 }
                 else -> {
                     val items = app.listing.filter { app.query.isBlank() || it.name.contains(app.query.trim(), ignoreCase = true) }
                     if (items.isEmpty()) Note(emptyText(app))
                     else LazyColumn(Modifier.fillMaxSize().padding(horizontal = 4.dp)) {
-                        items(items, key = { it.key }) { e -> EntryRow(app, e) { if (e.dir) app.enter(e) else actions.play(e) } }
+                        itemsIndexed(items, key = { _, it -> it.key }) { i, e -> EntryRow(app, e, i) { if (e.dir) app.enter(e) else actions.play(e) } }
                     }
                 }
             }
@@ -163,12 +150,26 @@ private fun Note(text: String) {
 }
 
 @Composable
-private fun EntryRow(app: AppState, e: Entry, onClick: () -> Unit) {
+private fun EntryRow(app: AppState, e: Entry, index: Int, onClick: () -> Unit) {
     val isCur = !e.dir && app.current?.key == e.key
     val resume = if (e.dir) 0L else Settings.resume(e.key)
+    // Lucian #039: các hàng trượt vào lần lượt (45 ms) từ hướng vừa di chuyển. Hàng hiện ra do cuộn thì không trượt.
+    val fresh = System.currentTimeMillis() - app.listShownAt < 700 && index < 14
+    val appear = remember(app.listGen) { Animatable(if (fresh) 0f else 1f) }
+    LaunchedEffect(app.listGen) {
+        if (appear.value < 1f) {
+            delay(index * 45L)
+            appear.animateTo(1f, tween(550, easing = UxSpring))
+        }
+    }
+    val dir = app.navDir
     Row(
         Modifier
             .fillMaxWidth()
+            .graphicsLayer {
+                alpha = appear.value.coerceIn(0f, 1f)
+                translationX = (1f - appear.value) * dir * 36.dp.toPx()
+            }
             .clip(RoundedCornerShape(6.dp))
             .background(if (isCur) Pal.accent.copy(alpha = 0.2f) else Color.Transparent)
             .clickable(onClick = onClick)

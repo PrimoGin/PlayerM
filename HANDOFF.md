@@ -133,3 +133,15 @@ Sơn hỏi cách vẽ giao diện đè lên video. Em tìm phương án khác VL
 - Hạn chế: chưa xét tỉ lệ điểm ảnh không vuông (phim anamorphic có thể bị méo); mỗi khung hình chép vài lần trong bộ nhớ (1080p ổn, 4K nên dùng cách native).
 - **Sau build-12 (Sơn thử: video chạy):** sửa theo phản hồi: thanh tiêu đề Windows tối (DWM, `ui/WindowChrome.kt`), menu tối vẽ bằng Compose khi vẽ trực tiếp (`ui/MenuBar.kt`, danh sách menu dùng chung với menu Swing của cách native), toàn màn hình ở cách vẽ trực tiếp là cửa sổ riêng không viền (cửa sổ chính tạm ẩn), bắt rê/nhấn chuột ở lượt Initial trên cả khung video để lớp phủ chắc chắn hiện lại, ẩn con trỏ khi lớp phủ ẩn. Ctrl+O xử lý trong phím tắt.
 
+## 9. Giao diện kiểu PotPlayer + Lucian UX/UI — 19/12/2026, chưa dựng
+
+Sơn chọn: thanh tiêu đề tự vẽ kiểu PotPlayer, menu gộp vào nút "PlayerM ▾"; thanh điều khiển toàn màn có hoạt ảnh trượt lên/xuống; dùng các phần tử Lucian UX/UI (lucianlabs.dev/uxui-prompt, MIT, ghi giấy phép ở đầu mỗi file Compose đã chuyển):
+- `ui/TitleBar.kt`: cửa sổ không viền (chỉ ở cách vẽ trực tiếp). `WindowCtl` tự phóng to vừa vùng làm việc (không che thanh tác vụ), thu nhỏ, ghim (luôn trên cùng). Kéo thanh để di chuyển, nhấp đúp để phóng to, kéo khi đang phóng to thì trả kích thước cũ. `ResizeEdges`: mép 5 dp, góc 12 dp, tối thiểu 820×520. Mất Snap Layouts của Windows 11.
+- `ui/MenuBar.kt` (#475 Morphing popover): `MorphPopover`/`MorphItem` (bảng nở .5 s lò xo, mục nổi lên 45 ms mỗi mục), menu hai tầng "PlayerM ▾" và menu nút AI.
+- `ui/PillTabs.kt` (#039): viên hồng trượt giữa 3 tab; các hàng thư viện trượt vào theo hướng (`AppState.navDir`, `listGen`).
+- `ui/LibraryStates.kt` (#439 khung xương lấp lánh khi tải; #090 phích cắm khi NAS/PikPak mất kết nối, tự thử lại sau 5/10/20/40/60 s theo `AppState.fails`).
+- `ui/Toasts.kt` (#435): thông báo nổi chồng tối đa 3, thanh thời gian, rê chuột thì xoè ra và dừng đếm; âm lượng sửa thông báo đang có. `AppState.status = "…"` vẫn dùng được (tự đẩy thông báo).
+- `ui/BubbleSlider.kt` (#017): thanh tua (rê chuột xem trước thời điểm) và âm lượng có bong bóng nghiêng theo tốc độ kéo.
+- `ui/Motion.kt`: đường cong `UxEase`, `UxSpring`… lấy từ token Lucian.
+- Cách vẽ native giữ như cũ (khung Windows tối, menu Swing).
+

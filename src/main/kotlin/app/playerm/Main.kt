@@ -2,6 +2,7 @@ package app.playerm
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -33,7 +34,9 @@ import app.playerm.data.Settings
 import app.playerm.player.VideoPlayer
 import app.playerm.player.VlcSetup
 import app.playerm.ui.AppDialogs
-import app.playerm.ui.DarkMenuBar
+import app.playerm.ui.CustomTitleBar
+import app.playerm.ui.ResizeEdges
+import app.playerm.ui.WindowCtl
 import app.playerm.ui.DarkTitleBar
 import app.playerm.ui.MenuEntry
 import app.playerm.ui.Dlg
@@ -74,6 +77,7 @@ fun main() {
         }
 
         val menuList = remember { menus(app, actions) { quit() } }
+        val chrome = remember { WindowCtl { frameRef[0] } }
         // Cách vẽ trực tiếp: toàn màn hình là một cửa sổ riêng không viền, cửa sổ chính tạm ẩn.
         val directFs = player.direct && app.fullscreen
 
@@ -82,11 +86,13 @@ fun main() {
             title = app.current?.let { "PlayerM — ${it.name}" } ?: "PlayerM",
             state = winState,
             visible = !directFs,
+            // Cách vẽ trực tiếp: bỏ khung Windows, tự vẽ thanh tiêu đề kiểu PotPlayer.
+            undecorated = player.direct,
             onPreviewKeyEvent = { handleKey(it, app, actions) },
         ) {
             frameRef[0] = window
             LaunchedEffect(directFs) {
-                if (!directFs) {
+                if (!directFs && !player.direct) {
                     delay(80)
                     DarkTitleBar.apply(window)
                 }
@@ -104,8 +110,21 @@ fun main() {
                 if (!app.fullscreen) SwingMenu(menuList)
             }
             MaterialTheme(colors = PlayerMColors) {
-                Column(Modifier.fillMaxSize().background(Pal.bg)) {
-                    if (player.direct) DarkMenuBar(menuList)
+                if (player.direct) {
+                    Box(Modifier.fillMaxSize().background(Pal.bg).border(1.dp, Pal.line)) {
+                        Column(Modifier.fillMaxSize()) {
+                            CustomTitleBar(
+                                title = app.current?.name ?: "PlayerM",
+                                ctl = chrome,
+                                menus = menuList,
+                                onFullscreen = { actions.fs() },
+                                onClose = { quit() },
+                            )
+                            MainScreen(app, player, actions)
+                        }
+                        ResizeEdges(chrome, enabled = !chrome.maximized)
+                    }
+                } else {
                     MainScreen(app, player, actions)
                 }
             }

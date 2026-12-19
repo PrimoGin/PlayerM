@@ -1,5 +1,13 @@
 package app.playerm.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -132,34 +140,22 @@ fun PlayerPane(app: AppState, player: VideoPlayer, actions: Actions, modifier: M
                 }
 
                 // Chip phụ đề AI, góc trên trái
-                if (showOverlay || !app.playing) {
-                    Box(Modifier.align(Alignment.TopStart).padding(12.dp)) { AiChip(app, overlay = true) }
+                FadeDown(showOverlay || !app.playing, Modifier.align(Alignment.TopStart).padding(12.dp)) {
+                    AiChip(app, overlay = true)
                 }
 
-                // Thông báo nổi
-                if (app.status.isNotEmpty()) {
-                    Text(
-                        app.status,
-                        color = Pal.text,
-                        fontSize = 13.sp,
-                        maxLines = 2,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .padding(top = 14.dp)
-                            .widthIn(max = 560.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Pal.surface2.copy(alpha = 0.92f))
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                    )
-                }
+                // Thông báo nổi (Lucian #435)
+                ToastStack(
+                    app,
+                    Modifier.align(Alignment.BottomCenter).padding(bottom = if (overlayControls && (showOverlay || !app.playing)) 124.dp else 22.dp),
+                )
 
                 // Chỗ dành cho phụ đề AI (đợt 2)
                 SubtitleOverlay(app, Modifier.align(Alignment.BottomCenter).padding(bottom = if (overlayControls && showOverlay) 110.dp else 28.dp))
 
                 if (overlayControls) {
-                    if (showOverlay || !app.playing) {
-                        Box(Modifier.align(Alignment.BottomCenter)) { Controls(app, player, actions, Pal.surface.copy(alpha = 0.88f)) }
+                    SlideUp(showOverlay || !app.playing, Modifier.align(Alignment.BottomCenter)) {
+                        Controls(app, player, actions, Pal.surface.copy(alpha = 0.88f))
                     }
                 }
             } else {
@@ -272,24 +268,20 @@ private fun Controls(app: AppState, player: VideoPlayer, actions: Actions, bg: C
             val len = app.length
             val shown = if (app.dragging) (app.dragFrac * len).toLong() else app.time
             Text(fmtTime(shown), color = Pal.muted, fontSize = 12.sp)
-            Slider(
-                value = if (app.dragging) app.dragFrac else if (len > 0) (app.time.toFloat() / len).coerceIn(0f, 1f) else 0f,
-                onValueChange = { app.dragging = true; app.dragFrac = it },
-                onValueChangeFinished = {
+            BubbleSlider(
+                value = if (len > 0) (app.time.toFloat() / len).coerceIn(0f, 1f) else 0f,
+                enabled = has && len > 0,
+                label = { f -> fmtTime((f * len).toLong()) },
+                onChange = { app.dragging = true; app.dragFrac = it },
+                onFinish = { f ->
                     if (len > 0) {
-                        val target = (app.dragFrac * len).toLong()
+                        val target = (f * len).toLong()
                         app.time = target
                         player.seekTo(target)
                     }
                     app.dragging = false
                 },
-                enabled = has && len > 0,
-                colors = SliderDefaults.colors(
-                    thumbColor = Pal.accent,
-                    activeTrackColor = Pal.accent,
-                    inactiveTrackColor = Pal.text.copy(alpha = 0.2f),
-                ),
-                modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
+                modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
             )
             Text(fmtTime(len), color = Pal.muted, fontSize = 12.sp)
         }
@@ -305,17 +297,15 @@ private fun Controls(app: AppState, player: VideoPlayer, actions: Actions, bg: C
             PmButton("${app.speed}x", { actions.nextSpeed() })
             Spacer(Modifier.width(4.dp))
             Text("Âm lượng", color = Pal.muted, fontSize = 12.sp)
-            Slider(
-                value = app.volume.toFloat(),
-                onValueChange = { app.volume = it.toInt(); player.setVolume(app.volume) },
-                onValueChangeFinished = { Settings.volume = app.volume },
-                valueRange = 0f..200f,
-                colors = SliderDefaults.colors(
-                    thumbColor = Pal.accent2,
-                    activeTrackColor = Pal.accent2,
-                    inactiveTrackColor = Pal.text.copy(alpha = 0.2f),
-                ),
+            BubbleSlider(
+                value = app.volume / 200f,
+                enabled = true,
+                label = { f -> "${(f * 200).toInt()}%" },
+                onChange = { f -> app.volume = (f * 200).toInt(); player.setVolume(app.volume) },
+                onFinish = { f -> app.volume = (f * 200).toInt(); player.setVolume(app.volume); Settings.volume = app.volume },
                 modifier = Modifier.width(120.dp),
+                color = Pal.accent2,
+                hoverBubble = false,
             )
             Text("${app.volume}%", color = Pal.muted, fontSize = 12.sp, modifier = Modifier.width(40.dp))
             Spacer(Modifier.weight(1f))
@@ -327,26 +317,52 @@ private fun Controls(app: AppState, player: VideoPlayer, actions: Actions, bg: C
     }
 }
 
-/** Nút AI: ở cách vẽ trực tiếp mở menu nổi trên video; ở cách native mở hộp thoại (menu nổi sẽ bị video che). */
+/** Nút AI: ở cách vẽ trực tiếp mở menu nở (Lucian #475) phía trên nút; ở cách native mở hộp thoại (menu nổi sẽ bị video che). */
 @Composable
 private fun AiButton(app: AppState, player: VideoPlayer, actions: Actions) {
     var open by remember { mutableStateOf(false) }
+    val lift = with(LocalDensity.current) { 40.dp.roundToPx() }
     Box {
-        PmButton("AI", { if (player.direct) open = true else app.dialog = Dlg.Models }, on = app.aiOn)
-        DropdownMenu(
-            expanded = open,
-            onDismissRequest = { open = false },
-            modifier = Modifier.background(Pal.surface),
+        PmButton("AI", { if (player.direct) open = !open else app.dialog = Dlg.Models }, on = app.aiOn || open)
+        MorphPopover(
+            open = open,
+            onDismiss = { open = false },
+            alignment = Alignment.BottomEnd,
+            offset = IntOffset(10, -lift),
+            origin = TransformOrigin(1f, 1f),
         ) {
-            MenuText("Phụ đề AI (từ đợt 2)", muted = true)
-            DropdownMenuItem(onClick = { open = false; actions.ai() }) { MenuText(if (app.aiOn) "Tắt phụ đề AI" else "Bật phụ đề AI") }
-            DropdownMenuItem(onClick = { open = false; app.dialog = Dlg.Models }) { MenuText("Mô hình nhận giọng… (${app.asrModel})") }
-            DropdownMenuItem(onClick = { open = false; app.dialog = Dlg.Gemini }) { MenuText("Khoá Gemini…") }
-            MenuText("Phụ đề thường", muted = true)
-            DropdownMenuItem(onClick = { open = false; actions.cc() }) { MenuText(if (app.ccOn) "Tắt phụ đề (CC)" else "Bật phụ đề (CC)") }
-            DropdownMenuItem(onClick = { open = false; actions.subtitleFile() }) { MenuText("Nạp phụ đề từ file…") }
+            MorphLabel("Phụ đề AI (từ đợt 2)")
+            MorphItem(0, if (app.aiOn) "Tắt phụ đề AI" else "Bật phụ đề AI", "A") { open = false; actions.ai() }
+            MorphItem(1, "Mô hình nhận giọng…", app.asrModel) { open = false; app.dialog = Dlg.Models }
+            MorphItem(2, "Khoá Gemini…") { open = false; app.dialog = Dlg.Gemini }
+            MorphSeparator()
+            MorphLabel("Phụ đề thường")
+            MorphItem(3, if (app.ccOn) "Tắt phụ đề (CC)" else "Bật phụ đề (CC)") { open = false; actions.cc() }
+            MorphItem(4, "Nạp phụ đề từ file…") { open = false; actions.subtitleFile() }
         }
     }
+}
+
+/** Hiện/ẩn có trượt lên từ dưới (thanh điều khiển ở toàn màn hình). */
+@Composable
+private fun SlideUp(visible: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
+    AnimatedVisibility(
+        visible = visible,
+        modifier = modifier,
+        enter = slideInVertically(tween(380, easing = UxEase)) { it } + fadeIn(tween(260)),
+        exit = slideOutVertically(tween(320, easing = UxEase)) { it } + fadeOut(tween(240)),
+    ) { content() }
+}
+
+/** Hiện/ẩn có trượt nhẹ xuống và mờ dần (chip AI). */
+@Composable
+private fun FadeDown(visible: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
+    AnimatedVisibility(
+        visible = visible,
+        modifier = modifier,
+        enter = slideInVertically(tween(380, easing = UxEase)) { -it / 2 } + fadeIn(tween(260)),
+        exit = slideOutVertically(tween(320, easing = UxEase)) { -it / 2 } + fadeOut(tween(240)),
+    ) { content() }
 }
 
 @Composable
