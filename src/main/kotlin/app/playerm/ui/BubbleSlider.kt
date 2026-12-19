@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
@@ -149,6 +150,7 @@ fun BubbleSlider(
             Box(
                 Modifier
                     .offset { IntOffset((bx - bubbleW / 2f).roundToInt(), -bubbleH - 4.dp.roundToPx()) }
+                    .wrapContentSize(Alignment.TopStart, unbounded = true)
                     .onSizeChanged { bubbleW = it.width; bubbleH = it.height }
                     .graphicsLayer {
                         transformOrigin = TransformOrigin(0.5f, 1f)

@@ -144,11 +144,8 @@ fun PlayerPane(app: AppState, player: VideoPlayer, actions: Actions, modifier: M
                     AiChip(app, overlay = true)
                 }
 
-                // Thông báo nổi (Lucian #435)
-                ToastStack(
-                    app,
-                    Modifier.align(Alignment.BottomCenter).padding(bottom = if (overlayControls && (showOverlay || !app.playing)) 124.dp else 22.dp),
-                )
+                // Thông báo trên video (Lucian #459 Dynamic Island)
+                IslandOverlay(app, Modifier.align(Alignment.TopCenter).padding(top = 12.dp))
 
                 // Chỗ dành cho phụ đề AI (đợt 2)
                 SubtitleOverlay(app, Modifier.align(Alignment.BottomCenter).padding(bottom = if (overlayControls && showOverlay) 110.dp else 28.dp))

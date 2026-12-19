@@ -144,4 +144,5 @@ Sơn chọn: thanh tiêu đề tự vẽ kiểu PotPlayer, menu gộp vào nút 
 - `ui/BubbleSlider.kt` (#017): thanh tua (rê chuột xem trước thời điểm) và âm lượng có bong bóng nghiêng theo tốc độ kéo.
 - `ui/Motion.kt`: đường cong `UxEase`, `UxSpring`… lấy từ token Lucian.
 - Cách vẽ native giữ như cũ (khung Windows tối, menu Swing).
+- **Sau build-14 (Sơn thử):** thanh tiêu đề, menu, viên tab, khung xương, phích cắm, trượt điều khiển đều ổn. Sửa: bỏ hẳn nút ghim (Sơn ít dùng); bong bóng thanh trượt bị cắt chữ (đo kích thước thật bằng `wrapContentSize(unbounded)`); thông báo đổi từ #435 sang **#459 Dynamic Island** (`ui/Island.kt`): một viên thuốc đen giữa phía trên video, co giãn theo chữ, tự ẩn sau 2,5 s (lỗi 5 s), không xếp chồng, không thanh thời gian; âm lượng có vạch nhỏ chạy theo. `AppState.island`/`notify()`.
 

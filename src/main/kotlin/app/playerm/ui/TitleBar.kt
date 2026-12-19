@@ -135,7 +135,6 @@ fun CustomTitleBar(
         ) {
             Text(title, color = Pal.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 12.dp))
         }
-        ChromeButton(Glyph.Pin, on = ctl.pinned) { ctl.togglePin() }
         ChromeButton(Glyph.Min) { ctl.minimize() }
         ChromeButton(if (ctl.maximized) Glyph.Restore else Glyph.Max) { ctl.toggleMax() }
         ChromeButton(Glyph.Full) { onFullscreen() }

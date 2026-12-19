@@ -19,8 +19,8 @@ import kotlinx.coroutines.withContext
 
 val SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
 
-/** Một thông báo nổi. */
-data class Toast(val id: Long, val text: String, val error: Boolean, val ms: Long)
+/** Một thông báo trên video; [volume] khác null thì hiện vạch âm lượng. */
+data class IslandMsg(val id: Long, val text: String, val error: Boolean, val volume: Int? = null)
 
 val TABS = listOf("local" to "Trên máy", "pk" to "PikPak", "nas" to "NAS")
 
@@ -74,10 +74,13 @@ class AppState {
     var typing by mutableStateOf(false)
     var dialog by mutableStateOf<Dlg?>(null)
     var statusText by mutableStateOf("")
-    val toasts = mutableStateListOf<Toast>()
-    private var toastSeq = 0L
+    /** Thông báo đang hiện trên video (Dynamic Island); null = ẩn. */
+    var island by mutableStateOf<IslandMsg?>(null)
+    /** Thông báo cuối, để viên thuốc còn chữ trong lúc mờ đi. */
+    var lastIsland: IslandMsg? = null
+    private var islandSeq = 0L
 
-    /** Gán chữ vào đây để hiện thông báo (nổi trên video, hoặc thanh trên ở cách vẽ native). */
+    /** Gán chữ vào đây để hiện thông báo (trên video, hoặc thanh trên ở cách vẽ native). */
     var status: String
         get() = statusText
         set(v) {
@@ -86,14 +89,13 @@ class AppState {
         }
 
     fun notify(text: String, error: Boolean = looksLikeError(text)) {
-        val last = toasts.lastOrNull()
-        // Âm lượng đổi liên tục: sửa thông báo đang có thay vì chồng thêm.
-        if (last != null && text.startsWith("Âm lượng") && last.text.startsWith("Âm lượng")) {
-            toasts[toasts.lastIndex] = last.copy(text = text)
-            return
-        }
-        toasts += Toast(++toastSeq, text, error, if (error) 6500L else 3500L)
-        while (toasts.size > 3) toasts.removeAt(0)
+        val cur = island
+        val vol = if (text.startsWith("Âm lượng")) volume else null
+        // Âm lượng đổi liên tục: giữ nguyên thông báo, chỉ cho vạch chạy theo.
+        val m = if (vol != null && cur?.volume != null) cur.copy(text = text, volume = vol)
+        else IslandMsg(++islandSeq, text, error, vol)
+        island = m
+        lastIsland = m
     }
 
     private fun looksLikeError(t: String) =
