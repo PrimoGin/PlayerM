@@ -65,6 +65,8 @@ sealed class Dlg {
     object Models : Dlg()
     object Gemini : Dlg()
     object Prefs : Dlg()
+    object AiSubPick : Dlg()
+    data class ConnEdit(val conn: app.playerm.data.SubAi.Conn?) : Dlg()
     data class Info(val title: String, val text: String) : Dlg()
 }
 
@@ -78,6 +80,8 @@ fun AppDialogs(app: AppState) {
         Dlg.Models -> ModelsDialog(app)
         Dlg.Gemini -> GeminiDialog(app)
         Dlg.Prefs -> PrefsDialog(app)
+        Dlg.AiSubPick -> AiSubPickDialog(app)
+        is Dlg.ConnEdit -> ConnEditDialog(app, d.conn)
         is Dlg.Info -> PmDialog(d.title, 460.dp, 380.dp, { app.dialog = null }) {
             Text(d.text, color = Pal.text, fontSize = 13.sp, lineHeight = 20.sp)
             Spacer(Modifier.height(14.dp))
@@ -87,7 +91,7 @@ fun AppDialogs(app: AppState) {
 }
 
 @Composable
-private fun PmDialog(
+internal fun PmDialog(
     title: String,
     width: Dp,
     height: Dp,
@@ -112,19 +116,19 @@ private fun PmDialog(
 }
 
 @Composable
-private fun ButtonRow(content: @Composable () -> Unit) {
+internal fun ButtonRow(content: @Composable () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
         content()
     }
 }
 
 @Composable
-private fun NoteText(text: String, color: androidx.compose.ui.graphics.Color = Pal.muted) {
+internal fun NoteText(text: String, color: androidx.compose.ui.graphics.Color = Pal.muted) {
     Text(text, color = color, fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(vertical = 4.dp))
 }
 
 @Composable
-private fun CheckRow(checked: Boolean, onChange: (Boolean) -> Unit, text: String) {
+internal fun CheckRow(checked: Boolean, onChange: (Boolean) -> Unit, text: String) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { onChange(!checked) }) {
         Checkbox(checked, onChange, colors = CheckboxDefaults.colors(checkedColor = Pal.accent, uncheckedColor = Pal.muted))
         Text(text, color = Pal.text, fontSize = 13.sp)
@@ -493,67 +497,45 @@ private fun FoldersDialog(app: AppState) {
     }
 }
 
-// ------------------------------------------------------------------ Mô hình AI
-
-@Composable
-private fun ModelsDialog(app: AppState) {
-    var model by remember { mutableStateOf(app.asrModel) }
-    val models = listOf(
-        "SenseVoice" to "Nhanh, nhiều ngôn ngữ (Anh, Trung, Nhật, Hàn…)",
-        "Parakeet Ultra" to "Chính xác nhất cho phim tiếng Anh",
-        "Zipformer tiếng Việt" to "Dành cho phim nói tiếng Việt",
-    )
-    PmDialog("Phụ đề AI và mô hình", 480.dp, 440.dp, { app.dialog = null }) {
-        models.forEach { (id, desc) ->
-            val shape = RoundedCornerShape(6.dp)
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 6.dp)
-                    .clip(shape)
-                    .background(Pal.bg)
-                    .border(1.dp, if (model == id) Pal.accent2 else Pal.line, shape)
-                    .clickable { model = id }
-                    .padding(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RadioButton(model == id, { model = id }, colors = RadioButtonDefaults.colors(selectedColor = Pal.accent, unselectedColor = Pal.muted))
-                Column {
-                    Text(id, color = Pal.text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    Text(desc, color = Pal.muted, fontSize = 11.sp)
-                }
-            }
-        }
-        NoteText("Phụ đề AI (nhận giọng và dịch) sẽ chạy từ đợt 2. Lựa chọn ở đây được lưu sẵn.")
-        ButtonRow {
-            PmButton("Đóng", { app.dialog = null })
-            PmButton("Lưu", {
-                app.asrModel = model
-                Settings.putString("asrModel", model)
-                app.dialog = null
-            }, primary = true)
-        }
-    }
-}
-
 // ------------------------------------------------------------------ Khoá Gemini
 
 @Composable
 private fun GeminiDialog(app: AppState) {
     var key by remember { mutableStateOf("") }
-    val has = remember { Settings.secret("gemini").isNotEmpty() }
-    PmDialog("Khoá Gemini", 460.dp, 340.dp, { app.dialog = null }) {
+    var has by remember { mutableStateOf(Settings.secret("gemini").isNotEmpty()) }
+    var info by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    PmDialog("Khoá Gemini", 500.dp, 400.dp, { app.dialog = null }) {
         NoteText(if (has) "Đã có khoá. Nhập khoá mới để thay." else "Chưa có khoá.", if (has) Pal.ok else Pal.muted)
-        LabeledField("Khoá API Gemini", key, { key = it }, password = true)
-        NoteText("Khoá chỉ lưu trên máy này, mã hoá bằng Windows (DPAPI). Dùng để dịch phụ đề ở đợt 2.")
+        LabeledField("Khoá API Gemini (AI Studio)", key, { key = it }, password = true)
+        NoteText("Khoá chỉ lưu trên máy này, mã hoá bằng Windows (DPAPI). Dùng để dịch phụ đề AI, chỉ mô hình miễn phí (Flash, Flash Lite), tự chuyển mô hình khi hết lượt trong ngày.")
+        if (info.isNotEmpty()) NoteText(info, if (info.startsWith("Lỗi")) Pal.accent else Pal.ok)
         ButtonRow {
             if (has) PmButton("Xoá khoá", {
                 Settings.putSecret("gemini", "")
                 app.dialog = null
             })
+            PmButton(if (busy) "Đang thử…" else "Kiểm tra", {
+                val k = key.trim().ifEmpty { Settings.secret("gemini") }
+                busy = true
+                info = ""
+                scope.launch {
+                    info = try {
+                        val r = withContext(Dispatchers.IO) { app.playerm.data.SubAi.post("/gemini/check", org.json.JSONObject().put("key", k), 60) }
+                        "Dùng được: " + r.optString("chain") + "\n" + r.optString("usage")
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (e: Exception) {
+                        "Lỗi: ${e.message ?: e}"
+                    }
+                    busy = false
+                }
+            }, enabled = !busy && (key.isNotBlank() || has))
             PmButton("Đóng", { app.dialog = null })
             PmButton("Lưu", {
                 Settings.putSecret("gemini", key.trim())
+                has = true
                 app.dialog = null
             }, primary = true, enabled = key.isNotBlank())
         }

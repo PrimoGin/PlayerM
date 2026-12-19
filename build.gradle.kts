@@ -35,6 +35,14 @@ kotlin {
     jvmToolchain(17)
 }
 
+// SubAI dùng API Java của sherpa-onnx v2.0.3 (Apache-2.0). CI lấy mã nguồn vào build/sherpa-java
+// (git clone thưa, chỉ thư mục java-api) rồi biên dịch chung với PlayerM.
+sourceSets {
+    main {
+        java.srcDir(layout.buildDirectory.dir("sherpa-java/sherpa-onnx/java-api/src/main/java"))
+    }
+}
+
 // Mã nguồn Java có tiếng Việt: ép UTF-8 (runner Windows mặc định dùng windows-1252).
 tasks.withType<JavaCompile>().configureEach {
     options.encoding = "UTF-8"
@@ -66,6 +74,14 @@ val bundleVlc by tasks.registering(Copy::class) {
     onlyIf { layout.buildDirectory.dir("vlc-staging/vlc").get().asFile.exists() }
 }
 
+// Chương trình đi kèm của SubAI (CI tải vào build/subai-staging): ffmpeg, sherpa (DLL), llama-cpu, llama-vulkan.
+// Vào app image: <app>/app/resources/subai.
+val bundleSubAi by tasks.registering(Copy::class) {
+    from(layout.buildDirectory.dir("subai-staging"))
+    into(layout.buildDirectory.dir("compose/binaries/main/app/PlayerM/app/resources/subai"))
+    onlyIf { layout.buildDirectory.dir("subai-staging").get().asFile.exists() }
+}
+
 tasks.matching { it.name == "createDistributable" }.configureEach {
-    finalizedBy(bundleVlc)
+    finalizedBy(bundleVlc, bundleSubAi)
 }

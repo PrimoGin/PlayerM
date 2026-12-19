@@ -1,0 +1,317 @@
+package app.playerm.subai;
+
+import java.io.File;
+import java.io.IOException;
+import java.net.ServerSocket;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.function.BooleanSupplier;
+
+/**
+ * Dịch trên máy bằng Hy-MT3 qua llama-server đi kèm (chạy nền, gọi HTTP 127.0.0.1). Lời nhắc, cách gửi nhiều câu
+ * bằng dấu "|||", câu nền (3 câu trước) và kiểm câu hỏng giữ y như readerPM LocalMt.java.
+ * Có card đồ hoạ thì thử bản Vulkan trước (đưa cả mô hình lên card), lỗi thì dùng bản CPU.
+ * Rảnh 2 phút thì tắt llama-server để trả bộ nhớ.
+ */
+public final class HyMt implements Mt {
+
+    private static final String SEP = "|||";
+    private static final int BACKGROUND = 3;
+    private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
+
+    private static final Object LOCK = new Object();
+    private static Process proc;
+    private static int port;
+    private static String modelPath = "";
+    private static boolean onGpu;
+    private static long lastUse;
+    private static Thread idle;
+    private static volatile double secPerLine;
+
+    private final File model;
+    private final boolean gpu;
+
+    public HyMt(File model, boolean gpu) {
+        this.model = model;
+        this.gpu = gpu;
+    }
+
+    @Override public int batch() { return 8; }
+
+    @Override public String name() { return "Hy-MT3 trên máy" + (onGpu ? " (card đồ hoạ)" : ""); }
+
+    /** Hy-MT3 dịch trước tối đa 10 phút so với hình (như readerPM). */
+    @Override public long aheadLimitMs() { return 10 * 60_000L; }
+
+    public static double secondsPerLine() { return secPerLine; }
+
+    // ------------------------------------------------------------------ llama-server
+
+    private void ensureServer() throws IOException {
+        if (proc != null && proc.isAlive() && modelPath.equals(model.getAbsolutePath())) return;
+        stopServer();
+        if (!model.isFile()) throw new Fatal("chưa tải Hy-MT3");
+        IOException last = null;
+        for (boolean useGpu : gpu ? new boolean[]{true, false} : new boolean[]{false}) {
+            File exe = Tools.llamaServer(useGpu);
+            if (exe == null) continue;
+            try {
+                start(exe, useGpu);
+                onGpu = useGpu;
+                return;
+            } catch (IOException e) {
+                last = e;
+                Log.w("llama-server " + (useGpu ? "Vulkan" : "CPU") + " không chạy: " + e.getMessage());
+                stopServer();
+            }
+        }
+        throw new Fatal(last == null ? "bản này chưa có llama-server" : "không mở được Hy-MT3: " + last.getMessage());
+    }
+
+    private void start(File exe, boolean useGpu) throws IOException {
+        int p;
+        try (ServerSocket s = new ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress())) { p = s.getLocalPort(); }
+        int threads = Math.max(2, Math.min(8, Runtime.getRuntime().availableProcessors() / 2));
+        List<String> cmd = new ArrayList<>(List.of(exe.getAbsolutePath(),
+                "-m", model.getAbsolutePath(),
+                "--host", "127.0.0.1", "--port", String.valueOf(p),
+                "-c", "3072", "-t", String.valueOf(threads),
+                "-ngl", useGpu ? "99" : "0"));
+        File log = new File(model.getParentFile().getParentFile().getParentFile(), "llama-server.log");
+        Process pr = new ProcessBuilder(cmd).directory(exe.getParentFile())
+                .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.to(log)).start();
+        proc = pr;
+        port = p;
+        modelPath = model.getAbsolutePath();
+        long until = System.currentTimeMillis() + 180_000;
+        while (System.currentTimeMillis() < until) {
+            if (!pr.isAlive()) throw new IOException("llama-server dừng (mã " + pr.exitValue() + ", xem llama-server.log)");
+            try {
+                HttpResponse<String> r = HTTP.send(HttpRequest.newBuilder(URI.create(base() + "/health"))
+                        .timeout(Duration.ofSeconds(3)).GET().build(), HttpResponse.BodyHandlers.ofString());
+                if (r.statusCode() == 200) {
+                    Log.i("llama-server sẵn sàng (" + (useGpu ? "Vulkan" : "CPU") + ", cổng " + p + ")");
+                    watchIdle();
+                    return;
+                }
+            } catch (IOException ignored) {
+            } catch (InterruptedException e) {
+                throw new IOException("Đã dừng");
+            }
+            try { Thread.sleep(500); } catch (InterruptedException e) { throw new IOException("Đã dừng"); }
+        }
+        throw new IOException("llama-server mở quá lâu");
+    }
+
+    private static String base() { return "http://127.0.0.1:" + port; }
+
+    public static void stopServer() {
+        synchronized (LOCK) {
+            if (proc != null) {
+                proc.destroy();
+                try { if (!proc.waitFor(3, java.util.concurrent.TimeUnit.SECONDS)) proc.destroyForcibly(); }
+                catch (InterruptedException ignored) { proc.destroyForcibly(); }
+            }
+            proc = null;
+            modelPath = "";
+        }
+    }
+
+    private static void watchIdle() {
+        if (idle != null) return;
+        Thread t = new Thread(() -> {
+            try {
+                while (true) {
+                    Thread.sleep(30_000);
+                    synchronized (LOCK) {
+                        if (proc == null) { idle = null; return; }
+                        if (System.currentTimeMillis() - lastUse > 120_000) {
+                            stopServer();
+                            idle = null;
+                            return;
+                        }
+                    }
+                }
+            } catch (InterruptedException ignored) {
+                idle = null;
+            }
+        }, "hymt-idle");
+        t.setDaemon(true);
+        idle = t;
+        t.start();
+    }
+
+    // ------------------------------------------------------------------ dịch
+
+    @Override
+    public String[] translate(List<Item> context, List<String> lines, List<String> spoken, String target, BooleanSupplier stop)
+            throws IOException {
+        synchronized (LOCK) {
+            ensureServer();
+            lastUse = System.currentTimeMillis();
+            long t0 = System.currentTimeMillis();
+            int n = lines.size();
+            String[] out = new String[n];
+            for (int pass = 0; pass < 2; pass++) {
+                List<Integer> idx = new ArrayList<>();
+                for (int i = 0; i < n; i++)
+                    if (isChinese(lines.get(i), i < spoken.size() ? spoken.get(i) : "") == (pass == 0)) idx.add(i);
+                if (idx.isEmpty()) continue;
+                boolean zh = pass == 0;
+                String bg = background(context, zh);
+                if (idx.size() > 1) {
+                    StringBuilder src = new StringBuilder();
+                    for (int i : idx) src.append(src.length() == 0 ? "" : "\n" + SEP + "\n").append(oneLine(lines.get(i)));
+                    String r = run(prompt(src.toString(), target, zh, true, bg), 64 + src.length() * 2, 0.7f);
+                    check(stop);
+                    if (r != null) {
+                        String[] rows = r.split(java.util.regex.Pattern.quote(SEP), -1);
+                        if (rows.length == idx.size())
+                            for (int k = 0; k < rows.length; k++) out[idx.get(k)] = clean(rows[k].replace('\n', ' '));
+                    }
+                } else if (!bg.isEmpty()) {
+                    int i = idx.get(0);
+                    String src = oneLine(lines.get(i));
+                    String r = run(prompt(src, target, zh, false, bg), 32 + src.length() * 3, 0f);
+                    check(stop);
+                    if (r != null) out[i] = clean(r.replace('\n', ' '));
+                }
+                for (int i : idx) {
+                    String src = oneLine(lines.get(i));
+                    if (out[i] != null && !bad(src, out[i])) continue;
+                    check(stop);
+                    String r = run(prompt(src, target, zh, false, ""), 32 + src.length() * 3, 0f);
+                    check(stop);
+                    if (r == null) throw new IOException("Hy-MT3 không dịch được câu này");
+                    String t = clean(r.replace('\n', ' '));
+                    out[i] = bad(src, t) ? "" : t;
+                }
+            }
+            double per = (System.currentTimeMillis() - t0) / 1000.0 / Math.max(1, n);
+            secPerLine = secPerLine <= 0 ? per : secPerLine * 0.7 + per * 0.3;
+            lastUse = System.currentTimeMillis();
+            return out;
+        }
+    }
+
+    private static void check(BooleanSupplier stop) throws IOException {
+        if (stop.getAsBoolean()) throw new IOException("Đã dừng");
+    }
+
+    /** Một lần sinh chữ theo khuôn chat của Hy-MT; temp 0,7 với thông số của Tencent, hoặc 0 = chắc nhất. */
+    private String run(String user, int maxTokens, float temp) throws IOException {
+        String prompt = "<｜hy_begin▁of▁sentence｜><｜hy_User｜>" + user + "<｜hy_Assistant｜>";
+        try {
+            // lời nhắc tự mang token mở đầu: tách token không thêm token đặc biệt, đọc các token đặc biệt trong chữ
+            HttpResponse<String> tr = HTTP.send(HttpRequest.newBuilder(URI.create(base() + "/tokenize"))
+                    .timeout(Duration.ofSeconds(30)).header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(Json.write(Json.of(
+                            "content", prompt, "add_special", false, "parse_special", true)), StandardCharsets.UTF_8))
+                    .build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            if (tr.statusCode() != 200) throw new IOException("llama-server /tokenize trả " + tr.statusCode());
+            List<Object> toks = Json.list(Json.obj(tr.body()), "tokens");
+            Map<String, Object> body = Json.of(
+                    "prompt", toks, "n_predict", Math.min(1500, maxTokens),
+                    "temperature", temp, "top_k", 20, "top_p", 0.6, "repeat_penalty", 1.05,
+                    "seed", (int) (System.nanoTime() & 0x7fffffff), "cache_prompt", false, "stream", false);
+            HttpResponse<String> r = HTTP.send(HttpRequest.newBuilder(URI.create(base() + "/completion"))
+                    .timeout(Duration.ofMinutes(5)).header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(Json.write(body), StandardCharsets.UTF_8))
+                    .build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            if (r.statusCode() != 200) throw new IOException("llama-server /completion trả " + r.statusCode());
+            return Json.str(Json.obj(r.body()), "content", "").trim();
+        } catch (InterruptedException e) {
+            throw new IOException("Đã dừng");
+        }
+    }
+
+    private static String background(List<Item> context, boolean zh) {
+        if (context == null || context.isEmpty()) return "";
+        StringBuilder b = new StringBuilder(zh ? "前面的台词（原文 → 译文）：" : "The lines just before (original → translation):");
+        int from = Math.max(0, context.size() - BACKGROUND);
+        int n = 0;
+        for (int i = from; i < context.size(); i++) {
+            Item it = context.get(i);
+            if (it.done == null || it.done.isEmpty()) continue;
+            b.append('\n').append(oneLine(it.text)).append(" → ").append(oneLine(it.done));
+            n++;
+        }
+        return n == 0 ? "" : b.toString();
+    }
+
+    static String prompt(String src, String target, boolean zh, boolean several, String bg) {
+        boolean en = "en".equals(target);
+        boolean withBg = bg != null && !bg.isEmpty();
+        if (zh) {
+            String lang = en ? "英语" : "越南语";
+            String keep = "\n你必须在译文中保留等量的分隔符，绝对不可遗漏、转义或翻译该符号，并注意分隔符的位置。";
+            if (withBg)
+                return "【背景信息】\n" + bg + "\n\n请结合背景信息将以下文本" + (several ? "准确" : "") + "翻译为" + lang + "。"
+                        + (several ? keep : "注意只需要输出翻译后的结果，不要额外解释。") + "\n\n【待翻译文本】\n" + src;
+            return several
+                    ? "请将以下文本准确翻译为" + lang + "。" + keep + "\n\n" + src
+                    : "将以下文本翻译为" + lang + "，注意只需要输出翻译后的结果，不要额外解释：\n\n" + src;
+        }
+        String lang = en ? "English" : "Vietnamese";
+        String keep = "\nYou must retain the exact same number of delimiters in the translation. Strictly do not omit, "
+                + "escape, or translate these symbols, and pay close attention to their placement.";
+        if (withBg)
+            return "[Background Information]\n" + bg + "\n\nPlease " + (several ? "accurately " : "") + "translate the "
+                    + "following text into " + lang + ", taking the provided background information into consideration."
+                    + (several ? keep : " Only output the translated result without any additional explanation.")
+                    + "\n\n[Source Text]\n" + src;
+        return several
+                ? "Please accurately translate the following text into " + lang + "." + keep + "\n\n" + src
+                : "Translate the following text into " + lang + ". Note that you should only output the translated "
+                    + "result without any additional explanation:\n\n" + src;
+    }
+
+    static boolean isChinese(String text, String spoken) {
+        String sp = spoken == null ? "" : spoken.toLowerCase(java.util.Locale.ROOT);
+        if (sp.equals("zh") || sp.equals("yue")) return true;
+        if (!sp.isEmpty()) return false;
+        boolean han = false;
+        for (int i = 0; i < text.length(); i++) {
+            Character.UnicodeScript u = Character.UnicodeScript.of(text.charAt(i));
+            if (u == Character.UnicodeScript.HIRAGANA || u == Character.UnicodeScript.KATAKANA) return false;
+            if (u == Character.UnicodeScript.HAN) han = true;
+        }
+        return han;
+    }
+
+    /** Bản dịch hỏng rõ ràng: rỗng, còn chữ Hán/kana/Hangul, hoặc chép y câu gốc (câu từ 3 từ). */
+    public static boolean bad(String src, String tr) {
+        if (tr == null || tr.trim().isEmpty()) return true;
+        for (int i = 0; i < tr.length(); i++) {
+            Character.UnicodeScript u = Character.UnicodeScript.of(tr.charAt(i));
+            if (u == Character.UnicodeScript.HAN || u == Character.UnicodeScript.HIRAGANA
+                    || u == Character.UnicodeScript.KATAKANA || u == Character.UnicodeScript.HANGUL) return true;
+        }
+        String a = letters(src), b = letters(tr);
+        return !a.isEmpty() && a.equals(b) && src.trim().split("\\s+").length >= 3;
+    }
+
+    private static String letters(String s) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < s.length(); i++) if (Character.isLetterOrDigit(s.charAt(i))) b.append(Character.toLowerCase(s.charAt(i)));
+        return b.toString();
+    }
+
+    static String oneLine(String s) { return s == null ? "" : s.replace('\n', ' ').replace('\r', ' ').replace(SEP, " ").trim(); }
+
+    private static String clean(String s) {
+        String t = s.replaceAll("<｜[^｜]*｜>", "").trim();
+        if (t.length() > 1 && (t.startsWith("\"") && t.endsWith("\"") || t.startsWith("“") && t.endsWith("”")))
+            t = t.substring(1, t.length() - 1).trim();
+        return t;
+    }
+
+    @Override public void close() { }
+}

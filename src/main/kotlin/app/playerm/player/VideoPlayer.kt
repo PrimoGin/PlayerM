@@ -159,6 +159,25 @@ class VideoPlayer(val direct: Boolean) {
 
     fun setMute(m: Boolean) { mp.audio().setMute(m) }
 
+    private var overlayShown = ""
+
+    /** Cách vẽ native: phụ đề AI hiện bằng chữ chạy (marquee) của VLC ở đáy hình, vì không vẽ đè lên video được. */
+    fun setOverlayText(text: String) {
+        if (text == overlayShown) return
+        overlayShown = text
+        runCatching {
+            val m = mp.marquee()
+            if (text.isEmpty()) { m.enable(false); return }
+            m.setText(text)
+            m.setPosition(uk.co.caprica.vlcj.player.base.MarqueePosition.BOTTOM)
+            m.setSize(26)
+            m.setColour(0xFFFFFF)
+            m.setOpacity(255)
+            m.setTimeout(0)
+            m.enable(true)
+        }
+    }
+
     /** Tỉ lệ khung hình cho cách vẽ native (cách vẽ trực tiếp tự xử lý khi vẽ). null = tự động. */
     fun setAspect(a: String?) { mp.video().setAspectRatio(a) }
 

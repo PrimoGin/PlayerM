@@ -167,7 +167,7 @@ fun PlayerPane(app: AppState, player: VideoPlayer, actions: Actions, modifier: M
                 // Thông báo trên video (Lucian #459 Dynamic Island)
                 IslandOverlay(app, Modifier.align(Alignment.TopCenter).padding(top = 12.dp))
 
-                // Chỗ dành cho phụ đề AI (đợt 2)
+                // Phụ đề AI: gốc trên (trắng), dịch dưới (tím), hoặc theo cách hiện đã chọn
                 SubtitleOverlay(app, Modifier.align(Alignment.BottomCenter).padding(bottom = if (overlayControls && showOverlay) 110.dp else 28.dp))
 
                 if (overlayControls) {
@@ -228,7 +228,7 @@ private fun VideoCanvas(player: VideoPlayer, aspect: String, modifier: Modifier)
 private fun AiChip(app: AppState, overlay: Boolean) {
     val shape = RoundedCornerShape(99.dp)
     Text(
-        if (app.aiOn) "Phụ đề AI · ${app.asrModel}" else "Phụ đề AI · tắt",
+        if (app.aiOn) "Phụ đề AI · ${app.ai.chipText()}" else "Phụ đề AI · tắt",
         color = if (app.aiOn) Pal.accent else Pal.muted,
         fontSize = 12.sp,
         modifier = Modifier
@@ -238,7 +238,7 @@ private fun AiChip(app: AppState, overlay: Boolean) {
     )
 }
 
-/** Phụ đề AI vẽ đè lên hình. Đợt 2 sẽ điền app.subLine1/subLine2. */
+/** Phụ đề AI vẽ đè lên hình (AiSubs điền app.subLine1/subLine2). */
 @Composable
 private fun SubtitleOverlay(app: AppState, modifier: Modifier) {
     if (!app.aiOn || (app.subLine1.isEmpty() && app.subLine2.isEmpty())) return
@@ -362,14 +362,34 @@ private fun AiButton(app: AppState, player: VideoPlayer, actions: Actions) {
             offset = IntOffset(10, -lift),
             origin = TransformOrigin(1f, 1f),
         ) {
-            MorphLabel("Phụ đề AI (từ đợt 2)")
+            val ai = app.ai
+            MorphLabel("Phụ đề AI")
             MorphItem(0, if (app.aiOn) "Tắt phụ đề AI" else "Bật phụ đề AI", "A") { open = false; actions.ai() }
-            MorphItem(1, "Mô hình nhận giọng…", app.asrModel) { open = false; app.dialog = Dlg.Models }
-            MorphItem(2, "Khoá Gemini…") { open = false; app.dialog = Dlg.Gemini }
+            MorphItem(1, "Nghe tiếng phim", if (ai.mode == "hear") "●" else "") {
+                open = false; ai.mode = "hear"; ai.changed(); if (!app.aiOn) ai.on()
+            }
+            MorphItem(2, "Dịch phụ đề có sẵn…", if (ai.mode == "subs") "●" else "") { open = false; app.dialog = Dlg.AiSubPick }
+            if (app.current?.src == "pk") MorphItem(3, "Phụ đề AI của PikPak", if (ai.mode == "pikpak") "●" else "") {
+                open = false; ai.mode = "pikpak"; ai.changed(); if (!app.aiOn) ai.on()
+            }
+            MorphItem(4, "Dịch sang", when (ai.target) { "vi" -> "Tiếng Việt"; "en" -> "Tiếng Anh"; else -> "Không dịch" }) {
+                ai.target = when (ai.target) { "vi" -> "en"; "en" -> ""; else -> "vi" }
+                ai.changed()
+            }
+            MorphItem(5, "Cách hiện", ai.showLabel()) {
+                ai.show = when (ai.show) { "both" -> "trTop"; "trTop" -> "tr"; "tr" -> "orig"; else -> "both" }
+                ai.changed(restart = false)
+            }
+            MorphItem(6, "Dừng chờ phụ đề khi tua", if (ai.waitOnSeek) "Bật" else "Tắt") {
+                ai.waitOnSeek = !ai.waitOnSeek
+                ai.changed(restart = false)
+            }
+            MorphItem(7, "Mô hình và máy chủ AI…") { open = false; app.dialog = Dlg.Models }
+            MorphItem(8, "Khoá Gemini…") { open = false; app.dialog = Dlg.Gemini }
             MorphSeparator()
             MorphLabel("Phụ đề thường")
-            MorphItem(3, if (app.ccOn) "Tắt phụ đề (CC)" else "Bật phụ đề (CC)") { open = false; actions.cc() }
-            MorphItem(4, "Nạp phụ đề từ file…") { open = false; actions.subtitleFile() }
+            MorphItem(9, if (app.ccOn) "Tắt phụ đề (CC)" else "Bật phụ đề (CC)") { open = false; actions.cc() }
+            MorphItem(10, "Nạp phụ đề từ file…") { open = false; actions.subtitleFile() }
         }
     }
 }

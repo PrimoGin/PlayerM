@@ -135,6 +135,8 @@ fun main() {
 
         fun quit() {
             actions.saveResume()
+            runCatching { app.ai.off() }
+            runCatching { app.playerm.data.SubAi.stop() }
             player.release()
             exitApplication()
         }
@@ -340,6 +342,7 @@ private fun buildMenu(app: AppState, a: Actions, player: VideoPlayer, quit: () -
                     MenuEntry("Phụ đề AI và mô hình…") { app.dialog = Dlg.Models },
                 ),
         ),
+        aiMenu(app, a),
         MenuEntry(
             "Video",
             children = listOf(
@@ -430,12 +433,57 @@ private const val SHORTCUTS =
         "M: tắt / bật tiếng\n" +
         "PgUp / PgDn: tập trước / tập kế tiếp\n" +
         "F hoặc Enter: toàn màn hình (Esc để thoát)\n" +
-        "A: phụ đề AI (từ đợt 2)\n" +
+        "A: bật / tắt phụ đề AI\n" +
         "Tab: hiện / ẩn danh sách\n" +
         "Ctrl+O: mở video\n" +
         "Ctrl+K: tìm nhanh lệnh và phim\n" +
         "Chuột phải lên video: menu\n" +
         "Nhấp đúp vào video: toàn màn hình"
+
+/** Menu "Phụ đề AI": bật/tắt, kiểu, mô hình nghe, dịch, cách hiện, mô hình và máy chủ AI. */
+private fun aiMenu(app: AppState, a: Actions): MenuEntry {
+    val ai = app.ai
+    val has = app.current != null
+    val conns = app.playerm.data.SubAi.conns()
+    fun set(block: () -> Unit) { block(); ai.changed() }
+    val asrIds = listOf("auto", "sensevoice", "parakeet", "zipformer-vi") + conns.filter { it.kind == "asr" }.map { "conn:" + it.id }
+    val mtIds = listOf("gemini", "hy-mt3") + conns.filter { it.kind == "mt" }.map { "conn:" + it.id }
+    return MenuEntry(
+        "Phụ đề AI",
+        children = listOf(
+            MenuEntry(if (app.aiOn) "Tắt phụ đề AI" else "Bật phụ đề AI", "A", enabled = has) { a.ai() },
+            MenuEntry(sep = true),
+            MenuEntry("Nghe tiếng phim", checked = ai.mode == "hear") { set { ai.mode = "hear" }; if (!app.aiOn && has) ai.on() },
+            MenuEntry("Dịch phụ đề có sẵn…", checked = ai.mode == "subs", enabled = has) { app.dialog = Dlg.AiSubPick },
+            MenuEntry("Phụ đề AI của PikPak", checked = ai.mode == "pikpak", enabled = app.current?.src == "pk") {
+                set { ai.mode = "pikpak" }; if (!app.aiOn) ai.on()
+            },
+            MenuEntry(sep = true),
+            MenuEntry("Mô hình nghe", children = asrIds.map { id -> MenuEntry(ai.asrLabel(id), checked = ai.asr == id) { set { ai.asr = id } } }),
+            MenuEntry("Nghe lại bằng Parakeet", enabled = has && ai.mode == "hear" && ai.asr != "parakeet") {
+                set { ai.asr = "parakeet" }
+                if (!app.aiOn) ai.on()
+            },
+            MenuEntry(
+                "Dịch sang",
+                children = listOf("vi" to "Tiếng Việt", "en" to "Tiếng Anh", "" to "Không dịch").map { (k, l) ->
+                    MenuEntry(l, checked = ai.target == k) { set { ai.target = k } }
+                },
+            ),
+            MenuEntry("Bộ dịch", children = mtIds.map { id -> MenuEntry(ai.mtLabel(id), checked = ai.translator == id) { set { ai.translator = id } } }),
+            MenuEntry(
+                "Cách hiện",
+                children = listOf("both", "trTop", "tr", "orig").map { k ->
+                    MenuEntry(ai.showLabel(k), checked = ai.show == k) { ai.show = k; ai.changed(restart = false) }
+                },
+            ),
+            MenuEntry("Dừng chờ phụ đề khi tua", checked = ai.waitOnSeek) { ai.waitOnSeek = !ai.waitOnSeek; ai.changed(restart = false) },
+            MenuEntry(sep = true),
+            MenuEntry("Mô hình và máy chủ AI…") { app.dialog = Dlg.Models },
+            MenuEntry("Khoá Gemini…") { app.dialog = Dlg.Gemini },
+        ),
+    )
+}
 
 private const val ABOUT =
     "PlayerM: trình phát video cho Windows, tách từ readerPM.\n\n" +

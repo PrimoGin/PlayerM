@@ -1,0 +1,371 @@
+package app.playerm
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import app.playerm.data.Entry
+import app.playerm.data.Services
+import app.playerm.data.Settings
+import app.playerm.data.SubAi
+import app.playerm.player.VideoPlayer
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+/** Một câu phụ đề AI: tiếng gốc và bản dịch (null = chưa dịch). */
+data class AiCue(val start: Long, val end: Long, val text: String, val tr: String?, val partial: Boolean = false)
+
+/**
+ * Phụ đề AI ở phía PlayerM: mở / đóng phiên SubAI cho phim đang phát, báo vị trí, lấy các câu quanh vị trí đó và
+ * điền app.subLine1/subLine2 theo cách hiện đã chọn. Tua xa: SubAI nghe lại từ chỗ mới (giữ phần đã nghe);
+ * bật "Dừng chờ phụ đề khi tua" thì PlayerM tạm dừng tới khi câu đầu sẵn sàng.
+ */
+class AiSubs(private val app: AppState, private val player: VideoPlayer, private val scope: CoroutineScope) {
+
+    // ---- lựa chọn (lưu trong settings.json)
+    /** hear = nghe tiếng phim · subs = dịch phụ đề có sẵn · pikpak = Phụ đề AI của PikPak. */
+    var mode by mutableStateOf(Settings.string("aiMode").ifEmpty { "hear" })
+    /** auto (SenseVoice, tự chuyển Parakeet), parakeet, zipformer-vi, gói khác, hoặc conn:<id>. */
+    var asr by mutableStateOf(Settings.string("aiAsr").ifEmpty { "auto" })
+    /** "" = không dịch, "vi", "en". */
+    var target by mutableStateOf(Settings.string("aiTarget").ifEmpty { "vi" }.let { if (it == "none") "" else it })
+    /** gemini, hy-mt3 hoặc conn:<id>. */
+    var translator by mutableStateOf(Settings.string("aiTranslator").ifEmpty { "gemini" })
+    /** both = gốc trên, dịch dưới · trTop = dịch trên, gốc dưới · tr = chỉ bản dịch · orig = chỉ tiếng gốc. */
+    var show by mutableStateOf(Settings.string("aiShow").ifEmpty { "both" })
+    var waitOnSeek by mutableStateOf(Settings.string("aiWait") == "1")
+    var gpu by mutableStateOf(Settings.string("aiGpu") != "0")
+    /** Nguồn phụ đề cho kiểu subs: "embedded:N" hoặc đường dẫn file. */
+    var subSource = ""
+
+    // ---- trạng thái
+    var statusText by mutableStateOf("")
+    var running by mutableStateOf(false)
+    private var sessionId = ""
+    private var sessionKey = ""
+    private var job: Job? = null
+    private var cues: List<AiCue> = emptyList()
+    private var heardTo = -1L
+    private var waiting = false
+    private var waitStart = 0L
+    private var lastErr = ""
+    private var spuWasOn: Boolean? = null
+
+    fun save() {
+        Settings.putString("aiMode", mode)
+        Settings.putString("aiAsr", asr)
+        Settings.putString("aiTarget", target.ifEmpty { "none" })
+        Settings.putString("aiTranslator", translator)
+        Settings.putString("aiShow", show)
+        Settings.putString("aiWait", if (waitOnSeek) "1" else "0")
+        Settings.putString("aiGpu", if (gpu) "1" else "0")
+    }
+
+    /** Đổi lựa chọn: lưu, và mở lại phiên nếu đang chạy. */
+    fun changed(restart: Boolean = true) {
+        save()
+        if (restart && app.aiOn) restart()
+    }
+
+    fun toggle() {
+        if (app.aiOn) off() else on()
+    }
+
+    fun on() {
+        if (app.current == null) {
+            app.status = "Mở một video trước rồi bật phụ đề AI."
+            return
+        }
+        app.aiOn = true
+        restart()
+    }
+
+    fun off() {
+        app.aiOn = false
+        stopSession()
+        app.subLine1 = ""
+        app.subLine2 = ""
+        if (!player.direct) player.setOverlayText("")
+        statusText = ""
+    }
+
+    /** Phim mới (hoặc đổi lựa chọn): đóng phiên cũ, mở phiên mới. */
+    fun restart() {
+        stopSession()
+        val e = app.current ?: return
+        if (!app.aiOn) return
+        job = scope.launch { runSession(e) }
+    }
+
+    fun onVideoChanged() {
+        if (app.aiOn) {
+            subSource = ""
+            if (mode == "subs") mode = "hear"
+            restart()
+        }
+    }
+
+    private fun stopSession() {
+        job?.cancel()
+        job = null
+        val id = sessionId
+        sessionId = ""
+        sessionKey = ""
+        cues = emptyList()
+        running = false
+        if (waiting) { waiting = false; if (!app.playing && app.current != null) player.togglePlay() }
+        spuWasOn?.let { player.setSubtitlesOn(it); spuWasOn = null }
+        if (id.isNotEmpty()) scope.launch(Dispatchers.IO) { runCatching { SubAi.post("/session/close", JSONObject().put("id", id)) } }
+    }
+
+    // ------------------------------------------------------------------ phiên
+
+    private suspend fun runSession(e: Entry) {
+        try {
+            statusText = "Đang mở SubAI…"
+            val body = withContext(Dispatchers.IO) { sessionBody(e) }
+            val r = withContext(Dispatchers.IO) { SubAi.post("/session", body, 60) }
+            sessionId = r.optString("id")
+            sessionKey = e.key
+            running = true
+            if (mode == "subs") {
+                spuWasOn = app.ccOn
+                player.setSubtitlesOn(false)
+            }
+            app.status = when (mode) {
+                "pikpak" -> "Đã bật Phụ đề AI PikPak"
+                "subs" -> "Đang dịch phụ đề có sẵn"
+                else -> "Đã bật phụ đề AI" + if (target.isNotEmpty()) " · dịch sang " + (if (target == "vi") "tiếng Việt" else "tiếng Anh") else ""
+            }
+            poll()
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (ex: Exception) {
+            running = false
+            statusText = "Lỗi: ${ex.message ?: ex}"
+            app.status = "Không bật được phụ đề AI: ${ex.message ?: ex}"
+        }
+    }
+
+    private fun sessionBody(e: Entry): JSONObject {
+        val src = app.source(e.src)
+        val o = JSONObject()
+            .put("mode", mode)
+            .put("title", e.name)
+            .put("key", e.key)
+            .put("position", player.time())
+            .put("asr", asr)
+            .put("target", target)
+            .put("translator", translator)
+            .put("gpu", gpu)
+            .put("leadMinutes", 15)
+        val url = src.playUrl(e)
+        o.put("url", url)
+        // track tiếng đang nghe trong VLC ("Track 2 - [English]"): SubAI chọn track cùng tiếng và biết tiếng phim
+        runCatching {
+            val cur = player.audioTrack()
+            val tracks = player.audioTracks().filter { it.first != -1 }
+            tracks.firstOrNull { it.first == cur }?.let { o.put("audioLang", it.second); o.put("audioIndex", tracks.indexOf(it)) }
+        }
+        // file trên máy và NAS: đọc trước cả phim; PikPak: đi trước 15 phút
+        o.put("localFile", e.src != "pk")
+        if (translator == "gemini" && target.isNotEmpty()) o.put("geminiKey", Settings.secret("gemini"))
+        if (mode == "subs") {
+            if (subSource.isEmpty()) throw IllegalStateException("chưa chọn phụ đề để dịch")
+            o.put("subSource", subSource)
+        }
+        if (mode == "pikpak") {
+            if (e.src != "pk") throw IllegalStateException("Phụ đề AI PikPak chỉ dùng cho phim trên PikPak")
+            val api = Services.pikpak
+            val f = api.getFile(e.loc)
+            if (f.hash.isNullOrEmpty()) throw IllegalStateException("PikPak không cho mã nội dung của phim này")
+            o.put("gcid", f.hash).put("fileId", e.loc)
+            val media = runCatching { java.net.URI(url).rawQuery?.split("&")?.firstOrNull { it.startsWith("g=") }?.substring(2) }.getOrNull()
+            o.put("mediaId", if (media != null && media.matches(Regex("[0-9A-Fa-f]{40}"))) media.uppercase() else f.hash)
+            o.put("node", api.aiSubtitleNode(f.hash))
+            o.put("token", api.accessToken())
+            o.put("target", target)
+        }
+        return o
+    }
+
+    private suspend fun poll() {
+        var lastPos = player.time()
+        var lastWall = System.currentTimeMillis()
+        var lastNet = 0L
+        var seekFlag = false
+        while (scope.isActive && running) {
+            val now = System.currentTimeMillis()
+            val pos = player.time()
+            // tua: vị trí khác hẳn chỗ đáng lẽ phải tới
+            val expect = lastPos + if (app.playing && !waiting) ((now - lastWall) * app.speed).toLong() else 0L
+            if (kotlin.math.abs(pos - expect) > 3000) {
+                seekFlag = true
+                heardTo = -1
+                if (waitOnSeek && mode == "hear" && app.playing) startWait()
+            }
+            lastPos = pos
+            lastWall = now
+            if (now - lastNet >= 700 || seekFlag) {
+                lastNet = now
+                val id = sessionId
+                val q = "/session/cues?id=$id&pos=$pos&from=${pos - 20_000}&to=${pos + 40_000}" + if (seekFlag) "&seek=1" else ""
+                seekFlag = false
+                try {
+                    val r = withContext(Dispatchers.IO) { SubAi.get(q, 10) }
+                    if (id != sessionId) return
+                    take(r)
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (ex: Exception) {
+                    statusText = "SubAI không trả lời: ${ex.message ?: ex}"
+                    if (ex.message?.contains("không còn phiên") == true) {
+                        // SubAI mở lại sau khi chết: mở phiên mới
+                        app.current?.let { e -> if (app.aiOn) { running = false; job = scope.launch { runSession(e) } } }
+                        return
+                    }
+                    delay(1500)
+                }
+            }
+            checkWait(pos)
+            render(pos)
+            delay(120)
+        }
+    }
+
+    private fun take(r: JSONObject) {
+        val a = r.optJSONArray("cues") ?: JSONArray()
+        cues = (0 until a.length()).mapNotNull { i ->
+            val o = a.optJSONObject(i) ?: return@mapNotNull null
+            AiCue(o.optLong("s"), o.optLong("e"), o.optString("t"), if (o.has("tr")) o.optString("tr") else null, o.optBoolean("partial"))
+        }
+        val st = r.optJSONObject("status") ?: JSONObject()
+        statusText = st.optString("text")
+        heardTo = st.optLong("heardTo", -1)
+        val err = st.optString("error")
+        if (err.isNotEmpty() && err != lastErr) app.status = "Phụ đề AI: $err"
+        lastErr = err
+        val note = r.optString("note")
+        if (note.isNotEmpty()) app.status = note
+    }
+
+    // ------------------------------------------------------------------ dừng chờ khi tua
+
+    private fun startWait() {
+        if (waiting) return
+        waiting = true
+        waitStart = System.currentTimeMillis()
+        player.togglePlay()
+        app.status = "Đang nghe phụ đề cho đoạn này…"
+    }
+
+    private fun checkWait(pos: Long) {
+        if (!waiting) return
+        val ready = heardTo == Long.MAX_VALUE || heardTo >= pos + 5000 || cues.any { it.start >= pos && it.start < pos + 15_000 }
+        if (ready || System.currentTimeMillis() - waitStart > 90_000) {
+            waiting = false
+            if (!app.playing) player.togglePlay()
+        }
+    }
+
+    // ------------------------------------------------------------------ hiện
+
+    private fun render(p: Long) {
+        var cur: AiCue? = null
+        val list = cues
+        for (i in list.indices.reversed()) {
+            val l = list[i]
+            if (l.start > p + 150) continue
+            var until = l.end + 800
+            if (i + 1 < list.size) until = minOf(until, maxOf(l.end, list[i + 1].start))
+            if (p <= until) cur = l
+            break
+        }
+        if (cur == null) {
+            app.subLine1 = ""
+            app.subLine2 = ""
+            if (!player.direct) player.setOverlayText("")
+            return
+        }
+        val tr = cur.tr?.takeIf { it.isNotBlank() && target.isNotEmpty() }
+        val (a, b) = when {
+            tr == null -> cur.text to ""
+            show == "trTop" -> tr to cur.text
+            show == "tr" -> tr to ""
+            show == "orig" -> cur.text to ""
+            else -> cur.text to tr
+        }
+        app.subLine1 = a
+        app.subLine2 = b
+        if (!player.direct) player.setOverlayText(listOf(a, b).filter { it.isNotEmpty() }.joinToString("\n"))
+    }
+
+    // ------------------------------------------------------------------ chọn phụ đề để dịch
+
+    /** Phụ đề có thể dịch của phim đang phát: chữ trong phim (qua SubAI) và file bên cạnh (phim trên máy). */
+    suspend fun subChoices(): List<Pair<String, String>> {
+        val e = app.current ?: return emptyList()
+        val out = ArrayList<Pair<String, String>>()
+        val url = withContext(Dispatchers.IO) { app.source(e.src).playUrl(e) }
+        runCatching {
+            val p = withContext(Dispatchers.IO) { SubAi.get("/probe?url=" + SubAi.enc(url), 60) }
+            val a = p.optJSONArray("subs") ?: JSONArray()
+            for (i in 0 until a.length()) {
+                val s = a.getJSONObject(i)
+                val name = listOf(s.optString("title"), s.optString("lang"), s.optString("codec")).filter { it.isNotBlank() }.joinToString(" · ")
+                if (s.optBoolean("text")) out += "embedded:${s.optInt("index")}" to "Trong phim: ${name.ifEmpty { "phụ đề ${i + 1}" }}"
+            }
+        }
+        if (e.src == "local") {
+            val f = File(e.loc)
+            val base = f.nameWithoutExtension
+            f.parentFile?.listFiles()?.filter {
+                it.isFile && it.name.startsWith(base) && it.extension.lowercase() in setOf("srt", "ass", "ssa", "vtt")
+            }?.sortedBy { it.name }?.forEach { out += it.absolutePath to "File: ${it.name}" }
+        }
+        return out
+    }
+
+    // ------------------------------------------------------------------ tên để hiện
+
+    fun asrLabel(id: String = asr): String = when {
+        id == "auto" -> "Tự chọn (SenseVoice, tự chuyển Parakeet)"
+        id == "parakeet" -> "Parakeet (tiếng châu Âu)"
+        id == "zipformer-vi" -> "Zipformer tiếng Việt"
+        id == "sensevoice" -> "SenseVoice"
+        id.startsWith("conn:") -> SubAi.conns().firstOrNull { "conn:" + it.id == id }?.title ?: id
+        else -> id
+    }
+
+    fun mtLabel(id: String = translator): String = when {
+        id == "gemini" -> "Gemini"
+        id == "hy-mt3" -> "Hy-MT3 trên máy"
+        id.startsWith("conn:") -> SubAi.conns().firstOrNull { "conn:" + it.id == id }?.title ?: id
+        else -> id
+    }
+
+    /** Chữ ngắn trên chip góc trái video. */
+    fun chipText(): String = when (mode) {
+        "pikpak" -> "PikPak" + if (target.isNotEmpty()) " → ${target.uppercase()}" else ""
+        "subs" -> "dịch phụ đề → ${target.ifEmpty { "vi" }.uppercase()}"
+        else -> when {
+            asr == "auto" -> "tự nhận tiếng"
+            else -> asrLabel()
+        } + if (target.isNotEmpty()) " → ${target.uppercase()} (${mtLabel()})" else ""
+    }
+
+    fun showLabel(id: String = show): String = when (id) {
+        "trTop" -> "Bản dịch trên, tiếng gốc dưới"
+        "tr" -> "Chỉ bản dịch"
+        "orig" -> "Chỉ tiếng gốc"
+        else -> "Tiếng gốc trên, bản dịch dưới"
+    }
+}

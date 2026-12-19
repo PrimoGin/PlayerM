@@ -21,6 +21,9 @@ class Actions(
     private val scope: CoroutineScope,
     private val frame: () -> Frame?,
 ) {
+    /** Phụ đề AI (SubAI). */
+    val aiSubs = AiSubs(app, player, scope).also { app.ai = it }
+
     /** Phát [e]; [queue] là danh sách để chuyển tập trước/sau (mặc định: các video cùng thư mục). */
     fun play(e: Entry, queue: List<Entry>? = null) {
         if (queue != null) app.queue = queue.filter { !it.dir }
@@ -39,6 +42,7 @@ class Actions(
                 app.ccOn = true
                 player.open(url, opts)
                 app.status = if (start > 0) "Xem tiếp từ ${fmtTime(start)}" else ""
+                aiSubs.onVideoChanged()
             } catch (ce: CancellationException) {
                 throw ce
             } catch (ex: Exception) {
@@ -76,9 +80,7 @@ class Actions(
         player.setSubtitlesOn(app.ccOn)
     }
 
-    fun ai() {
-        app.status = "Phụ đề AI sẽ chạy từ đợt 2. Mô hình đã chọn: ${app.asrModel}."
-    }
+    fun ai() { aiSubs.toggle() }
 
     fun lib() { app.libVisible = !app.libVisible }
 
@@ -214,11 +216,13 @@ class Actions(
     fun setAudioTrack(id: Int, name: String) {
         player.setAudioTrack(id)
         app.status = "Âm thanh: $name"
+        if (app.aiOn && aiSubs.mode != "subs") aiSubs.restart()
     }
 
     fun closeVideo() {
         if (app.current == null) return
         saveResume()
+        aiSubs.off()
         player.stop()
         app.current = null
         app.time = 0

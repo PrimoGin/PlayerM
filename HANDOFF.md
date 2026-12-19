@@ -164,7 +164,7 @@ Sơn chọn (sau khi xem menu và cửa sổ danh sách của PotPlayer):
 - Release: workflow giữ 3 bản `build-*` mới nhất. Lần dựng chỉ chạy khi Sơn nói "build"; commit chưa dựng thêm `[skip ci]`.
 - Phần tử Lucian đã dùng: #039, #439, #090, #017, #475, #459, #038, #076, #317, #046 (ghi giấy phép MIT ở đầu file). #435 đã bỏ. CLI: skill `lucian-uxui` (`search`, `get`).
 
-## 12. Chuẩn bị đợt 2 — phụ đề AI (cột mốc D), CHƯA BẮT ĐẦU
+## 12. Chuẩn bị đợt 2 — phụ đề AI (cột mốc D) — đã bàn, đã viết mã (xem mục 13)
 
 Kế hoạch kỹ thuật có sẵn ở mục 5–6 phía trên (ffmpeg lấy tiếng, sherpa-onnx Java + DLL cho nhận giọng, llama.cpp JNI cho Hy-MT3, mô hình tải từ `readerPM-Public-APK`, các file readerPM cần chép/viết lại). Giao diện đã có chỗ: `AppState.aiOn/asrModel/subLine1/subLine2`, `SubtitleOverlay` trong `PlayerPane` (2 dòng: gốc + dịch, đè lên hình), chip AI, menu AI, hộp thoại Mô hình và Khoá Gemini (khoá lưu `settings.json` khoá `gemini`, DPAPI).
 
@@ -187,3 +187,26 @@ Kế hoạch kỹ thuật có sẵn ở mục 5–6 phía trên (ffmpeg lấy ti
 - **Hy-MT3 trên Windows: dùng `llama-server.exe` có sẵn của llama.cpp** (chạy nền, gọi HTTP 127.0.0.1), KHÔNG tự dựng JNI. Cần kiểm tra bản llama.cpp mới đọc được mô hình Hy-MT3 (readerPM dùng tag b12939).
 - Máy Sơn: có card đồ hoạ rời (loại chưa báo), từng chạy được các mô hình giọng nói. Khi biết loại card: cân nhắc bản llama-server Vulkan/CUDA và onnxruntime DirectML.
 
+
+## 13. Đợt 2 — phụ đề AI đã viết mã (19/12/2026 tối), CHƯA DỰNG
+
+Sơn chốt thêm (19/12): **SubAI là chương trình riêng, nói chuyện với PlayerM qua localhost**; "extension" gồm cả **gói mô hình mô tả bằng file .json** và **kết nối máy chủ AI có sẵn trên máy** (Ollama, LM Studio, llama-server, whisper server; chuẩn OpenAI). Sơn bỏ qua câu "máy anh đang cài máy chủ AI nào".
+
+**SubAI** (`src/main/java/app/playerm/subai/`, Java thuần, không thư viện ngoài trừ API Java của sherpa-onnx):
+- `Server` — HTTP trên 127.0.0.1 cổng ngẫu nhiên, in `SUBAI <cổng> <mã>` ra stdout, mọi yêu cầu cần header `X-SubAI-Token`. `--watch-stdin`: PlayerM đóng thì tự tắt. `--check`: tự kiểm (CI dùng). Đường dẫn: `/health`, `/models` (+`/download /cancel /delete /addPack /removePack`), `/connections` (+`/test`), `/gemini/check`, `/probe?url=`, `/session`, `/session/position`, `/session/cues?id=&pos=&from=&to=&seek=1`, `/session/close`. Phiên không được hỏi tới 2 phút thì tự đóng.
+- `Models` + `src/main/resources/subai/catalog.json` — gói có sẵn: silero-vad (ẩn), sensevoice, parakeet, zipformer-vi, hy-mt3 (URL, cỡ, sha256 chép y readerPM ModelPack, tải từ `readerPM-Public-APK`). Gói người dùng: file .json đặt ở `%LOCALAPPDATA%\PlayerM\models\packs` (trang quản lý có nút "Thêm gói từ file .json…"). Tải nối tiếp (Range), giải nén gz, kiểm sha256, thử lại 5 lần.
+- `Audio` — ffmpeg dò track (`probe`) và đọc tiếng 16 kHz mono (5.1: lấy kênh giữa là chính). `Asr` — sherpa-onnx (sensevoice / transducer / nemo_transducer dựng theo thông số gói), Silero VAD, máy chủ AI (`/v1/audio/transcriptions`). `Session` — chuyển từ readerPM AutoSub: bỏ phiếu ngôn ngữ, tự chuyển Parakeet khi phim nói tiếng châu Âu và đã tải Parakeet, tách câu, giữ đoạn đã nghe, tua xa = đọc lại từ chỗ mới, đọc tới cuối thì quay lại lấp chỗ trống, bộ nhớ đệm `%LOCALAPPDATA%\PlayerM\cache\<sha1>.json`, nghe/dịch xong cả phim thì lưu `.srt` cạnh phim (không ghi được thì `%LOCALAPPDATA%\PlayerM\subs`). Đọc trước: phim trên máy và NAS không giới hạn, PikPak 15 phút.
+- Dịch: `Gemini` (chuỗi mô hình miễn phí như readerPM, đếm lượt theo ngày giờ Thái Bình Dương, `gemini.json`; khoá PlayerM gửi theo phiên), `HyMt` (chạy `llama-server` nền, bản Vulkan trước rồi CPU, `-ngl 99`, lời nhắc Hy-MT y readerPM, gọi `/tokenize` + `/completion`, rảnh 2 phút thì tắt), `OpenAi.Translator` (`/v1/chat/completions`). `SubFile` đọc SRT/VTT/ASS, lấy phụ đề chữ trong phim bằng ffmpeg. `PikPakLive` — websocket Phụ đề AI của PikPak (PlayerM gửi node + token), gửi tiếng đi trước hình tối đa 20 giây.
+
+**Đã chạy thử trên Linux trong sandbox (19/12, 22:37–22:55)** với clip tiếng Anh 50 giây tự tạo: tải SenseVoice + Silero qua SubAI (kiểm sha256 ok), nghe đúng 13 câu, tự khoá tiếng Anh; tải Hy-MT3 (1,35 GB) và dịch sang tiếng Việt bằng `llama-server` b12939 bản Linux CPU (~2 giây/câu), lưu `clip.ai.sensevoice.vi.srt`; mở lại dùng bộ nhớ đệm; bắt đầu giữa phim rồi tự lấp phần đầu; dịch phụ đề có sẵn (.srt) sang tiếng Anh. Chưa thử: Parakeet, Zipformer, Gemini (không có khoá), PikPak AI, máy chủ AI ngoài, và **mọi thứ trên Windows**.
+
+**PlayerM** (Kotlin):
+- `data/SubAi.kt` — mở SubAI bằng `runtime\bin\javaw.exe -cp "app\*" app.playerm.subai.Server --data %LOCALAPPDATA%\PlayerM --home app\resources\subai --watch-stdin`, thêm thư mục sherpa vào PATH; chết thì lần gọi sau mở lại. Danh sách máy chủ AI lưu `settings.json` khoá `aiConns` (khoá API riêng từng máy chủ mã hoá DPAPI, khoá `aiConnKey.<id>`), gửi sang SubAI lúc mở.
+- `AiSubs.kt` — bật/tắt, mở phiên cho phim đang phát, hỏi câu mỗi ~0,7 giây, nhận ra tua (lệch > 3 giây), "Dừng chờ phụ đề khi tua", điền `subLine1/subLine2` theo cách hiện. Cách vẽ native: hiện bằng marquee của VLC. Dịch phụ đề có sẵn: tạm tắt phụ đề VLC. Lựa chọn lưu `settings.json`: `aiMode aiAsr aiTarget aiTranslator aiShow aiWait aiGpu`.
+- Giao diện: menu PlayerM > **Phụ đề AI** (bật/tắt, kiểu, mô hình nghe, "Nghe lại bằng Parakeet", dịch sang, bộ dịch, cách hiện, dừng chờ khi tua), nút AI trên thanh điều khiển (menu nở rút gọn), hộp thoại **Mô hình và máy chủ AI** (tải/dừng/xoá, tiến trình, mở thư mục, thêm gói, máy chủ AI thêm/sửa/xoá/thử kết nối), **Dịch phụ đề có sẵn** (chọn phụ đề trong phim / file cạnh phim / file khác), Khoá Gemini có nút **Kiểm tra**.
+
+**Đóng gói (CI, chưa chạy lần nào):** git clone thưa `k2-fsa/sherpa-onnx` tag v2.0.3 chỉ `sherpa-onnx/java-api` vào `build/sherpa-java` (Gradle thêm làm thư mục mã Java); tải `sherpa-onnx-v2.0.3-win-x64-jni.tar.bz2` (DLL), `llama-b12939-bin-win-cpu-x64.zip`, `llama-b12939-bin-win-vulkan-x64.zip`, ffmpeg BtbN `win64-lgpl` vào `build/subai-staging/{sherpa,llama-cpu,llama-vulkan,ffmpeg}` → task `bundleSubAi` chép vào `app/resources/subai`. Chép `java.exe`, `javaw.exe` (và `jli.dll` nếu thiếu) từ JDK dựng vào `runtime/bin`, rồi chạy `Server --check`. Zip sẽ lớn thêm khoảng 150–200 MB.
+
+**Chỗ dễ vỡ khi dựng lần đầu:** (1) mã Kotlin mới chưa biên dịch được trong sandbox (Maven bị chặn) — có thể lỗi nhỏ; (2) `tar -xjf` trên runner Windows; (3) `runtime/bin/java.exe` chạy được không; (4) DLL sherpa nạp trên Windows.
+
+**Việc kế tiếp:** chờ Sơn nói "build" → sửa lỗi dựng → Sơn thử. Hỏi Sơn loại card đồ hoạ. Vẫn chưa có kết quả thử build-15.

@@ -1,0 +1,240 @@
+package app.playerm.subai;
+
+import com.k2fsa.sherpa.onnx.FeatureConfig;
+import com.k2fsa.sherpa.onnx.OfflineModelConfig;
+import com.k2fsa.sherpa.onnx.OfflineRecognizer;
+import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig;
+import com.k2fsa.sherpa.onnx.OfflineRecognizerResult;
+import com.k2fsa.sherpa.onnx.OfflineSenseVoiceModelConfig;
+import com.k2fsa.sherpa.onnx.OfflineStream;
+import com.k2fsa.sherpa.onnx.OfflineTransducerModelConfig;
+import com.k2fsa.sherpa.onnx.SileroVadModelConfig;
+import com.k2fsa.sherpa.onnx.SpeechSegment;
+import com.k2fsa.sherpa.onnx.Vad;
+import com.k2fsa.sherpa.onnx.VadModelConfig;
+
+import java.io.IOException;
+import java.util.Locale;
+
+/**
+ * Mô hình nghe. Hai kiểu: sherpa-onnx trên máy (dựng từ thông số của gói mô hình: sensevoice, transducer,
+ * nemo_transducer) hoặc máy chủ AI trên máy theo chuẩn OpenAI (/v1/audio/transcriptions).
+ */
+public abstract class Asr {
+
+    /** Chữ nghe được và tiếng (mã hai chữ, "" nếu mô hình không nói). */
+    public static final class Heard {
+        public final String text, lang;
+        Heard(String text, String lang) { this.text = text; this.lang = lang; }
+    }
+
+    /** Tên ngắn để đặt tên file .srt: sensevoice, parakeet, zipformer… */
+    public final String tag;
+    /** Gói hoặc kết nối. */
+    public final String id;
+
+    protected Asr(String id, String tag) {
+        this.id = id;
+        this.tag = tag;
+    }
+
+    public abstract Heard hear(float[] samples) throws IOException;
+
+    /** Mô hình chỉ nghe được tiếng này (Zipformer: "vi"); null = nhiều tiếng. */
+    public String fixedLang() { return null; }
+
+    /** Nói được tiếng đã nghe (SenseVoice) để bỏ phiếu chọn ngôn ngữ phim. */
+    public boolean tellsLang() { return false; }
+
+    public void release() { }
+
+    // ------------------------------------------------------------------ sherpa-onnx
+
+    private static volatile boolean loaded;
+
+    /** Nạp thư viện sherpa-onnx (onnxruntime + jni) từ thư mục đi kèm, một lần. */
+    public static synchronized void loadNative() {
+        if (loaded) return;
+        if (System.getProperty("sherpa_onnx.native.path") == null) {
+            java.io.File d = Tools.sherpaDir();
+            if (d.isDirectory()) System.setProperty("sherpa_onnx.native.path", d.getAbsolutePath());
+        }
+        com.k2fsa.sherpa.onnx.LibraryUtils.load();
+        loaded = true;
+    }
+
+    static int threads() { return Math.max(2, Math.min(6, Runtime.getRuntime().availableProcessors() / 2)); }
+
+    /** Một mô hình sherpa-onnx dựng từ gói. [language]: SenseVoice nghe tiếng nào ("auto" = tự đoán từng câu). */
+    public static final class Sherpa extends Asr {
+        private final OfflineRecognizer rec;
+        private final Models.Pack pack;
+        private final String language;
+
+        public Sherpa(Models models, Models.Pack p, String language) throws IOException {
+            super(p.id, tagOf(p));
+            loadNative();
+            this.pack = p;
+            this.language = language == null || language.isEmpty() ? "auto" : language;
+            OfflineModelConfig.Builder mc = OfflineModelConfig.builder();
+            String eng = p.engine;
+            switch (eng) {
+                case "sensevoice":
+                    mc.setSenseVoice(OfflineSenseVoiceModelConfig.builder()
+                            .setModel(path(models, p, "model"))
+                            .setLanguage(this.language)
+                            .setInverseTextNormalization(true).build());
+                    break;
+                case "transducer":
+                case "nemo_transducer":
+                    mc.setTransducer(OfflineTransducerModelConfig.builder()
+                            .setEncoder(path(models, p, "encoder"))
+                            .setDecoder(path(models, p, "decoder"))
+                            .setJoiner(path(models, p, "joiner")).build());
+                    mc.setModelType(eng);
+                    break;
+                default:
+                    throw new IOException("chưa biết kiểu mô hình \"" + eng + "\" của gói " + p.title);
+            }
+            mc.setTokens(path(models, p, "tokens"));
+            mc.setNumThreads(threads());
+            mc.setDebug(false);
+            mc.setProvider("cpu");
+            OfflineRecognizerConfig rc = OfflineRecognizerConfig.builder()
+                    .setFeatureConfig(FeatureConfig.builder().setSampleRate(Audio.RATE).setFeatureDim(80).setDither(0f).build())
+                    .setOfflineModelConfig(mc.build())
+                    .setDecodingMethod("greedy_search").build();
+            try {
+                rec = new OfflineRecognizer(rc);
+            } catch (Throwable e) {
+                throw new IOException("không mở được " + p.title + ": " + (e.getMessage() == null ? e.toString() : e.getMessage()));
+            }
+        }
+
+        private static String tagOf(Models.Pack p) {
+            String id = p.id.toLowerCase(Locale.ROOT);
+            int dash = id.indexOf('-');
+            return dash > 0 ? id.substring(0, dash) : id;
+        }
+
+        private static String path(Models models, Models.Pack p, String key) throws IOException {
+            String name = p.param(key);
+            if (name.isEmpty()) throw new IOException("gói " + p.title + " thiếu thông số \"" + key + "\"");
+            java.io.File f = models.file(p, name);
+            if (!f.isFile()) throw new IOException("chưa tải xong " + p.title + " (" + name + ")");
+            return f.getAbsolutePath();
+        }
+
+        public String language() { return language; }
+
+        @Override public String fixedLang() {
+            return pack.languages.size() == 1 ? pack.languages.get(0) : null;
+        }
+
+        @Override public boolean tellsLang() { return "sensevoice".equals(pack.engine); }
+
+        @Override
+        public Heard hear(float[] samples) {
+            float[] x = pack.louder ? louder(samples) : samples;
+            OfflineStream os = rec.createStream();
+            try {
+                os.acceptWaveform(x, Audio.RATE);
+                rec.decode(os);
+                OfflineRecognizerResult r = rec.getResult(os);
+                String text = r.getText() == null ? "" : r.getText();
+                if ("vietCase".equals(pack.fix)) text = vietCase(text);
+                String l = r.getLang() == null ? "" : r.getLang().replaceAll("[<|>]", "").trim();
+                if (l.isEmpty() && fixedLang() != null) l = fixedLang();
+                return new Heard(text, l);
+            } finally {
+                os.release();
+            }
+        }
+
+        @Override public void release() {
+            try { rec.release(); } catch (Throwable ignored) { }
+        }
+    }
+
+    /**
+     * Tiếng nhỏ được nâng lên (Parakeet nghe sai khi tiếng rất nhỏ: sherpa-onnx issue 4024). Tối đa 8 lần,
+     * đỉnh lên khoảng nửa thang; câu đã to để nguyên.
+     */
+    static float[] louder(float[] x) {
+        float peak = 0;
+        for (float v : x) peak = Math.max(peak, Math.abs(v));
+        if (peak < 1e-4f || peak >= 0.25f) return x;
+        float g = Math.min(8f, 0.5f / peak);
+        float[] out = new float[x.length];
+        for (int i = 0; i < x.length; i++) out[i] = x[i] * g;
+        return out;
+    }
+
+    /** Zipformer tiếng Việt viết hoa không dấu câu ("XIN CHÀO"): viết thường, hoa chữ đầu. */
+    static String vietCase(String t) {
+        if (t == null) return null;
+        String s = t.trim().replaceAll("\\s+", " ").toLowerCase(new Locale("vi"));
+        if (s.isEmpty()) return s;
+        int cp = s.codePointAt(0);
+        return new String(Character.toChars(Character.toUpperCase(cp))) + s.substring(Character.charCount(cp));
+    }
+
+    // ------------------------------------------------------------------ máy chủ AI
+
+    public static final class Remote extends Asr {
+        private final OpenAi.Conn c;
+        private final String lang;
+
+        public Remote(OpenAi.Conn c, String lang) {
+            super(c.id, "server");
+            this.c = c;
+            this.lang = lang == null ? "" : lang;
+        }
+
+        @Override
+        public Heard hear(float[] samples) throws IOException {
+            return new Heard(OpenAi.transcribe(c, samples, lang), Langs.SV.contains(lang) || Langs.PK.contains(lang) ? lang : "");
+        }
+    }
+
+    // ------------------------------------------------------------------ cắt câu
+
+    /** Silero VAD với thông số cho phim (giống readerPM). */
+    public static final class Cutter {
+        private final Vad vad;
+
+        public Cutter(java.io.File model) throws IOException {
+            loadNative();
+            if (!model.isFile()) throw new IOException("chưa tải Silero VAD");
+            SileroVadModelConfig sc = SileroVadModelConfig.builder()
+                    .setModel(model.getAbsolutePath())
+                    // phim: giọng nói chen nhạc nhỏ hơn với bộ dò; "Vâng." ngắn hay câu dài vẫn là một câu
+                    .setThreshold(0.4f)
+                    .setMinSilenceDuration(0.5f)
+                    .setMinSpeechDuration(0.2f)
+                    .setWindowSize(512)
+                    .setMaxSpeechDuration(15f).build();
+            VadModelConfig vc = VadModelConfig.builder().setSileroVadModelConfig(sc).setSampleRate(Audio.RATE)
+                    .setNumThreads(1).setProvider("cpu").setDebug(false).build();
+            try {
+                vad = new Vad(vc);
+            } catch (Throwable e) {
+                throw new IOException("không mở được Silero VAD: " + e.getMessage());
+            }
+        }
+
+        public void accept(float[] window) { vad.acceptWaveform(window); }
+
+        public boolean empty() { return vad.empty(); }
+
+        public SpeechSegment front() { return vad.front(); }
+
+        public void pop() { vad.pop(); }
+
+        public void flush() { vad.flush(); }
+
+        public void reset() { vad.reset(); }
+
+        public void release() { try { vad.release(); } catch (Throwable ignored) { } }
+    }
+}

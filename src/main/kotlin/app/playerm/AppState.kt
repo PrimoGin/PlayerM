@@ -66,7 +66,8 @@ class AppState {
     var speedIdx by mutableStateOf(2)
     var ccOn by mutableStateOf(true)
     var aiOn by mutableStateOf(false)
-    var asrModel by mutableStateOf(Settings.string("asrModel").ifEmpty { "Parakeet Ultra" })
+    /** Phụ đề AI (Actions tạo và gán). */
+    lateinit var ai: AiSubs
     var muted by mutableStateOf(false)
     /** Tỉ lệ khung hình: auto, 16:9, 4:3, 21:9, fill (kéo giãn). */
     var aspect by mutableStateOf("auto")
@@ -121,7 +122,7 @@ class AppState {
     /** Lần cuối rê chuột trên video (để hiện lại lớp điều khiển). */
     var lastMove by mutableStateOf(0L)
 
-    // ---- phụ đề AI (đợt 2 sẽ điền)
+    // ---- phụ đề AI: dòng trên (lớn, trắng) và dòng dưới (nhỏ, tím)
     var subLine1 by mutableStateOf("")
     var subLine2 by mutableStateOf("")
 

@@ -33,12 +33,49 @@ jobs:
           Move-Item $dir.FullName build/vlc-staging/vlc
           Test-Path build/vlc-staging/vlc/libvlc.dll
 
-      - name: Đóng gói bản portable (app image có VLC) và nén zip
+      # SubAI: mã nguồn API Java của sherpa-onnx (biên dịch chung) và các chương trình đi kèm.
+      - name: Chuẩn bị SubAI (sherpa-onnx, llama-server, ffmpeg)
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
+          git clone --depth 1 --branch v2.0.3 --filter=blob:none --sparse https://github.com/k2-fsa/sherpa-onnx build/sherpa-java
+          git -C build/sherpa-java sparse-checkout set sherpa-onnx/java-api
+          Test-Path build/sherpa-java/sherpa-onnx/java-api/src/main/java/com/k2fsa/sherpa/onnx/Vad.java
+          $st = "build/subai-staging"
+          New-Item -ItemType Directory -Force "$st/sherpa","$st/llama-cpu","$st/llama-vulkan","$st/ffmpeg" | Out-Null
+          Invoke-WebRequest -Uri https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.3/sherpa-onnx-v2.0.3-win-x64-jni.tar.bz2 -OutFile sherpa.tar.bz2
+          New-Item -ItemType Directory -Force sherpa-tmp | Out-Null
+          tar -xjf sherpa.tar.bz2 -C sherpa-tmp
+          Get-ChildItem sherpa-tmp -Recurse -Filter *.dll | Copy-Item -Destination "$st/sherpa"
+          Invoke-WebRequest -Uri https://github.com/ggml-org/llama.cpp/releases/download/b12939/llama-b12939-bin-win-cpu-x64.zip -OutFile llama-cpu.zip
+          Expand-Archive llama-cpu.zip -DestinationPath "$st/llama-cpu" -Force
+          Invoke-WebRequest -Uri https://github.com/ggml-org/llama.cpp/releases/download/b12939/llama-b12939-bin-win-vulkan-x64.zip -OutFile llama-vk.zip
+          Expand-Archive llama-vk.zip -DestinationPath "$st/llama-vulkan" -Force
+          Invoke-WebRequest -Uri https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-lgpl.zip -OutFile ffmpeg.zip
+          Expand-Archive ffmpeg.zip -DestinationPath ffmpeg-tmp -Force
+          Get-ChildItem ffmpeg-tmp -Recurse -Filter ffmpeg.exe | Select-Object -First 1 | Copy-Item -Destination "$st/ffmpeg"
+          Get-ChildItem ffmpeg-tmp -Recurse -Filter LICENSE.txt | Select-Object -First 1 | Copy-Item -Destination "$st/ffmpeg/LICENSE.txt"
+          foreach ($f in "$st/sherpa/sherpa-onnx-jni.dll","$st/sherpa/onnxruntime.dll","$st/llama-cpu/llama-server.exe","$st/llama-vulkan/llama-server.exe","$st/ffmpeg/ffmpeg.exe") {
+            if (-not (Test-Path $f)) { throw "Thiếu $f" }
+          }
+
+      - name: Đóng gói bản portable (app image có VLC, SubAI) và nén zip
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
           gradle createDistributable --no-daemon
-          Compress-Archive -Path build/compose/binaries/main/app/PlayerM -DestinationPath PlayerM-portable.zip -Force
-          Test-Path build/compose/binaries/main/app/PlayerM/app/resources/vlc/libvlc.dll
+          $app = "build/compose/binaries/main/app/PlayerM"
+          # SubAI chạy bằng Java đi kèm: runtime của jpackage không có java.exe/javaw.exe, chép từ JDK dựng
+          foreach ($n in "java.exe","javaw.exe","jli.dll") {
+            $src = Join-Path $env:JAVA_HOME "bin/$n"
+            $dst = "$app/runtime/bin/$n"
+            if (-not (Test-Path $dst)) { Copy-Item $src $dst }
+          }
+          & "$app/runtime/bin/java.exe" -cp "$app/app/*" app.playerm.subai.Server --home "$app/app/resources/subai" --check
+          if ($LASTEXITCODE -ne 0) { throw "SubAI không chạy được trong bản đóng gói" }
+          Compress-Archive -Path $app -DestinationPath PlayerM-portable.zip -Force
+          Test-Path "$app/app/resources/vlc/libvlc.dll"
+          Test-Path "$app/app/resources/subai/ffmpeg/ffmpeg.exe"
 
       # Đăng lên Release (không tính vào hạn mức artifact của tài khoản).
       # Repo private: chỉ thành viên repo tải được.
@@ -52,7 +89,7 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "PlayerM build ${{ github.run_number }}" \
-            --notes "Bản portable: giải nén rồi chạy PlayerM.exe. Đã có sẵn VLC." \
+            --notes "Bản portable: giải nén rồi chạy PlayerM.exe. Đã có sẵn VLC và SubAI (ffmpeg, sherpa-onnx, llama-server); mô hình tải trong app." \
             --prerelease \
             PlayerM-portable.zip
 

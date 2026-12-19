@@ -1,0 +1,201 @@
+{
+  "note": "Gói mô hình có sẵn của PlayerM SubAI. Tệp lấy từ release asr-models / mt-models của PrimoGin/readerPM-Public-APK (giống readerPM). Muốn thêm mô hình: đặt một file .json cùng dạng vào %LOCALAPPDATA%\\PlayerM\\models\\packs.",
+  "packs": [
+    {
+      "id": "silero-vad",
+      "title": "Silero VAD",
+      "kind": "vad",
+      "engine": "silero",
+      "hidden": true,
+      "use": "cắt câu (bắt buộc cho mọi mô hình nghe)",
+      "license": "MIT (snakers4/silero-vad)",
+      "files": [
+        {
+          "name": "silero_vad.onnx",
+          "url": "https://github.com/PrimoGin/readerPM-Public-APK/releases/download/asr-models/silero_vad.onnx",
+          "size": 643854,
+          "sha256": "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6"
+        }
+      ]
+    },
+    {
+      "id": "sensevoice",
+      "title": "SenseVoice",
+      "kind": "asr",
+      "engine": "sensevoice",
+      "use": "nghe tiếng Trung, Anh, Nhật, Hàn, Quảng Đông; tự nhận ngôn ngữ",
+      "languages": [
+        "zh",
+        "en",
+        "ja",
+        "ko",
+        "yue"
+      ],
+      "requires": [
+        "silero-vad"
+      ],
+      "license": "xem giấy phép tại FunAudioLLM/SenseVoice; bản ONNX int8 2024-07-17 do sherpa-onnx chuyển",
+      "params": {
+        "model": "model.int8.onnx",
+        "tokens": "tokens.txt"
+      },
+      "files": [
+        {
+          "name": "tokens.txt",
+          "url": "https://github.com/PrimoGin/readerPM-Public-APK/releases/download/asr-models/sensevoice-tokens.txt",
+          "size": 315894,
+          "sha256": "f449eb28dc567533d7fa59be34e2abca8784f771850c78a47fb731a31429a1dc"
+        },
+        {
+          "name": "model.int8.onnx",
+          "url": "https://github.com/PrimoGin/readerPM-Public-APK/releases/download/asr-models/sensevoice-int8-2024-07-17.onnx.gz",
+          "gzip": true,
+          "size": 239233841,
+          "transfer": 160300000,
+          "sha256": "c71f0ce00bec95b07744e116345e33d8cbbe08cef896382cf907bf4b51a2cd51"
+        }
+      ]
+    },
+    {
+      "id": "parakeet",
+      "title": "Parakeet Ultra",
+      "kind": "asr",
+      "engine": "nemo_transducer",
+      "use": "nghe tiếng Anh và 24 tiếng châu Âu chính xác hơn; tự dùng khi phim là các tiếng đó",
+      "languages": [
+        "bg",
+        "hr",
+        "cs",
+        "da",
+        "nl",
+        "en",
+        "et",
+        "fi",
+        "fr",
+        "de",
+        "el",
+        "hu",
+        "it",
+        "lv",
+        "lt",
+        "mt",
+        "pl",
+        "pt",
+        "ro",
+        "sk",
+        "sl",
+        "es",
+        "sv",
+        "ru",
+        "uk"
+      ],
+      "requires": [
+        "silero-vad"
+      ],
+      "louder": true,
+      "license": "CC BY 4.0 (Moondream, dựa trên Parakeet TDT 0.6B v3 của NVIDIA); bản ONNX int8 của sherpa-onnx",
+      "params": {
+        "encoder": "encoder.int8.onnx",
+        "decoder": "decoder.int8.onnx",
+        "joiner": "joiner.int8.onnx",
+        "tokens": "tokens.txt"
+      },
+      "files": [
+        {
+          "name": "tokens.txt",
+          "url": "https://github.com/PrimoGin/readerPM-Public-APK/releases/download/asr-models/parakeet-ultra-tokens.txt",
+          "size": 93939,
+          "sha256": "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d"
+        },
+        {
+          "name": "decoder.int8.onnx",
+          "url": "https://github.com/PrimoGin/readerPM-Public-APK/releases/download/asr-models/parakeet-ultra-decoder.int8.onnx",
+          "size": 11845274,
+          "sha256": "1fab98fe6c12aded87d2da66272cc9e148d0a0044ce3850a12fe56302ec4a922"
+        },
+        {
+          "name": "joiner.int8.onnx",
+          "url": "https://github.com/PrimoGin/readerPM-Public-APK/releases/download/asr-models/parakeet-ultra-joiner.int8.onnx",
+          "size": 6355277,
+          "sha256": "8a71aaccfdba3d451775507a889afd2257d2e754463fd81095a8c8f290f924c2"
+        },
+        {
+          "name": "encoder.int8.onnx",
+          "url": "https://github.com/PrimoGin/readerPM-Public-APK/releases/download/asr-models/parakeet-ultra-encoder.int8.onnx.gz",
+          "gzip": true,
+          "size": 652282345,
+          "transfer": 464656087,
+          "sha256": "b43072e1b721f18a3df03fcfeb763ff7c4debdf29843598a3aba2f703e2780a3"
+        }
+      ]
+    },
+    {
+      "id": "zipformer-vi",
+      "title": "Zipformer tiếng Việt",
+      "kind": "asr",
+      "engine": "transducer",
+      "use": "nghe phim nói tiếng Việt (chỉ ra phụ đề tiếng Việt)",
+      "languages": [
+        "vi"
+      ],
+      "requires": [
+        "silero-vad"
+      ],
+      "fix": "vietCase",
+      "license": "Apache-2.0 (VietASR, ĐH Giao thông Thượng Hải + Tencent AI Lab); bản int8 2025-04-20 của sherpa-onnx",
+      "params": {
+        "encoder": "encoder.int8.onnx",
+        "decoder": "decoder.onnx",
+        "joiner": "joiner.int8.onnx",
+        "tokens": "tokens.txt"
+      },
+      "files": [
+        {
+          "name": "tokens.txt",
+          "url": "https://github.com/PrimoGin/readerPM-Public-APK/releases/download/asr-models/vi-zipformer-tokens.txt",
+          "size": 25847,
+          "sha256": "f536d03c2e95ebd2930cf0abec88e823bd17d3c1933da7ae6a82db3b80605e15"
+        },
+        {
+          "name": "decoder.onnx",
+          "url": "https://github.com/PrimoGin/readerPM-Public-APK/releases/download/asr-models/vi-zipformer-decoder.onnx",
+          "size": 5165084,
+          "sha256": "d1d27cca84c824a8acf5ce6edf0f2c0880cfe295d2e69b95134de1707e1d9998"
+        },
+        {
+          "name": "joiner.int8.onnx",
+          "url": "https://github.com/PrimoGin/readerPM-Public-APK/releases/download/asr-models/vi-zipformer-joiner.int8.onnx",
+          "size": 1033417,
+          "sha256": "38ec49e1c18e4feb0cad4de13e25c83a866cf56f4a66f22e8ff579d591a69a46"
+        },
+        {
+          "name": "encoder.int8.onnx",
+          "url": "https://github.com/PrimoGin/readerPM-Public-APK/releases/download/asr-models/vi-zipformer-encoder.int8.onnx",
+          "size": 70876129,
+          "sha256": "b3abdef7a660fea7faf5e076b3c7613b0fc98406707103784d018189bb522124"
+        }
+      ]
+    },
+    {
+      "id": "hy-mt3",
+      "title": "Hy-MT3 1.8B",
+      "kind": "mt",
+      "engine": "llama",
+      "use": "dịch trên máy, không cần mạng (Tencent, hơn 30 thứ tiếng)",
+      "license": "Apache-2.0 (Tencent Hy-MT3), bản GGUF Q4_K_M",
+      "params": {
+        "model": "hy-mt3-1.8b-q4_k_m.gguf",
+        "prompt": "hy-mt"
+      },
+      "files": [
+        {
+          "name": "hy-mt3-1.8b-q4_k_m.gguf",
+          "url": "https://github.com/PrimoGin/readerPM-Public-APK/releases/download/mt-models/Hy-MT3-1.8B-Q4_K_M.gguf",
+          "size": -1,
+          "transfer": 1350000000,
+          "sha256": "bae6e591103654ff43ef0de7d1492f6e6df1f955505f6bb2cc52e86fc399a942"
+        }
+      ]
+    }
+  ]
+}
