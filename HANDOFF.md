@@ -155,3 +155,26 @@ Sơn chọn (sau khi xem menu và cửa sổ danh sách của PotPlayer):
 - **Lucian thêm**: #076 chú thích trượt (`ui/Tooltip.kt`, `Modifier.tip()`, nút thanh tiêu đề và thanh điều khiển); #317 sắp xếp Tên/Ngày/Dung lượng, bấm lại để đảo chiều, hàng bay về chỗ (`animateItem`); #046 tìm nhanh Ctrl+K (`ui/Palette.kt`): tìm lệnh menu và phim trong thư mục đang mở, gõ không dấu vẫn khớp, ↑↓ Enter Esc.
 - Lõi: `NasFs.Item.mtime`, `PikPakApi.PFile.mtime` (ngày sửa, để sắp xếp theo ngày).
 
+---
+
+## 11. Trạng thái cuối ngày 19/12/2026 — DỪNG Ở ĐÂY
+
+- **Bản mới nhất: `build-15`** (`PlayerM-portable.zip`, có sẵn VLC 3.0.21): https://github.com/PrimoGin/PlayerM/releases/tag/build-15. Dựng thành công nhưng **Sơn chưa thử** các phần của mục 10 (menu PotPlayer + chuột phải, danh sách tách dính cạnh, tập trước/sau, lặp lại, track phụ đề/âm thanh, tỉ lệ, tắt tiếng, chú thích, sắp xếp, Ctrl+K). Lần sau hỏi Sơn kết quả thử build-15 trước.
+- Đã thử và ổn (build-14): thanh tiêu đề PotPlayer, menu nở, viên tab trượt, khung xương, phích cắm NAS, thanh điều khiển trượt lên/xuống. Thông báo đã đổi sang Dynamic Island (build-15, chưa thử).
+- Release: workflow giữ 3 bản `build-*` mới nhất. Lần dựng chỉ chạy khi Sơn nói "build"; commit chưa dựng thêm `[skip ci]`.
+- Phần tử Lucian đã dùng: #039, #439, #090, #017, #475, #459, #038, #076, #317, #046 (ghi giấy phép MIT ở đầu file). #435 đã bỏ. CLI: skill `lucian-uxui` (`search`, `get`).
+
+## 12. Chuẩn bị đợt 2 — phụ đề AI (cột mốc D), CHƯA BẮT ĐẦU
+
+Kế hoạch kỹ thuật có sẵn ở mục 5–6 phía trên (ffmpeg lấy tiếng, sherpa-onnx Java + DLL cho nhận giọng, llama.cpp JNI cho Hy-MT3, mô hình tải từ `readerPM-Public-APK`, các file readerPM cần chép/viết lại). Giao diện đã có chỗ: `AppState.aiOn/asrModel/subLine1/subLine2`, `SubtitleOverlay` trong `PlayerPane` (2 dòng: gốc + dịch, đè lên hình), chip AI, menu AI, hộp thoại Mô hình và Khoá Gemini (khoá lưu `settings.json` khoá `gemini`, DPAPI).
+
+**Câu cần bàn với Sơn trước khi viết mã:**
+1. Chia nhỏ: D1 nhận giọng trên máy + lưu `.srt` → D2 dịch (Gemini, Hy-MT3, dịch phụ đề có sẵn) → D3 phụ đề AI của PikPak? Hay gộp?
+2. Mô hình: tải khi dùng lần đầu (có thanh tiến trình) hay có trang quản lý tải/xoá riêng? Dung lượng mỗi mô hình (SenseVoice, Parakeet, Zipformer, Hy-MT3) cần nêu rõ.
+3. Đóng gói: ffmpeg.exe (~80–100 MB) và sherpa-onnx/onnxruntime DLL đóng sẵn trong zip (zip lớn hơn nhiều) hay tải về khi bật AI lần đầu?
+4. Cách chạy: "đi trước" vài phút như readerPM (`AudioAhead`) hay nghe cả phim trước rồi mới phát? Khi tua xa thì sao?
+5. Phim trên NAS/PikPak: ffmpeg đọc qua `StreamServer`/link PikPak (tốn băng thông thêm một luồng).
+6. Hiển thị: cỡ chữ, vị trí, có hiện dòng gốc khi đã dịch không.
+7. Rủi ro: CPU máy Sơn (Parakeet nặng); DirectML/GPU của onnxruntime có thể thử sau; llama.cpp JNI dựng trên CI Windows là phần dễ vỡ nhất → làm cuối.
+8. Kiểm thử: em chạy thử được nhận giọng trên Linux trong sandbox (nếu tải được mô hình); bản Windows chỉ CI dựng, Sơn chạy thử.
+
