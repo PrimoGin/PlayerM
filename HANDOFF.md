@@ -55,14 +55,14 @@ Màu bộ Kỳ lân của readerPM (nền `#15122B`, mặt `#211D40`/`#2E2955`, 
 ## 4. Kế hoạch kỹ thuật (em đề xuất 19/12, Sơn đồng ý hướng, chưa chốt chi tiết)
 
 **Nền:** Java 17+ (hoặc Kotlin), để dùng lại mã lõi Java của readerPM.
-- **Giao diện:** chưa chọn. Gợi ý: Compose for Desktop (Kotlin) hoặc JavaFX; Swing + FlatLaf nếu muốn nhẹ. Cần bàn với Sơn (không cần hỏi kỹ thuật sâu, chỉ chốt nếu ảnh hưởng giao diện).
+- **Giao diện: ĐÃ CHỌN Compose for Desktop (Kotlin)** (Sơn chọn 19/12/2026).
 - **Phát phim:** libVLC qua **vlcj** (phát mọi định dạng, như VLC trong readerPM). Phát PikPak bằng link tải trực tiếp; SMB qua máy chủ HTTP nội bộ 127.0.0.1 đọc bằng smbj (readerPM làm y vậy cho VLC/ExoPlayer) hoặc `smb://` của VLC.
 - **Lấy tiếng phim cho AI:** readerPM dùng MediaExtractor/MediaCodec của Android (`AudioAhead`). Bản máy tính thay bằng **ffmpeg** (đọc file/link, ra PCM 16 kHz mono; giữ cách lấy kênh giữa cho 5.1 bằng bộ lọc `pan`).
 - **Nhận giọng:** sherpa-onnx bản Java cho Windows x64 (release GitHub của k2-fsa có jar + `sherpa-onnx-jni.dll`, `onnxruntime.dll`). Mô hình y như readerPM.
 - **Dịch trên máy:** llama.cpp dựng cho Windows x64 (AVX2), JNI như `ci/llama-jni/` của readerPM (tag llama.cpp b12939, API `llama_batch_ext_*` + `llama_process`).
 - **Lưu mật khẩu:** Windows DPAPI (qua JNA `Crypt32Util`), thay `Secret` (Android Keystore).
 - **Đóng gói:** `jpackage` ra bộ cài `.exe`/`.msi`, kèm sẵn Java và VLC (~150–200 MB). Dựng bằng GitHub Actions `windows-latest`.
-- **Nơi đăng bản dựng:** chưa chốt. (a) Release trong chính repo private PlayerM (Sơn đăng nhập GitHub mới tải được), hoặc (b) tag riêng (vd. `playerm`) trên repo public `readerPM-Public-APK`; cách (b) cần thêm secret `PUBLIC_REPO_TOKEN` vào repo PlayerM (token fine-grained "PikPak public release" của Sơn chỉ có quyền repo public đó, Sơn phải tự dán lại token vào secret của repo này; không xem lại được token, nếu mất thì regenerate rồi dán lại vào **cả hai** repo).
+- **Nơi đăng bản dựng: ĐÃ CHỌN (a)** release trong chính repo PlayerM (Sơn đăng nhập GitHub mới tải được). Phương án (b) tag riêng (vd. `playerm`) trên repo public `readerPM-Public-APK`; cách (b) cần thêm secret `PUBLIC_REPO_TOKEN` vào repo PlayerM (token fine-grained "PikPak public release" của Sơn chỉ có quyền repo public đó, Sơn phải tự dán lại token vào secret của repo này; không xem lại được token, nếu mất thì regenerate rồi dán lại vào **cả hai** repo).
 - **Mô hình AI:** tải từ release `asr-models` / `mt-models` trên `PrimoGin/readerPM-Public-APK` (repo public, tải không cần token), y như readerPM. Thư mục trên máy: gợi ý `%LOCALAPPDATA%\PlayerM\models\<sensevoice|vi|parakeet|mt>`.
 
 **Mã lõi lấy từ readerPM** (`app/src/main/java/com/sonhoang/pikpakreader/`, nhánh `claude/project-thread-4u05yu`; số trong ngoặc là số dòng / số import android):
@@ -83,11 +83,11 @@ Màu bộ Kỳ lân của readerPM (nền `#15122B`, mặt `#211D40`/`#2E2955`, 
 ## 5. Việc chờ Sơn
 
 1. Góp ý minh hoạ giao diện (nếu có).
-2. Chốt nơi đăng bản dựng: release trong repo PlayerM, hay tag trên `readerPM-Public-APK` (mục 4).
-3. Nói "build" khi muốn dựng giai đoạn 1.
+2. Nói "build" khi muốn dựng giai đoạn 1. Giai đoạn 1 chưa bắt đầu viết mã: Sơn chọn chờ chốt thêm.
 
 ---
 
 ## 6. Nhật ký
 
 - **19/12/2026 12:37:** Sơn tạo repo `PrimoGin/PlayerM` (private, có README). Em thêm HANDOFF này. Chưa có mã, chưa có CI. readerPM HANDOFF mục 16 trỏ sang đây.
+- **19/12/2026 (sau đó):** Sơn chọn Compose for Desktop (Kotlin), đăng bản dựng ở release trong repo PlayerM, và chờ chốt thêm trước khi viết mã giai đoạn 1. Chưa có mã.
