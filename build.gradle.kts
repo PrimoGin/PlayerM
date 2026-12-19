@@ -32,6 +32,11 @@ kotlin {
     jvmToolchain(17)
 }
 
+// Mã nguồn Java có tiếng Việt: ép UTF-8 (runner Windows mặc định dùng windows-1252).
+tasks.withType<JavaCompile>().configureEach {
+    options.encoding = "UTF-8"
+}
+
 compose.desktop {
     application {
         mainClass = "app.playerm.MainKt"
