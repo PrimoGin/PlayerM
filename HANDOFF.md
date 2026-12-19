@@ -100,3 +100,27 @@ Màu bộ Kỳ lân của readerPM (nền `#15122B`, mặt `#211D40`/`#2E2955`, 
 - **19/12/2026 (lỗi "Failed to launch JVM"):** Bản cài ở `D:\1`: `runtime\bin\server\jvm.dll` và `runtime\lib\modules` đều có. Runtime đóng gói không có `java.exe` (bình thường). Bản dựng này bật `includeAllModules = true` và `windows { console = true }` để thấy thông báo lỗi thật. Chờ Sơn chạy `PlayerM.exe` từ Command Prompt và gửi thông báo.
 - **19/12/2026 (phát video được):** Sơn chép VLC thủ công vào `app\resources\vlc` và video đã chạy. Đã sửa đóng gói: `bundleVlc` copy `build/vlc-staging/vlc` vào `app/resources/vlc` của app image (`createDistributable`), tắt console, nén `PlayerM-portable.zip` (giải nén rồi chạy `PlayerM.exe`). Giao diện trình phát đã chỉnh màu bộ Kỳ lân, thanh tiêu đề, thanh điều khiển. Còn thiếu: thư viện 3 tab, hộp thoại PikPak/NAS, và giao diện đầy đủ như minh hoạ.
 - **19/12/2026 (dọn bản cũ):** Sơn yêu cầu giữ 3 bản dựng mới nhất (build-N, N lớn nhất), xoá phần còn lại. Workflow có bước tự xoá sau mỗi lần dựng. Sơn đã xoá tay các bản cũ; hiện chỉ còn `build-9`.
+
+---
+
+## 7. Đợt 1 (cột mốc A, B, C) — viết 19/12/2026, chưa dựng
+
+Sơn duyệt minh hoạ giao diện (artifact "PlayerM — minh hoạ giao diện") và đổi sang Opus 5.5. Phụ đề AI để đợt 2.
+
+**Cấu trúc mã (`src/main/kotlin/app/playerm/`):**
+- `Main.kt`: cửa sổ, menu (Tệp / Sửa / Phát / Phụ đề / Xem / Trợ giúp), phím tắt (Space, ←/→, ↑/↓, F, A, Tab, Esc, Ctrl+O), nhấp đúp video = toàn màn. Popup Swing đặt heavyweight để menu không bị khung VLC che. Giao diện Swing theo Windows.
+- `AppState.kt`: trạng thái (tab, ngăn xếp thư mục mỗi tab, cache danh sách, trạng thái phát). `Actions.kt`: thao tác chung (phát, lưu vị trí xem dở, âm lượng, tốc độ, CC, mở file/thư mục, nạp .srt).
+- `data/`: `Settings` (settings.json ở `%LOCALAPPDATA%\PlayerM`: thư mục, âm lượng, mô hình AI, khoá Gemini mã hoá, vị trí xem dở tối đa 300 mục), `PikPakStore` (cả file `pikpak.dat` mã hoá DPAPI), `Sources` (`LocalSource`, `NasSource`, `PikPakSource`, `Entry`), `StreamServer` (HTTP 127.0.0.1 có Range để VLC phát file NAS SMB/WebDAV/FTP), `Util`.
+- `player/VideoPlayer.kt`: vlcj, cập nhật thời gian bằng sự kiện (bỏ vòng lặp 250 ms), bật/tắt phụ đề thường, nạp .srt.
+- `ui/`: `Theme` (màu Kỳ lân, PmButton, PmField), `LibraryPanel` (3 tab, tìm, đường dẫn, làm mới, nhãn "đang xem" và "xem dở"), `PlayerPane` (thanh tên + chip AI, khung VLC, điều khiển), `Dialogs` (PikPak, NAS, thư mục, mô hình AI, khoá Gemini, thông tin; mỗi hộp thoại là cửa sổ riêng vì khung VLC che giao diện vẽ đè).
+- Lõi: `NasFs.forget` thành public; câu báo lỗi NAS đổi "điện thoại" thành "máy tính".
+
+**Quyết định kỹ thuật:**
+- Khung VLC là native nên giao diện Compose không vẽ đè lên được: chip AI đặt ở thanh trên video, hộp thoại là cửa sổ riêng. Phụ đề AI (đợt 2) sẽ hiện dưới video trước.
+- Vị trí xem dở: lưu khi đổi phim/thoát nếu đã xem >15 s và còn >60 s; mở lại dùng `:start-time`.
+- PikPak đăng nhập: email/SĐT + mật khẩu (có thể nhớ, mã hoá). Nếu PikPak đòi captcha: mở trang xác minh trong trình duyệt, Sơn dán địa chỉ có `captcha_token=`; hoặc đăng nhập bằng refresh token. Phần captcha chưa thử thực tế.
+- Phát PikPak: link file gốc nếu có, không thì link media; gửi kèm User-Agent trình duyệt.
+- Sandbox không biên dịch được (plugins.gradle.org, Maven Central, Google đều bị chặn): chỉ CI kiểm tra được.
+
+**Chưa có:** phụ đề AI (đợt 2), ảnh thu nhỏ, tự phát tập tiếp theo, bộ cài .msi (đang dùng zip portable).
+

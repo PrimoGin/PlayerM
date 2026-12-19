@@ -127,7 +127,7 @@ public final class NasFs {
 
     private static final Map<String, Object[]> SMB = new HashMap<>();   // nas id -> {client, connection, session, share}
 
-    static synchronized void forget(String id) {
+    public static synchronized void forget(String id) {
         Object[] o = SMB.remove(id);
         if (o != null) {
             try { ((Share) o[3]).close(); } catch (Exception ignored) { }

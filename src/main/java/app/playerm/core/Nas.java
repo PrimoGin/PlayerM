@@ -66,8 +66,8 @@ public class Nas implements java.io.Serializable {
         else {
             chosen = null;
             throw new java.io.IOException(ts.trim().isEmpty()
-                    ? "Không vào được " + name + " (" + lan + "). Điện thoại có đang dùng wifi nhà không?"
-                    : "Không vào được " + name + " qua wifi nhà lẫn Tailscale. Kiểm tra Tailscale trên điện thoại đã bật chưa.");
+                    ? "Không vào được " + name + " (" + lan + "). Máy tính có đang dùng mạng nhà không?"
+                    : "Không vào được " + name + " qua wifi nhà lẫn Tailscale. Kiểm tra Tailscale trên máy tính đã bật chưa.");
         }
         chosenAt = System.currentTimeMillis();
         return chosen;
