@@ -18,6 +18,14 @@ repositories {
 dependencies {
     implementation(compose.desktop.currentOs)
     implementation(compose.material)
+
+    // Lõi lấy từ readerPM (PikPak, NAS) và mã hoá DPAPI trên Windows
+    implementation("org.json:json:20240303")
+    implementation("com.hierynomus:smbj:0.13.0")
+    implementation("commons-net:commons-net:3.11.1")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("org.bouncycastle:bcprov-jdk18on:1.78.1")
+    implementation("net.java.dev.jna:jna-platform:5.14.0")
 }
 
 kotlin {
