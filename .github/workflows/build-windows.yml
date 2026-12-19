@@ -5,6 +5,9 @@ name: Build Windows (PlayerM)
 on:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: windows-latest
@@ -23,10 +26,19 @@ jobs:
       - name: Đóng gói .exe và .msi
         run: gradle packageExe packageMsi --no-daemon
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: PlayerM-windows
-          path: |
-            build/compose/binaries/main/exe/*.exe
+      # Đăng lên Release (không tính vào hạn mức artifact của tài khoản).
+      # Repo private: chỉ thành viên repo tải được.
+      - name: Đăng Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="build-${{ github.run_number }}"
+          gh release create "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "PlayerM build ${{ github.run_number }}" \
+            --notes "Bản dựng thử từ commit $GITHUB_SHA. Chưa thử trên máy Windows." \
+            --prerelease \
+            build/compose/binaries/main/exe/*.exe \
             build/compose/binaries/main/msi/*.msi
-          if-no-files-found: error
