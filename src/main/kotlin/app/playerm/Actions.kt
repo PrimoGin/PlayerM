@@ -75,7 +75,7 @@ class Actions(
     }
 
     fun ai() {
-        app.status = "Phụ đề AI sẽ có ở đợt 2. Mô hình đã chọn: ${app.asrModel}."
+        app.status = "Phụ đề AI sẽ chạy từ đợt 2. Mô hình đã chọn: ${app.asrModel}."
     }
 
     fun lib() { app.libVisible = !app.libVisible }

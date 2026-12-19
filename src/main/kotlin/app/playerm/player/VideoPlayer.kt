@@ -1,16 +1,41 @@
 package app.playerm.player
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asComposeImageBitmap
+import org.jetbrains.skia.Bitmap
+import org.jetbrains.skia.ColorAlphaType
+import org.jetbrains.skia.ColorType
+import org.jetbrains.skia.ImageInfo
+import uk.co.caprica.vlcj.factory.MediaPlayerFactory
 import uk.co.caprica.vlcj.player.base.MediaPlayer
 import uk.co.caprica.vlcj.player.base.MediaPlayerEventAdapter
 import uk.co.caprica.vlcj.player.component.EmbeddedMediaPlayerComponent
+import uk.co.caprica.vlcj.player.embedded.EmbeddedMediaPlayer
+import uk.co.caprica.vlcj.player.embedded.videosurface.callback.BufferFormat
+import uk.co.caprica.vlcj.player.embedded.videosurface.callback.BufferFormatCallback
+import uk.co.caprica.vlcj.player.embedded.videosurface.callback.RenderCallback
+import uk.co.caprica.vlcj.player.embedded.videosurface.callback.format.RV32BufferFormat
+import java.nio.ByteBuffer
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.swing.SwingUtilities
 
-/** Bọc vlcj: khung phát video nhúng, báo thời gian và trạng thái qua sự kiện (không cần vòng lặp hỏi). */
-class VideoPlayer {
+/**
+ * Bọc vlcj. Hai cách vẽ hình:
+ * - direct = true (mặc định): VLC giải mã, trả từng khung hình; PlayerM vẽ trong Compose nên vẽ đè giao diện lên được.
+ * - direct = false: VLC vẽ thẳng vào khung native (nhẹ hơn cho phim 4K, nhưng không vẽ đè được).
+ */
+class VideoPlayer(val direct: Boolean) {
 
-    val component = EmbeddedMediaPlayerComponent()
+    private val factory: MediaPlayerFactory? = if (direct) MediaPlayerFactory("--no-video-title-show") else null
 
-    private val mp get() = component.mediaPlayer()
+    /** Chỉ có ở cách vẽ native. */
+    val component: EmbeddedMediaPlayerComponent? = if (direct) null else EmbeddedMediaPlayerComponent()
+
+    private val mp: EmbeddedMediaPlayer = component?.mediaPlayer() ?: factory!!.mediaPlayers().newEmbeddedMediaPlayer()
+
     private var lastSpu = -1
 
     var onTime: (Long) -> Unit = {}
@@ -19,7 +44,54 @@ class VideoPlayer {
     var onFinished: () -> Unit = {}
     var onError: () -> Unit = {}
 
+    // ---- vẽ trực tiếp
+    /** Khoá chung giữa luồng VLC (chép khung hình) và luồng giao diện (vẽ). */
+    val frameLock = Any()
+
+    /** Khung hình mới nhất; đổi mỗi khi VLC trả khung mới. */
+    var frame by mutableStateOf<ImageBitmap?>(null)
+        private set
+
+    private var bitmap: Bitmap? = null
+    private var bytes = ByteArray(0)
+    private val pending = AtomicBoolean(false)
+
     init {
+        if (direct) {
+            val format = object : BufferFormatCallback {
+                override fun getBufferFormat(sourceWidth: Int, sourceHeight: Int): BufferFormat {
+                    synchronized(frameLock) {
+                        bytes = ByteArray(sourceWidth * sourceHeight * 4)
+                        bitmap = Bitmap().also {
+                            it.allocPixels(ImageInfo(sourceWidth, sourceHeight, ColorType.BGRA_8888, ColorAlphaType.OPAQUE))
+                        }
+                    }
+                    return RV32BufferFormat(sourceWidth, sourceHeight)
+                }
+
+                override fun allocatedBuffers(buffers: Array<ByteBuffer>) {}
+            }
+            val render = object : RenderCallback {
+                override fun display(mediaPlayer: MediaPlayer, nativeBuffers: Array<ByteBuffer>, bufferFormat: BufferFormat) {
+                    val bmp = synchronized(frameLock) {
+                        val b = bitmap ?: return
+                        val src = nativeBuffers[0].duplicate()
+                        src.rewind()
+                        src.get(bytes, 0, minOf(bytes.size, src.remaining()))
+                        b.installPixels(bytes)
+                        b
+                    }
+                    if (!pending.getAndSet(true)) {
+                        SwingUtilities.invokeLater {
+                            pending.set(false)
+                            frame = bmp.asComposeImageBitmap()
+                        }
+                    }
+                }
+            }
+            mp.videoSurface().set(factory!!.videoSurfaces().newVideoSurface(format, render, true))
+        }
+
         mp.events().addMediaPlayerEventListener(object : MediaPlayerEventAdapter() {
             override fun timeChanged(mediaPlayer: MediaPlayer, newTime: Long) { ui { onTime(newTime) } }
             override fun lengthChanged(mediaPlayer: MediaPlayer, newLength: Long) { ui { onLength(newLength) } }
@@ -33,8 +105,8 @@ class VideoPlayer {
 
     private fun ui(f: () -> Unit) = SwingUtilities.invokeLater { f() }
 
-    /** Khung video (để gắn phím và chuột). */
-    val surface: java.awt.Component get() = component.videoSurfaceComponent()
+    /** Khung video native (chỉ ở cách vẽ native), để gắn phím và chuột. */
+    val surface: java.awt.Component? get() = component?.videoSurfaceComponent()
 
     fun open(mrl: String, options: List<String>) {
         lastSpu = -1
@@ -49,9 +121,9 @@ class VideoPlayer {
 
     fun length(): Long = mp.status().length().coerceAtLeast(0L)
 
-    fun seekBy(ms: Long) = mp.controls().skipTime(ms)
+    fun seekBy(ms: Long) { mp.controls().skipTime(ms) }
 
-    fun seekTo(ms: Long) = mp.controls().setTime(ms)
+    fun seekTo(ms: Long) { mp.controls().setTime(ms) }
 
     /** 0–200, 100 là bình thường. */
     fun setVolume(v: Int) { mp.audio().setVolume(v) }
@@ -77,6 +149,12 @@ class VideoPlayer {
     }
 
     fun release() {
-        component.release()
+        if (component != null) {
+            component.release()
+        } else {
+            mp.controls().stop()
+            mp.release()
+            factory?.release()
+        }
     }
 }

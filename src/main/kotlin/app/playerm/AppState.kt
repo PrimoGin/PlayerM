@@ -62,6 +62,12 @@ class AppState {
     var typing by mutableStateOf(false)
     var dialog by mutableStateOf<Dlg?>(null)
     var status by mutableStateOf("")
+    /** Lần cuối rê chuột trên video (để hiện lại lớp điều khiển). */
+    var lastMove by mutableStateOf(0L)
+
+    // ---- phụ đề AI (đợt 2 sẽ điền)
+    var subLine1 by mutableStateOf("")
+    var subLine2 by mutableStateOf("")
 
     val speed: Float get() = SPEEDS[speedIdx]
 

@@ -64,6 +64,7 @@ sealed class Dlg {
     object Folders : Dlg()
     object Models : Dlg()
     object Gemini : Dlg()
+    object Prefs : Dlg()
     data class Info(val title: String, val text: String) : Dlg()
 }
 
@@ -76,6 +77,7 @@ fun AppDialogs(app: AppState) {
         Dlg.Folders -> FoldersDialog(app)
         Dlg.Models -> ModelsDialog(app)
         Dlg.Gemini -> GeminiDialog(app)
+        Dlg.Prefs -> PrefsDialog(app)
         is Dlg.Info -> PmDialog(d.title, 460.dp, 380.dp, { app.dialog = null }) {
             Text(d.text, color = Pal.text, fontSize = 13.sp, lineHeight = 20.sp)
             Spacer(Modifier.height(14.dp))
@@ -554,6 +556,51 @@ private fun GeminiDialog(app: AppState) {
                 Settings.putSecret("gemini", key.trim())
                 app.dialog = null
             }, primary = true, enabled = key.isNotBlank())
+        }
+    }
+}
+
+// ------------------------------------------------------------------ Cài đặt
+
+@Composable
+private fun PrefsDialog(app: AppState) {
+    val start = remember { Settings.string("render").ifEmpty { "direct" } }
+    var render by remember { mutableStateOf(start) }
+    val options = listOf(
+        "direct" to ("PlayerM vẽ hình (mặc định)" to "Vẽ đè được chip AI, phụ đề AI, thông báo và thanh điều khiển tự ẩn khi toàn màn hình. Tốn CPU hơn một chút."),
+        "native" to ("VLC vẽ trực tiếp" to "Nhẹ nhất, hợp với phim 4K trên máy yếu. Không vẽ đè được gì lên video."),
+    )
+    PmDialog("Cài đặt", 500.dp, 420.dp, { app.dialog = null }) {
+        Text("Cách vẽ video", color = Pal.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        options.forEach { (id, label) ->
+            val shape = RoundedCornerShape(6.dp)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 6.dp)
+                    .clip(shape)
+                    .background(Pal.bg)
+                    .border(1.dp, if (render == id) Pal.accent2 else Pal.line, shape)
+                    .clickable { render = id }
+                    .padding(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(render == id, { render = id }, colors = RadioButtonDefaults.colors(selectedColor = Pal.accent, unselectedColor = Pal.muted))
+                Column {
+                    Text(label.first, color = Pal.text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text(label.second, color = Pal.muted, fontSize = 11.sp, lineHeight = 16.sp)
+                }
+            }
+        }
+        if (render != start) NoteText("Đóng rồi mở lại PlayerM để áp dụng.", Pal.accent2)
+        ButtonRow {
+            PmButton("Đóng", { app.dialog = null })
+            PmButton("Lưu", {
+                Settings.putString("render", render)
+                if (render != start) app.status = "Đã lưu. Mở lại PlayerM để đổi cách vẽ video."
+                app.dialog = null
+            }, primary = true)
         }
     }
 }

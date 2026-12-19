@@ -124,3 +124,11 @@ Sơn duyệt minh hoạ giao diện (artifact "PlayerM — minh hoạ giao diệ
 
 **Chưa có:** phụ đề AI (đợt 2), ảnh thu nhỏ, tự phát tập tiếp theo, bộ cài .msi (đang dùng zip portable).
 
+## 8. Vẽ video trong Compose (cách 3) — 19/12/2026, chưa dựng
+
+Sơn hỏi cách vẽ giao diện đè lên video. Em tìm phương án khác VLC: mpv (libmpv, binding Kotlin mpv-kmp còn mới) và ComposeMediaPlayer (Media Foundation, nhẹ nhưng MKV chỉ hỗ trợ một phần, không có AVI). Sơn chọn **giữ VLC, đổi cách vẽ**; mpv có thể thử sau đợt 2 trên nhánh riêng.
+- `VideoPlayer(direct)`: mặc định `direct = true`: `MediaPlayerFactory` + `CallbackVideoSurface` (RV32 = BGRA), VLC trả khung hình, chép vào Skia `Bitmap` (dưới `frameLock`), Compose vẽ bằng `Canvas` giữ tỉ lệ. `direct = false` là cách cũ (`EmbeddedMediaPlayerComponent` + `SwingPanel`).
+- Chọn ở Sửa > Cài đặt… (`settings.json` khoá `render`: `direct`/`native`), mở lại app để áp dụng.
+- Cách vẽ trực tiếp có: chip AI đè góc trên trái, thông báo nổi, chỗ phụ đề AI (`app.subLine1/2`, đợt 2), menu AI nổi trên video, nhấp đúp = toàn màn, toàn màn thì thanh điều khiển nổi và tự ẩn sau 3 s.
+- Hạn chế: chưa xét tỉ lệ điểm ảnh không vuông (phim anamorphic có thể bị méo); mỗi khung hình chép vài lần trong bộ nhớ (1080p ổn, 4K nên dùng cách native).
+

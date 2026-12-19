@@ -54,7 +54,7 @@ fun main() {
 
     application {
         val app = remember { AppState() }
-        val player = remember { VideoPlayer() }
+        val player = remember { VideoPlayer(direct = Settings.string("render") != "native") }
         val scope = rememberCoroutineScope()
         val frameRef = remember { arrayOfNulls<Frame>(1) }
         val actions = remember { Actions(app, player, scope) { frameRef[0] } }
@@ -119,6 +119,8 @@ private fun FrameWindowScope.AppMenu(app: AppState, a: Actions, quit: () -> Unit
             Separator()
             Item("Phụ đề AI và mô hình…", onClick = { app.dialog = Dlg.Models })
             Item("Khoá Gemini…", onClick = { app.dialog = Dlg.Gemini })
+            Separator()
+            Item("Cài đặt…", onClick = { app.dialog = Dlg.Prefs })
         }
         Menu("Phát") {
             Item("Phát / Dừng   (Space)", onClick = { a.toggle() })
@@ -195,7 +197,7 @@ private fun wire(app: AppState, player: VideoPlayer, a: Actions) {
     player.onFinished = { Settings.removeResume(app.current?.key) }
     player.onError = { app.status = "VLC không phát được video này." }
 
-    val surface = player.surface
+    val surface = player.surface ?: return
     surface.addKeyListener(object : KeyAdapter() {
         override fun keyPressed(e: java.awt.event.KeyEvent) {
             if (e.isControlDown || e.isAltDown) return
