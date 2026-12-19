@@ -26,6 +26,9 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.bouncycastle:bcprov-jdk18on:1.78.1")
     implementation("net.java.dev.jna:jna-platform:5.14.0")
+
+    // Trình phát video (VLC qua vlcj)
+    implementation("uk.co.caprica:vlcj:4.8.3")
 }
 
 kotlin {
@@ -40,6 +43,8 @@ tasks.withType<JavaCompile>().configureEach {
 compose.desktop {
     application {
         mainClass = "app.playerm.MainKt"
+        // VLC đóng gói sẵn: CI tải VLC vào build/vlc-staging/vlc (xem workflow).
+        appResourcesRootDir.set(layout.buildDirectory.dir("vlc-staging"))
         nativeDistributions {
             targetFormats(TargetFormat.Exe, TargetFormat.Msi)
             packageName = "PlayerM"

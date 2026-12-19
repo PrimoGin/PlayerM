@@ -23,6 +23,16 @@ jobs:
         with:
           gradle-version: '8.10'
 
+      - name: Chuẩn bị VLC đóng gói sẵn
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force build/vlc-staging | Out-Null
+          Invoke-WebRequest -Uri https://download.videolan.org/pub/videolan/vlc/3.0.21/win64/vlc-3.0.21-win64.zip -OutFile vlc.zip
+          Expand-Archive vlc.zip -DestinationPath vlc-tmp -Force
+          $dir = Get-ChildItem vlc-tmp -Directory | Select-Object -First 1
+          Move-Item $dir.FullName build/vlc-staging/vlc
+          Test-Path build/vlc-staging/vlc/libvlc.dll
+
       - name: Đóng gói .exe và .msi
         run: gradle packageExe packageMsi --no-daemon
 
