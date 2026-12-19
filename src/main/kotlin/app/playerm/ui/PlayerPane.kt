@@ -1,8 +1,5 @@
 package app.playerm.ui
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -111,13 +108,8 @@ fun PlayerPane(app: AppState, player: VideoPlayer, actions: Actions, modifier: M
                 }
 
                 // Chip phụ đề AI, góc trên trái
-                AnimatedVisibility(
-                    visible = showOverlay || !app.playing,
-                    enter = fadeIn(),
-                    exit = fadeOut(),
-                    modifier = Modifier.align(Alignment.TopStart).padding(12.dp),
-                ) {
-                    AiChip(app, overlay = true)
+                if (showOverlay || !app.playing) {
+                    Box(Modifier.align(Alignment.TopStart).padding(12.dp)) { AiChip(app, overlay = true) }
                 }
 
                 // Thông báo nổi
@@ -142,13 +134,8 @@ fun PlayerPane(app: AppState, player: VideoPlayer, actions: Actions, modifier: M
                 SubtitleOverlay(app, Modifier.align(Alignment.BottomCenter).padding(bottom = if (overlayControls && showOverlay) 110.dp else 28.dp))
 
                 if (overlayControls) {
-                    AnimatedVisibility(
-                        visible = showOverlay || !app.playing,
-                        enter = fadeIn(),
-                        exit = fadeOut(),
-                        modifier = Modifier.align(Alignment.BottomCenter),
-                    ) {
-                        Controls(app, player, actions, Pal.surface.copy(alpha = 0.88f))
+                    if (showOverlay || !app.playing) {
+                        Box(Modifier.align(Alignment.BottomCenter)) { Controls(app, player, actions, Pal.surface.copy(alpha = 0.88f)) }
                     }
                 }
             } else {
