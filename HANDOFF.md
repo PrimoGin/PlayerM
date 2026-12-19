@@ -91,3 +91,4 @@ Màu bộ Kỳ lân của readerPM (nền `#15122B`, mặt `#211D40`/`#2E2955`, 
 
 - **19/12/2026 12:37:** Sơn tạo repo `PrimoGin/PlayerM` (private, có README). Em thêm HANDOFF này. Chưa có mã, chưa có CI. readerPM HANDOFF mục 16 trỏ sang đây.
 - **19/12/2026 (sau đó):** Sơn chọn Compose for Desktop (Kotlin), đăng bản dựng ở release trong repo PlayerM, và chờ chốt thêm trước khi viết mã giai đoạn 1. Chưa có mã.
+- **19/12/2026 (giai đoạn 1 bắt đầu):** Sơn bảo làm bản Windows trước. Em thêm khung Compose for Desktop: `build.gradle.kts`, `settings.gradle.kts`, `gradle.properties`, `src/main/kotlin/app/playerm/Main.kt` (cửa sổ, menu Tệp/Sửa/Phát/Phụ đề/Xem/Trợ giúp đặt tên như minh hoạ, màu bộ Kỳ lân; chưa có trình phát). Chưa biên dịch được trong sandbox vì không tải được plugin Gradle; cần kiểm tra khi có CI hoặc máy Sơn. Chưa có Gradle wrapper.
