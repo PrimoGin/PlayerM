@@ -1,0 +1,93 @@
+# HANDOFF – PlayerM
+
+Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 19/12/2026. **Chưa có dòng mã nào**: repo mới tạo, chỉ có README và file này.
+
+> Không ghi token, mật khẩu hay khoá nào vào file này hay vào repo. Chỉ ghi **tên** secret.
+
+---
+
+## 0. Bắt đầu ở đây
+
+**Câu mở đầu Sơn dán vào chat mới:** "Anh đang làm app PlayerM cho Windows. Repo private PrimoGin/PlayerM, nhánh main. Em đọc HANDOFF.md ở gốc repo rồi làm tiếp với anh. Nhớ: viết tiếng Việt, bàn với anh trước, chỉ dựng bản khi anh nói build; commit chưa dựng thì thêm [skip ci]. Mã lõi lấy từ repo PrimoGin/readerPM nhánh claude/project-thread-4u05yu." Nếu chat không đọc được repo thì Sơn tải `HANDOFF.md` rồi gửi kèm.
+
+**Đang ở đâu**
+- Repo private `PrimoGin/PlayerM`, nhánh `main`, chỉ có commit đầu (README) + HANDOFF này. **Chưa có CI**, nên push lúc này chưa dựng gì. Khi đã thêm workflow thì mọi push đều dựng, phải có `[skip ci]` nếu chưa muốn dựng.
+- Đã có **minh hoạ giao diện** (file `minh-hoa-PlayerM.html`, gửi Sơn trong chat 19/12, không nằm trong repo; mô tả ở mục 3). Sơn tạo repo ngay sau khi xem, chưa góp ý gì thêm.
+- Việc kế tiếp: **giai đoạn 1** (mục 4), bàn chi tiết với Sơn rồi viết mã; chỉ dựng khi Sơn nói "build".
+
+---
+
+## 1. Quy tắc làm việc với Sơn (quan trọng nhất)
+
+- **Viết tiếng Việt.** Sơn gọi tắt, ví dụ "làm từ 1-5", "BUILD".
+- **Bàn trước mọi câu hỏi, chỉ dựng khi Sơn nói "build"/"BUILD".** Thay đổi lớn về giao diện thì dựng minh hoạ HTML cho Sơn xem trước.
+- **Làm tới đâu ghi HANDOFF tới đó** (Sơn dặn 19/12: để phiên sau đọc HANDOFF, không tốn token đọc lại chat). Mỗi đợt việc một mục, kèm commit và run id khi dựng.
+- Commit chưa muốn dựng: thêm `[skip ci]`.
+- Mỗi bản chỉ xác nhận được là **dựng thành công**; Sơn chạy thử trên máy Windows của anh. Báo kết quả luôn nói rõ "chưa thử trên máy".
+- Không ghi token, mật khẩu, khoá API vào file. Không hỏi Sơn gửi khoá vào chat (khoá Gemini Sơn tự nhập trong app).
+- Sơn dùng iPhone để xem chat và GitHub; minh hoạ HTML phải xem được trên điện thoại.
+
+---
+
+## 2. PlayerM là gì (Sơn chốt 19/12/2026 12:29–12:37)
+
+Trình phát video cho **máy tính Windows** của Sơn, tách từ app Android **readerPM** (repo `PrimoGin/readerPM`). Chỉ là trình phát, không làm lại cả app. Ba việc chính:
+1. **Phụ đề AI theo các mô hình** như readerPM: SenseVoice, Parakeet Ultra, Zipformer tiếng Việt; dịch bằng Gemini hoặc Hy-MT3; dịch phụ đề có sẵn.
+2. **Phát phim từ NAS qua SMB** (NAS nhà của Sơn chạy OpenMediaVault; có địa chỉ nhà và Tailscale như bản điện thoại).
+3. **Phát phim PikPak**, đăng nhập bằng một ô nhỏ trong menu **Sửa** của trình phát.
+
+Tên app: **PlayerM**. Repo riêng (Sơn chọn tách, không để chung readerPM).
+
+---
+
+## 3. Minh hoạ giao diện đã gửi Sơn (19/12/2026)
+
+Màu bộ Kỳ lân của readerPM (nền `#15122B`, mặt `#211D40`/`#2E2955`, chữ `#FFF4FA`, nhấn `#E6468E`, nhấn phụ `#B98AE0`); icon Uicons của Flaticon (phải ghi nguồn trong mục Giới thiệu như readerPM).
+- **Cửa sổ chính:** thanh menu Tệp / Sửa / Phát / Phụ đề / Xem / Trợ giúp. Trái: thư viện 3 tab **Trên máy / PikPak / NAS**, ô tìm, đường dẫn, danh sách thư mục/phim (ảnh nhỏ, thời lượng, dung lượng, "đang xem"), dưới cùng tài khoản PikPak. Phải: phim, góc trên có chip "Phụ đề AI · Parakeet · nghe tiếng Anh · dịch Gemini", phụ đề giữa dưới. Thanh điều khiển: tua lùi/tới 10 s, phát/dừng, thời gian, âm lượng, tốc độ, bản tiếng, CC (phụ đề thường), nút AI, danh sách phát, toàn màn hình.
+- **Menu Sửa:** Tài khoản PikPak… · Thêm NAS (SMB)… · Thư mục trên máy… · Phụ đề AI và mô hình… · Khoá Gemini… · Cài đặt (Ctrl+,).
+- **Hộp thoại Đăng nhập PikPak:** email hoặc số điện thoại, mật khẩu, Huỷ / Đăng nhập; ghi chú lưu mã hoá bằng Windows (DPAPI).
+- **Hộp thoại Thêm NAS (SMB):** tên, địa chỉ ở nhà, địa chỉ Tailscale, thư mục chia sẻ, cổng 445, tên đăng nhập, mật khẩu, chọn đường vào Tự chọn / Wifi nhà / Tailscale, dòng kết quả "Kết nối được qua wifi nhà · còn trống …", Thử kết nối / Lưu.
+- **Menu AI:** Tắt · Phụ đề AI của PikPak · (Trên máy) Phim tiếng Việt · Phụ đề tiếng gốc · Dịch sang Việt · Dịch sang Anh · Dịch phụ đề có sẵn · Nghe lại bằng Parakeet · (Bộ dịch) Gemini / Hy-MT3 trên máy.
+- **Phím tắt dự kiến:** Space phát/dừng, ←/→ tua 10 s, ↑/↓ âm lượng, F toàn màn, A bật/tắt phụ đề AI, Tab ẩn/hiện thư viện.
+
+---
+
+## 4. Kế hoạch kỹ thuật (em đề xuất 19/12, Sơn đồng ý hướng, chưa chốt chi tiết)
+
+**Nền:** Java 17+ (hoặc Kotlin), để dùng lại mã lõi Java của readerPM.
+- **Giao diện:** chưa chọn. Gợi ý: Compose for Desktop (Kotlin) hoặc JavaFX; Swing + FlatLaf nếu muốn nhẹ. Cần bàn với Sơn (không cần hỏi kỹ thuật sâu, chỉ chốt nếu ảnh hưởng giao diện).
+- **Phát phim:** libVLC qua **vlcj** (phát mọi định dạng, như VLC trong readerPM). Phát PikPak bằng link tải trực tiếp; SMB qua máy chủ HTTP nội bộ 127.0.0.1 đọc bằng smbj (readerPM làm y vậy cho VLC/ExoPlayer) hoặc `smb://` của VLC.
+- **Lấy tiếng phim cho AI:** readerPM dùng MediaExtractor/MediaCodec của Android (`AudioAhead`). Bản máy tính thay bằng **ffmpeg** (đọc file/link, ra PCM 16 kHz mono; giữ cách lấy kênh giữa cho 5.1 bằng bộ lọc `pan`).
+- **Nhận giọng:** sherpa-onnx bản Java cho Windows x64 (release GitHub của k2-fsa có jar + `sherpa-onnx-jni.dll`, `onnxruntime.dll`). Mô hình y như readerPM.
+- **Dịch trên máy:** llama.cpp dựng cho Windows x64 (AVX2), JNI như `ci/llama-jni/` của readerPM (tag llama.cpp b12939, API `llama_batch_ext_*` + `llama_process`).
+- **Lưu mật khẩu:** Windows DPAPI (qua JNA `Crypt32Util`), thay `Secret` (Android Keystore).
+- **Đóng gói:** `jpackage` ra bộ cài `.exe`/`.msi`, kèm sẵn Java và VLC (~150–200 MB). Dựng bằng GitHub Actions `windows-latest`.
+- **Nơi đăng bản dựng:** chưa chốt. (a) Release trong chính repo private PlayerM (Sơn đăng nhập GitHub mới tải được), hoặc (b) tag riêng (vd. `playerm`) trên repo public `readerPM-Public-APK`; cách (b) cần thêm secret `PUBLIC_REPO_TOKEN` vào repo PlayerM (token fine-grained "PikPak public release" của Sơn chỉ có quyền repo public đó, Sơn phải tự dán lại token vào secret của repo này; không xem lại được token, nếu mất thì regenerate rồi dán lại vào **cả hai** repo).
+- **Mô hình AI:** tải từ release `asr-models` / `mt-models` trên `PrimoGin/readerPM-Public-APK` (repo public, tải không cần token), y như readerPM. Thư mục trên máy: gợi ý `%LOCALAPPDATA%\PlayerM\models\<sensevoice|vi|parakeet|mt>`.
+
+**Mã lõi lấy từ readerPM** (`app/src/main/java/com/sonhoang/pikpakreader/`, nhánh `claude/project-thread-4u05yu`; số trong ngoặc là số dòng / số import android):
+- Dùng gần như nguyên: `PikPakApi` (965/0), `NasFs` (386/0).
+- Sửa ít: `Nas` (159/1), `Gemini` (460/2), `LocalMt` (326/1), `ModelPack` (373/3), `SubFile` (374/2), `Ffmpeg` (318/1), `SubEngine` (25/1), `LocalSubs` (81/2).
+- Viết lại phần dính Android: `AutoSub` (1429/8: Handler/main thread, Context, prefs → thay bằng executor + file cấu hình), `AudioAhead` (354/6: thay bằng ffmpeg), `AiSubtitle` (454/7, phụ đề AI của PikPak), `Secret` (DPAPI), `AutoSubUi` (giao diện mới).
+- Chi tiết cách các phần này chạy: HANDOFF.md của readerPM, mục 15j–15q (phụ đề AI) và mục 4 (kiến trúc).
+
+**Giai đoạn (mỗi giai đoạn dựng ra bản dùng được):**
+1. Cửa sổ + trình phát vlcj (mở file trên máy, tua, âm lượng, tốc độ, bản tiếng, phụ đề thường, toàn màn) + menu Sửa: đăng nhập PikPak, thêm NAS SMB + thư viện 3 tab duyệt thư mục và phát. Đóng gói `.exe`, CI Windows.
+2. Phụ đề AI trên máy: SenseVoice, Parakeet Ultra, Zipformer, tự chọn mô hình, Nghe lại bằng Parakeet, lưu `.srt`; trang tải/xoá mô hình.
+3. Dịch: Gemini (khoá Sơn tự nhập), Hy-MT3 trên máy, dịch phụ đề có sẵn; phụ đề AI của PikPak.
+
+**Giới hạn cần nói với Sơn:** em (Claude) dựng và chạy thử được trên Linux trong sandbox; bản Windows chỉ biết dựng thành công, Sơn phải chạy thử. Phụ đề AI chạy bằng CPU máy tính.
+
+---
+
+## 5. Việc chờ Sơn
+
+1. Góp ý minh hoạ giao diện (nếu có).
+2. Chốt nơi đăng bản dựng: release trong repo PlayerM, hay tag trên `readerPM-Public-APK` (mục 4).
+3. Nói "build" khi muốn dựng giai đoạn 1.
+
+---
+
+## 6. Nhật ký
+
+- **19/12/2026 12:37:** Sơn tạo repo `PrimoGin/PlayerM` (private, có README). Em thêm HANDOFF này. Chưa có mã, chưa có CI. readerPM HANDOFF mục 16 trỏ sang đây.
