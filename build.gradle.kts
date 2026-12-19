@@ -44,8 +44,6 @@ compose.desktop {
     application {
         mainClass = "app.playerm.MainKt"
         nativeDistributions {
-            // VLC đóng gói sẵn: CI tải VLC vào build/vlc-staging/vlc (xem workflow).
-            appResourcesRootDir.set(layout.buildDirectory.dir("vlc-staging"))
             targetFormats(TargetFormat.Exe, TargetFormat.Msi)
             // Đóng gói đủ module JDK, tránh thiếu module lúc chạy (JNA, vlcj).
             includeAllModules = true
@@ -53,10 +51,21 @@ compose.desktop {
             packageVersion = "1.0.0"
             windows {
                 menuGroup = "PlayerM"
-                // Tạm bật console để thấy thông báo lỗi JVM khi app không mở được.
-                console = true
+                console = false
                 upgradeUuid = "6f1c2a7e-3b9d-4c55-9a7e-1d2f0c4b8e11"
             }
         }
     }
+}
+
+// Copy VLC (CI tải vào build/vlc-staging/vlc) vào app image: <app>/app/resources/vlc.
+// Launcher đặt -Dcompose.application.resources.dir=$APPDIR\resources, với $APPDIR là thư mục app.
+val bundleVlc by tasks.registering(Copy::class) {
+    from(layout.buildDirectory.dir("vlc-staging/vlc"))
+    into(layout.buildDirectory.dir("compose/binaries/main/app/PlayerM/app/resources/vlc"))
+    onlyIf { layout.buildDirectory.dir("vlc-staging/vlc").get().asFile.exists() }
+}
+
+tasks.matching { it.name == "createDistributable" }.configureEach {
+    finalizedBy(bundleVlc)
 }

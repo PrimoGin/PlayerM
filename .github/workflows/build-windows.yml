@@ -33,8 +33,12 @@ jobs:
           Move-Item $dir.FullName build/vlc-staging/vlc
           Test-Path build/vlc-staging/vlc/libvlc.dll
 
-      - name: Đóng gói .exe và .msi
-        run: gradle packageExe packageMsi --no-daemon
+      - name: Đóng gói bản portable (app image có VLC) và nén zip
+        shell: pwsh
+        run: |
+          gradle createDistributable --no-daemon
+          Compress-Archive -Path build/compose/binaries/main/app/PlayerM -DestinationPath PlayerM-portable.zip -Force
+          Test-Path build/compose/binaries/main/app/PlayerM/app/resources/vlc/libvlc.dll
 
       # Đăng lên Release (không tính vào hạn mức artifact của tài khoản).
       # Repo private: chỉ thành viên repo tải được.
@@ -48,7 +52,6 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "PlayerM build ${{ github.run_number }}" \
-            --notes "Bản dựng thử từ commit $GITHUB_SHA. Chưa thử trên máy Windows." \
+            --notes "Bản portable: giải nén rồi chạy PlayerM.exe. Đã có sẵn VLC." \
             --prerelease \
-            build/compose/binaries/main/exe/*.exe \
-            build/compose/binaries/main/msi/*.msi
+            PlayerM-portable.zip
