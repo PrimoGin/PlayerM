@@ -31,7 +31,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerIcon
-import androidx.compose.ui.input.pointer.awtEventOrNull
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextOverflow
@@ -104,13 +103,16 @@ fun CustomTitleBar(
                 .weight(1f)
                 .fillMaxHeight()
                 .pointerInput(Unit) {
+                    var lastDown = 0L
                     awaitEachGesture {
-                        awaitFirstDown()
-                        val clicks = currentEvent.awtEventOrNull?.clickCount ?: 1
-                        if (clicks >= 2) {
+                        val down = awaitFirstDown()
+                        // Nhấp đúp: hai lần bấm cách nhau dưới 400 ms.
+                        if (down.uptimeMillis - lastDown < 400) {
+                            lastDown = 0L
                             ctl.toggleMax()
                             return@awaitEachGesture
                         }
+                        lastDown = down.uptimeMillis
                         val w = ctl.window() ?: return@awaitEachGesture
                         var startMouse = MouseInfo.getPointerInfo().location
                         var startWin = w.location
