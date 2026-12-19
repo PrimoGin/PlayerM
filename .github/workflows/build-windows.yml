@@ -1,0 +1,32 @@
+name: Build Windows (PlayerM)
+
+# Chỉ chạy khi bấm tay (Actions > Build Windows (PlayerM) > Run workflow).
+# Không chạy khi push, để không dựng ngoài ý muốn.
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10'
+
+      - name: Đóng gói .exe và .msi
+        run: gradle packageExe packageMsi --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PlayerM-windows
+          path: |
+            build/compose/binaries/main/exe/*.exe
+            build/compose/binaries/main/msi/*.msi
+          if-no-files-found: error
