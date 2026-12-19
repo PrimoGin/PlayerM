@@ -188,7 +188,7 @@ Kế hoạch kỹ thuật có sẵn ở mục 5–6 phía trên (ffmpeg lấy ti
 - Máy Sơn: có card đồ hoạ rời (loại chưa báo), từng chạy được các mô hình giọng nói. Khi biết loại card: cân nhắc bản llama-server Vulkan/CUDA và onnxruntime DirectML.
 
 
-## 13. Đợt 2 — phụ đề AI đã viết mã (19/12/2026 tối), CHƯA DỰNG
+## 13. Đợt 2 — phụ đề AI (19/12/2026 tối), ĐÃ DỰNG build-17, CHƯA THỬ
 
 Sơn chốt thêm (19/12): **SubAI là chương trình riêng, nói chuyện với PlayerM qua localhost**; "extension" gồm cả **gói mô hình mô tả bằng file .json** và **kết nối máy chủ AI có sẵn trên máy** (Ollama, LM Studio, llama-server, whisper server; chuẩn OpenAI). Sơn bỏ qua câu "máy anh đang cài máy chủ AI nào".
 
@@ -210,3 +210,5 @@ Sơn chốt thêm (19/12): **SubAI là chương trình riêng, nói chuyện v�
 **Chỗ dễ vỡ khi dựng lần đầu:** (1) mã Kotlin mới chưa biên dịch được trong sandbox (Maven bị chặn) — có thể lỗi nhỏ; (2) `tar -xjf` trên runner Windows; (3) `runtime/bin/java.exe` chạy được không; (4) DLL sherpa nạp trên Windows.
 
 **Việc kế tiếp:** chờ Sơn nói "build" → sửa lỗi dựng → Sơn thử. Hỏi Sơn loại card đồ hoạ. Vẫn chưa có kết quả thử build-15.
+
+**Dựng 19/12/2026 22:54 (Sơn nói "Build"):** run 50507635877 lỗi biên dịch (trong hàm có biến `app`, viết đủ tên `app.playerm.data.SubAi` bị biến che → phải `import`). Sửa xong, run 50507912287 **thành công** → **`build-17`** (zip ~314 MB): https://github.com/PrimoGin/PlayerM/releases/tag/build-17. Bước `Server --check` trên runner Windows chạy được: java.exe đi kèm chạy, DLL sherpa-onnx nạp được, thấy ffmpeg và cả hai llama-server. **Sơn chưa thử trên máy.** Lần sau hỏi kết quả build-17 (và build-15).
