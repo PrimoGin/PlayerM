@@ -47,10 +47,14 @@ compose.desktop {
             // VLC đóng gói sẵn: CI tải VLC vào build/vlc-staging/vlc (xem workflow).
             appResourcesRootDir.set(layout.buildDirectory.dir("vlc-staging"))
             targetFormats(TargetFormat.Exe, TargetFormat.Msi)
+            // Đóng gói đủ module JDK, tránh thiếu module lúc chạy (JNA, vlcj).
+            includeAllModules = true
             packageName = "PlayerM"
             packageVersion = "1.0.0"
             windows {
                 menuGroup = "PlayerM"
+                // Tạm bật console để thấy thông báo lỗi JVM khi app không mở được.
+                console = true
                 upgradeUuid = "6f1c2a7e-3b9d-4c55-9a7e-1d2f0c4b8e11"
             }
         }
