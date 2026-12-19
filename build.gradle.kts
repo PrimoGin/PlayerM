@@ -43,9 +43,9 @@ tasks.withType<JavaCompile>().configureEach {
 compose.desktop {
     application {
         mainClass = "app.playerm.MainKt"
-        // VLC đóng gói sẵn: CI tải VLC vào build/vlc-staging/vlc (xem workflow).
-        appResourcesRootDir.set(layout.buildDirectory.dir("vlc-staging"))
         nativeDistributions {
+            // VLC đóng gói sẵn: CI tải VLC vào build/vlc-staging/vlc (xem workflow).
+            appResourcesRootDir.set(layout.buildDirectory.dir("vlc-staging"))
             targetFormats(TargetFormat.Exe, TargetFormat.Msi)
             packageName = "PlayerM"
             packageVersion = "1.0.0"
