@@ -1,5 +1,6 @@
 package app.playerm
 
+import app.playerm.data.SubAi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -136,7 +137,7 @@ fun main() {
         fun quit() {
             actions.saveResume()
             runCatching { app.ai.off() }
-            runCatching { app.playerm.data.SubAi.stop() }
+            runCatching { SubAi.stop() }
             player.release()
             exitApplication()
         }
@@ -444,7 +445,7 @@ private const val SHORTCUTS =
 private fun aiMenu(app: AppState, a: Actions): MenuEntry {
     val ai = app.ai
     val has = app.current != null
-    val conns = app.playerm.data.SubAi.conns()
+    val conns = SubAi.conns()
     fun set(block: () -> Unit) { block(); ai.changed() }
     val asrIds = listOf("auto", "sensevoice", "parakeet", "zipformer-vi") + conns.filter { it.kind == "asr" }.map { "conn:" + it.id }
     val mtIds = listOf("gemini", "hy-mt3") + conns.filter { it.kind == "mt" }.map { "conn:" + it.id }

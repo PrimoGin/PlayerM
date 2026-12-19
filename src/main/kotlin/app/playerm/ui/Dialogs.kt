@@ -1,5 +1,7 @@
 package app.playerm.ui
 
+import org.json.JSONObject
+import app.playerm.data.SubAi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -66,7 +68,7 @@ sealed class Dlg {
     object Gemini : Dlg()
     object Prefs : Dlg()
     object AiSubPick : Dlg()
-    data class ConnEdit(val conn: app.playerm.data.SubAi.Conn?) : Dlg()
+    data class ConnEdit(val conn: SubAi.Conn?) : Dlg()
     data class Info(val title: String, val text: String) : Dlg()
 }
 
@@ -522,7 +524,7 @@ private fun GeminiDialog(app: AppState) {
                 info = ""
                 scope.launch {
                     info = try {
-                        val r = withContext(Dispatchers.IO) { app.playerm.data.SubAi.post("/gemini/check", org.json.JSONObject().put("key", k), 60) }
+                        val r = withContext(Dispatchers.IO) { SubAi.post("/gemini/check", JSONObject().put("key", k), 60) }
                         "Dùng được: " + r.optString("chain") + "\n" + r.optString("usage")
                     } catch (ce: CancellationException) {
                         throw ce
