@@ -24,6 +24,8 @@ class Actions(
     /** Phụ đề AI (SubAI). */
     val aiSubs = AiSubs(app, player, scope).also { app.ai = it }
 
+    init { app.actions = this }
+
     /** Phát [e]; [queue] là danh sách để chuyển tập trước/sau (mặc định: các video cùng thư mục). */
     fun play(e: Entry, queue: List<Entry>? = null) {
         if (queue != null) app.queue = queue.filter { !it.dir }

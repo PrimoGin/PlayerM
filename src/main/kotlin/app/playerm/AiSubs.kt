@@ -42,12 +42,24 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
     /** both = gốc trên, dịch dưới · trTop = dịch trên, gốc dưới · tr = chỉ bản dịch · orig = chỉ tiếng gốc. */
     var show by mutableStateOf(Settings.string("aiShow").ifEmpty { "both" })
     var waitOnSeek by mutableStateOf(Settings.string("aiWait") == "1")
-    var gpu by mutableStateOf(Settings.string("aiGpu") != "0")
+    /** Card đồ hoạ cho Hy-MT3: auto = có thì dùng, lỗi thì CPU · on = chỉ card · off = chỉ CPU. */
+    var gpuMode by mutableStateOf(
+        when (val g = Settings.string("aiGpuMode")) {
+            "auto", "on", "off" -> g
+            else -> if (Settings.string("aiGpu") == "0") "off" else "auto"
+        },
+    )
     /** Nguồn phụ đề cho kiểu subs: "embedded:N" hoặc đường dẫn file. */
     var subSource = ""
 
     // ---- trạng thái
     var statusText by mutableStateOf("")
+    /** Tiếng phim SubAI nghe ra ("auto" khi chưa chắc). */
+    var heardLang by mutableStateOf("auto")
+    /** Bộ dịch đang chạy thật (có thể khác lựa chọn khi phải chuyển sang Hy-MT3) và vấn đề nếu có. */
+    var mtNow by mutableStateOf("")
+    var trProblem by mutableStateOf("")
+    var translating by mutableStateOf(false)
     var running by mutableStateOf(false)
     private var sessionId = ""
     private var sessionKey = ""
@@ -66,7 +78,7 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
         Settings.putString("aiTranslator", translator)
         Settings.putString("aiShow", show)
         Settings.putString("aiWait", if (waitOnSeek) "1" else "0")
-        Settings.putString("aiGpu", if (gpu) "1" else "0")
+        Settings.putString("aiGpuMode", gpuMode)
     }
 
     /** Đổi lựa chọn: lưu, và mở lại phiên nếu đang chạy. */
@@ -165,7 +177,7 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
             .put("asr", asr)
             .put("target", target)
             .put("translator", translator)
-            .put("gpu", gpu)
+            .put("gpuMode", gpuMode)
             .put("leadMinutes", 15)
         val url = src.playUrl(e)
         o.put("url", url)
@@ -250,6 +262,10 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
         val st = r.optJSONObject("status") ?: JSONObject()
         statusText = st.optString("text")
         heardTo = st.optLong("heardTo", -1)
+        heardLang = st.optString("heardLang", "auto").ifEmpty { "auto" }
+        mtNow = st.optString("mt")
+        trProblem = st.optString("trNote")
+        translating = st.optBoolean("translating")
         val err = st.optString("error")
         if (err.isNotEmpty() && err != lastErr) app.status = "Phụ đề AI: $err"
         lastErr = err
@@ -353,13 +369,31 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
     }
 
     /** Chữ ngắn trên chip góc trái video. */
-    fun chipText(): String = when (mode) {
-        "pikpak" -> "PikPak" + if (target.isNotEmpty()) " → ${target.uppercase()}" else ""
-        "subs" -> "dịch phụ đề → ${target.ifEmpty { "vi" }.uppercase()}"
-        else -> when {
-            asr == "auto" -> "tự nhận tiếng"
-            else -> asrLabel()
-        } + if (target.isNotEmpty()) " → ${target.uppercase()} (${mtLabel()})" else ""
+    fun chipText(): String {
+        val tr = when {
+            target.isEmpty() -> ""
+            running && !translating -> " · chưa dịch được" + if (trProblem.isNotEmpty()) " ($trProblem)" else ""
+            mtNow.isNotEmpty() -> " → ${target.uppercase()} · ${mtNow.substringBefore(" ·")}"
+            else -> " → ${target.uppercase()} · ${mtLabel()}"
+        }
+        return when (mode) {
+            "pikpak" -> "PikPak" + tr
+            "subs" -> "dịch phụ đề có sẵn$tr"
+            else -> (if (heardLang != "auto") "nghe ${langName(heardLang)}" else if (running) "đang nhận tiếng…" else asrLabel()) + tr
+        }
+    }
+
+    private fun langName(l: String) = when (l) {
+        "zh" -> "tiếng Trung"; "en" -> "tiếng Anh"; "ja" -> "tiếng Nhật"; "ko" -> "tiếng Hàn"; "yue" -> "tiếng Quảng Đông"
+        "vi" -> "tiếng Việt"; "fr" -> "tiếng Pháp"; "de" -> "tiếng Đức"; "es" -> "tiếng Tây Ban Nha"; "ru" -> "tiếng Nga"
+        "it" -> "tiếng Ý"; "pt" -> "tiếng Bồ Đào Nha"
+        else -> l
+    }
+
+    fun gpuLabel(id: String = gpuMode): String = when (id) {
+        "on" -> "Chỉ dùng card"
+        "off" -> "Chỉ CPU"
+        else -> "Tự động"
     }
 
     fun showLabel(id: String = show): String = when (id) {

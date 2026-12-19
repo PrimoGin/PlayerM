@@ -68,6 +68,8 @@ class AppState {
     var aiOn by mutableStateOf(false)
     /** Phụ đề AI (Actions tạo và gán). */
     lateinit var ai: AiSubs
+    /** Các thao tác (Actions tự gán), để hộp thoại gọi được. */
+    lateinit var actions: Actions
     var muted by mutableStateOf(false)
     /** Tỉ lệ khung hình: auto, 16:9, 4:3, 21:9, fill (kéo giãn). */
     var aspect by mutableStateOf("auto")

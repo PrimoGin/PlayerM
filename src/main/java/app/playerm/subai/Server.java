@@ -191,7 +191,20 @@ public final class Server {
             case "/health":
                 return Json.of("ok", true, "version", VERSION, "sessions", sessions.size(),
                         "ffmpeg", Tools.ffmpeg(), "sherpa", Tools.sherpaDir().isDirectory(),
-                        "llamaCpu", Tools.llamaServer(false) != null, "llamaGpu", Tools.llamaServer(true) != null);
+                        "llamaCpu", Tools.llamaServer(false) != null, "llamaGpu", Tools.llamaServer(true) != null,
+                        "device", HyMt.device());
+            case "/gpu": {
+                // card đồ hoạ thấy được (bản Vulkan đi kèm, hoặc CUDA nếu đã tải): để trang mô hình hiện tên card
+                List<Object> out = new ArrayList<>();
+                Models.Pack cuda = models.get("llama-cuda");
+                File cexe = cuda != null && models.ready(cuda.id) ? new File(models.dir(cuda), Tools.exe("llama-server")) : null;
+                for (File exe : new File[]{cexe, Tools.llamaServer(true)}) {
+                    if (exe == null || !exe.isFile()) continue;
+                    String[] d = HyMt.bestDevice(exe);
+                    if (d != null) out.add(Json.of("id", d[0], "name", d[1]));
+                }
+                return Json.of("devices", out, "running", HyMt.device());
+            }
             case "/models":
                 return Json.of("packs", models.describe(), "folder", models.root().getAbsolutePath());
             case "/models/download": models.download(need(b, "id")); return ok();

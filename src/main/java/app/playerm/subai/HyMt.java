@@ -31,21 +31,30 @@ public final class HyMt implements Mt {
     private static int port;
     private static String modelPath = "";
     private static boolean onGpu;
+    /** Đang chạy trên gì: "NVIDIA GeForce RTX 2060 (CUDA)", "… (Vulkan)" hoặc "CPU". */
+    private static volatile String device = "";
     private static long lastUse;
     private static Thread idle;
     private static volatile double secPerLine;
 
     private final File model;
-    private final boolean gpu;
+    /** auto = có card thì dùng, lỗi thì CPU · on = chỉ card (lỗi thì báo) · off = chỉ CPU. */
+    private final String gpuMode;
+    /** Thư mục gói "llama-cuda" khi đã tải, không thì null. */
+    private final File cudaDir;
+    private static String modeKey = "";
 
-    public HyMt(File model, boolean gpu) {
+    public HyMt(File model, String gpuMode, File cudaDir) {
         this.model = model;
-        this.gpu = gpu;
+        this.gpuMode = gpuMode == null || gpuMode.isEmpty() ? "auto" : gpuMode;
+        this.cudaDir = cudaDir;
     }
+
+    public static String device() { return device; }
 
     @Override public int batch() { return 8; }
 
-    @Override public String name() { return "Hy-MT3 trên máy" + (onGpu ? " (card đồ hoạ)" : ""); }
+    @Override public String name() { return "Hy-MT3 trên máy" + (device.isEmpty() ? "" : " · " + device); }
 
     /** Hy-MT3 dịch trước tối đa 10 phút so với hình (như readerPM). */
     @Override public long aheadLimitMs() { return 10 * 60_000L; }
@@ -55,27 +64,100 @@ public final class HyMt implements Mt {
     // ------------------------------------------------------------------ llama-server
 
     private void ensureServer() throws IOException {
-        if (proc != null && proc.isAlive() && modelPath.equals(model.getAbsolutePath())) return;
+        String key = model.getAbsolutePath() + "|" + gpuMode + "|" + (cudaDir != null);
+        if (proc != null && proc.isAlive() && modeKey.equals(key)) return;
         stopServer();
         if (!model.isFile()) throw new Fatal("chưa tải Hy-MT3");
+        // thứ tự thử: CUDA (gói tải thêm) → Vulkan (đi kèm) → CPU
+        List<Object[]> tries = new ArrayList<>();
+        if (!"off".equals(gpuMode)) {
+            if (cudaDir != null) {
+                File exe = new File(cudaDir, Tools.exe("llama-server"));
+                if (exe.isFile()) tries.add(new Object[]{exe, "CUDA"});
+            }
+            File vk = Tools.llamaServer(true);
+            if (vk != null) tries.add(new Object[]{vk, "Vulkan"});
+        }
+        if (!"on".equals(gpuMode)) {
+            File cpu = Tools.llamaServer(false);
+            if (cpu != null) tries.add(new Object[]{cpu, "CPU"});
+        }
         IOException last = null;
-        for (boolean useGpu : gpu ? new boolean[]{true, false} : new boolean[]{false}) {
-            File exe = Tools.llamaServer(useGpu);
-            if (exe == null) continue;
+        for (Object[] t : tries) {
+            File exe = (File) t[0];
+            String kind = (String) t[1];
             try {
-                start(exe, useGpu);
-                onGpu = useGpu;
+                String[] pick = "CPU".equals(kind) ? null : bestDevice(exe);
+                if (!"CPU".equals(kind) && pick == null) throw new IOException("không thấy card đồ hoạ nào cho " + kind);
+                start(exe, pick == null ? null : pick[0]);
+                String dev = "CPU".equals(kind) ? "" : gpuName(kind);
+                if (dev != null && pick != null) dev = pick[1];
+                if (!"CPU".equals(kind) && dev == null) throw new IOException("llama-server " + kind + " không đưa được mô hình lên card");
+                onGpu = !"CPU".equals(kind);
+                device = onGpu ? dev + " (" + kind + ")" : "CPU";
+                modeKey = key;
+                Log.i("Hy-MT3 chạy bằng " + device);
                 return;
             } catch (IOException e) {
                 last = e;
-                Log.w("llama-server " + (useGpu ? "Vulkan" : "CPU") + " không chạy: " + e.getMessage());
+                Log.w("llama-server " + kind + " không chạy: " + e.getMessage());
                 stopServer();
             }
         }
+        if ("on".equals(gpuMode))
+            throw new Fatal("không chạy được Hy-MT3 trên card đồ hoạ" + (last == null ? "" : ": " + last.getMessage())
+                    + " (chọn \"Tự động\" hoặc \"Chỉ CPU\")");
         throw new Fatal(last == null ? "bản này chưa có llama-server" : "không mở được Hy-MT3: " + last.getMessage());
     }
 
-    private void start(File exe, boolean useGpu) throws IOException {
+    private static File logFile;
+
+    /** Tên card từ nhật ký llama-server (null nếu mô hình không lên card). */
+    private static String gpuName(String kind) {
+        try {
+            String log = java.nio.file.Files.readString(logFile.toPath(), StandardCharsets.UTF_8);
+            java.util.regex.Matcher off = java.util.regex.Pattern.compile("offloaded (\\d+)/(\\d+) layers to GPU").matcher(log);
+            if (!off.find() || "0".equals(off.group(1))) return null;
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("using device \\w+ \\(([^)]+)\\)").matcher(log);
+            if (m.find()) return m.group(1).trim();
+            m = java.util.regex.Pattern.compile("ggml_vulkan: 0 = ([^|(\\r\\n]+)").matcher(log);
+            if (m.find()) return m.group(1).trim();
+            m = java.util.regex.Pattern.compile("Device 0: ([^,\\r\\n]+)").matcher(log);
+            if (m.find()) return m.group(1).trim();
+            return "card đồ hoạ";
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /**
+     * Card mạnh nhất (nhiều bộ nhớ nhất) theo "llama-server --list-devices": {mã như "Vulkan1", tên}. Máy có cả
+     * card tích hợp (Intel) và card rời (RTX 2060) thì chọn card rời. null nếu không có card nào.
+     */
+    static String[] bestDevice(File exe) {
+        try {
+            Process p = new ProcessBuilder(exe.getAbsolutePath(), "--list-devices").directory(exe.getParentFile())
+                    .redirectErrorStream(true).start();
+            String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            p.waitFor(30, java.util.concurrent.TimeUnit.SECONDS);
+            java.util.regex.Matcher m = java.util.regex.Pattern
+                    .compile("(?m)^\\s*([A-Za-z]+\\d+):\\s*(.+?)\\s*\\((\\d+) MiB").matcher(out);
+            String[] best = null;
+            long mem = -1;
+            while (m.find()) {
+                long mi = Long.parseLong(m.group(3));
+                if (mi > mem) { mem = mi; best = new String[]{m.group(1), m.group(2)}; }
+            }
+            Log.i("llama-server --list-devices (" + exe.getParentFile().getName() + "): " + out.replace('\n', ' ').trim());
+            return best;
+        } catch (Exception e) {
+            Log.w("không liệt kê được card: " + e.getMessage());
+            return null;
+        }
+    }
+
+    private void start(File exe, String gpuDevice) throws IOException {
+        boolean useGpu = gpuDevice != null;
         int p;
         try (ServerSocket s = new ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress())) { p = s.getLocalPort(); }
         int threads = Math.max(2, Math.min(8, Runtime.getRuntime().availableProcessors() / 2));
@@ -84,7 +166,10 @@ public final class HyMt implements Mt {
                 "--host", "127.0.0.1", "--port", String.valueOf(p),
                 "-c", "3072", "-t", String.valueOf(threads),
                 "-ngl", useGpu ? "99" : "0"));
+        if (useGpu) { cmd.add("--device"); cmd.add(gpuDevice); }
+        else { cmd.add("--device"); cmd.add("none"); }
         File log = new File(model.getParentFile().getParentFile().getParentFile(), "llama-server.log");
+        logFile = log;
         Process pr = new ProcessBuilder(cmd).directory(exe.getParentFile())
                 .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.to(log)).start();
         proc = pr;
@@ -121,6 +206,7 @@ public final class HyMt implements Mt {
             }
             proc = null;
             modelPath = "";
+            modeKey = "";
         }
     }
 

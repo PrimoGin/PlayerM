@@ -68,6 +68,7 @@ sealed class Dlg {
     object Gemini : Dlg()
     object Prefs : Dlg()
     object AiSubPick : Dlg()
+    object AiPanel : Dlg()
     data class ConnEdit(val conn: SubAi.Conn?) : Dlg()
     data class Info(val title: String, val text: String) : Dlg()
 }
@@ -83,6 +84,7 @@ fun AppDialogs(app: AppState) {
         Dlg.Gemini -> GeminiDialog(app)
         Dlg.Prefs -> PrefsDialog(app)
         Dlg.AiSubPick -> AiSubPickDialog(app)
+        Dlg.AiPanel -> PmDialog("Phụ đề AI", 470.dp, 700.dp, { app.dialog = null }) { AiPanel(app, app.actions) { app.dialog = null } }
         is Dlg.ConnEdit -> ConnEditDialog(app, d.conn)
         is Dlg.Info -> PmDialog(d.title, 460.dp, 380.dp, { app.dialog = null }) {
             Text(d.text, color = Pal.text, fontSize = 13.sp, lineHeight = 20.sp)

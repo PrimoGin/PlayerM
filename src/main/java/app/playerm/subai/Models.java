@@ -35,8 +35,11 @@ public final class Models {
         public final String name, url, sha256;
         public final long size, transfer;
         public final boolean gzip;
+        /** File .zip: tải, kiểm sha, giải nén vào thư mục gói rồi xoá file zip (đánh dấu bằng &lt;tên&gt;.unzipped). */
+        public final boolean unzip;
 
         Part(Map<String, Object> m) {
+            unzip = Json.bool(m, "unzip", false);
             name = Json.str(m, "name", "");
             url = Json.str(m, "url", "");
             sha256 = Json.str(m, "sha256", "").toLowerCase();
@@ -150,6 +153,10 @@ public final class Models {
     private boolean partsReady(Pack p) {
         for (Part f : p.files) {
             File local = file(p, f.name);
+            if (f.unzip) {
+                if (!new File(local.getPath() + ".unzipped").isFile()) return false;
+                continue;
+            }
             if (!local.isFile()) return false;
             if (f.size >= 0) {
                 if (local.length() != f.size) return false;
@@ -284,6 +291,8 @@ public final class Models {
 
     private void fetch(Pack p, Part f, Job job, long base) throws Exception {
         File out = file(p, f.name);
+        File unzipped = new File(out.getPath() + ".unzipped");
+        if (f.unzip && unzipped.isFile()) return;
         if (out.isFile() && (f.size >= 0 ? out.length() == f.size : new File(out.getPath() + ".ok").isFile())) return;
         File part = new File(out.getPath() + (f.gzip ? ".gz.part" : ".part"));
         for (int attempt = 1; ; attempt++) {
@@ -314,6 +323,26 @@ public final class Models {
         out.delete();
         if (!tmp.renameTo(out)) throw new IOException("Không đổi tên được " + out);
         if (f.size < 0) Files.writeString(new File(out.getPath() + ".ok").toPath(), String.valueOf(out.length()));
+        if (f.unzip) {
+            unzip(out, dir(p));
+            out.delete();
+            new File(out.getPath() + ".ok").delete();
+            Files.writeString(unzipped.toPath(), "ok");
+        }
+    }
+
+    /** Giải nén phẳng (bỏ thư mục con trong zip) vào [dir]. */
+    private static void unzip(File zip, File dir) throws IOException {
+        try (java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(new BufferedInputStream(new FileInputStream(zip), 1 << 20))) {
+            java.util.zip.ZipEntry e;
+            while ((e = z.getNextEntry()) != null) {
+                if (e.isDirectory()) continue;
+                String name = new File(e.getName().replace('\\', '/')).getName();
+                if (name.isEmpty() || name.startsWith(".")) continue;
+                File out = new File(dir, name);
+                try (OutputStream o = new FileOutputStream(out)) { z.transferTo(o); }
+            }
+        }
     }
 
     /** Tải về [part], nối tiếp từ cuối file nếu đã có một phần. */

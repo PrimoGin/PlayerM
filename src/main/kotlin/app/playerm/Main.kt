@@ -473,6 +473,10 @@ private fun aiMenu(app: AppState, a: Actions): MenuEntry {
             ),
             MenuEntry("Bộ dịch", children = mtIds.map { id -> MenuEntry(ai.mtLabel(id), checked = ai.translator == id) { set { ai.translator = id } } }),
             MenuEntry(
+                "Card đồ hoạ (Hy-MT3)",
+                children = listOf("auto", "on", "off").map { k -> MenuEntry(ai.gpuLabel(k), checked = ai.gpuMode == k) { set { ai.gpuMode = k } } },
+            ),
+            MenuEntry(
                 "Cách hiện",
                 children = listOf("both", "trTop", "tr", "orig").map { k ->
                     MenuEntry(ai.showLabel(k), checked = ai.show == k) { ai.show = k; ai.changed(restart = false) }

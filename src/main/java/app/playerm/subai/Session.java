@@ -53,6 +53,8 @@ public final class Session {
     private final List<long[]> done = new ArrayList<>();
     private long[] curRange;
     private boolean dirty, srtSaved;
+    /** Bản .srt đã lưu: "orig" (tiếng gốc) hoặc mã tiếng đã dịch. */
+    private String srtKind = "";
     private String srtPath = "";
 
     // ---- trạng thái
@@ -639,19 +641,28 @@ public final class Session {
         if (p == null || !"mt".equals(p.kind)) throw new Mt.Fatal("không có bộ dịch " + mtChoice);
         if (!srv.models().ready(p.id)) throw new Mt.Fatal("chưa tải " + p.title);
         if (!"llama".equals(p.engine)) throw new Mt.Fatal("chưa biết kiểu bộ dịch " + p.engine);
-        return new HyMt(srv.models().file(p, p.param("model")), Json.bool(opts, "gpu", true));
+        // gpuMode: auto | on | off (bản cũ gửi "gpu": true/false)
+        String gm = Json.str(opts, "gpuMode", Json.bool(opts, "gpu", true) ? "auto" : "off");
+        Models.Pack cuda = srv.models().get("llama-cuda");
+        File cudaDir = cuda != null && srv.models().ready(cuda.id) ? srv.models().dir(cuda) : null;
+        return new HyMt(srv.models().file(p, p.param("model")), gm, cudaDir);
     }
 
     private void trLoop() {
-        int fails = 0;
         try {
             mt = makeMt();
         } catch (IOException e) {
+            if (toHyMt(e.getMessage())) { trLoopRun(); return; }
             trOn = false;
             trNote = e.getMessage() + ", hiện tiếng gốc";
             note("Không dịch được: " + e.getMessage() + " · phụ đề hiện tiếng gốc");
             return;
         }
+        trLoopRun();
+    }
+
+    private void trLoopRun() {
+        int fails = 0;
         while (!closed && trOn) {
             List<Line> batch = new ArrayList<>();
             List<Mt.Item> context = new ArrayList<>();
@@ -675,12 +686,14 @@ public final class Session {
                 maybeSrt();
             } catch (Mt.Fatal e) {
                 if (closed) return;
+                if (!(mt instanceof HyMt) && toHyMt(e.getMessage())) continue;
                 trOn = false;
                 trNote = e.getMessage() + ", hiện tiếng gốc";
                 note("Không dịch được: " + e.getMessage() + " · phụ đề hiện tiếng gốc");
                 return;
             } catch (Mt.Refused e) {
                 if (closed) return;
+                if ((e.daily || e.badKey) && toHyMt(e.getMessage())) continue;
                 if (e.daily || e.badKey) {
                     trOn = false;
                     trNote = e.daily ? "hết lượt Gemini hôm nay, hiện tiếng gốc" : e.getMessage();
@@ -696,6 +709,29 @@ public final class Session {
                 if (fails == 3) note("Chưa dịch được: " + trNote);
                 sleep(Math.min(60_000, 5000L * fails));
             }
+        }
+    }
+
+    /**
+     * Bộ dịch đang chọn không dùng được (chưa có khoá Gemini, hết lượt hôm nay, máy chủ AI không chạy) mà Hy-MT3 đã
+     * tải: dịch tiếp bằng Hy-MT3 trên máy, báo cho Sơn biết.
+     */
+    private boolean toHyMt(String why) {
+        if (mt instanceof HyMt) return false;
+        Models.Pack p = srv.models().get("hy-mt3");
+        if (p == null || !srv.models().ready(p.id)) return false;
+        try {
+            String gm = Json.str(opts, "gpuMode", Json.bool(opts, "gpu", true) ? "auto" : "off");
+            Models.Pack cuda = srv.models().get("llama-cuda");
+            File cudaDir = cuda != null && srv.models().ready(cuda.id) ? srv.models().dir(cuda) : null;
+            Mt old = mt;
+            mt = new HyMt(srv.models().file(p, p.param("model")), gm, cudaDir);
+            if (old != null) old.close();
+            trNote = "";
+            note(why + " · dịch bằng Hy-MT3 trên máy");
+            return true;
+        } catch (Exception e) {
+            return false;
         }
     }
 
@@ -795,7 +831,8 @@ public final class Session {
         }
         return Json.of("id", id, "mode", mode, "text", sb.toString(), "error", error, "note", note,
                 "lines", n, "translated", tr, "heardLang", heardLang, "parakeet", para,
-                "heardTo", heardTo(posMs), "duration", durationMs, "srt", srtPath, "translating", trOn);
+                "heardTo", heardTo(posMs), "duration", durationMs, "srt", srtPath, "translating", trOn,
+                "mt", mt == null ? "" : mt.name(), "trNote", trNote);
     }
 
     /** Tên mô hình trong tên file .srt: sensevoice, parakeet, zipformer, server. */
@@ -850,7 +887,8 @@ public final class Session {
                 }
                 // các bản dịch tiếng khác giữ lại để không mất khi lưu
                 for (Object o : Json.list(j, "lines")) other.add((Map<String, Object>) o);
-                srtSaved = Json.bool(j, "srt_" + (target.isEmpty() ? "orig" : target), false);
+                srtKind = Json.str(j, "srt_kind", "");
+                srtSaved = !srtKind.isEmpty();
                 String hl = Json.str(j, "heard_lang", "");
                 if (Langs.SV.contains(hl) || Langs.PK.contains(hl) || "vi".equals(hl)) heardLang = hl;
                 cacheAsr = Json.str(j, "asr", "");
@@ -882,7 +920,7 @@ public final class Session {
                 ls.add(o);
             }
             Map<String, Object> j = Json.of("v", 1, "key", filmKey, "done", rs, "lines", ls, "duration", durationMs);
-            if (srtSaved) j.put("srt_" + (target.isEmpty() ? "orig" : target), true);
+            if (srtSaved) j.put("srt_kind", srtKind);
             if (!"auto".equals(heardLang)) j.put("heard_lang", heardLang);
             if (!cacheAsr.isEmpty()) j.put("asr", cacheAsr);
             dirty = false;
@@ -901,12 +939,16 @@ public final class Session {
     private void maybeSrt() {
         String srt, name;
         synchronized (this) {
-            if (srtSaved || !readerEnded || lines.isEmpty()) return;
+            if (!readerEnded || lines.isEmpty()) return;
+            boolean wantTr = !target.isEmpty() && trOn;
+            // đã lưu bản gốc mà giờ dịch xong thì lưu thêm bản dịch
+            if (srtSaved && (!wantTr || srtKind.equals(target))) return;
             long last = 0;
             for (long[] d : done) { if (d[0] > last + 2000) return; last = d[1]; }
             if (done.isEmpty() || done.get(0)[0] > 2000) return;
             if (durationMs > 0 && last < durationMs - 5000) return;
-            if (!target.isEmpty() && trOn) for (Line l : lines) if (l.tr == null) return;
+            boolean translated = !target.isEmpty() && trOn;
+            if (translated) for (Line l : lines) if (l.tr == null) return;
             StringBuilder sb = new StringBuilder();
             int k = 1;
             for (Line l : lines) {
@@ -919,7 +961,8 @@ public final class Session {
             dirty = true;
             String base = title.isEmpty() ? "phim" : title.replaceAll("\\.[A-Za-z0-9]{2,4}$", "");
             String model = SUBS.equals(mode) ? "" : asrTag() + ".";
-            String lang = target.isEmpty() ? ("vi".equals(heardLang) ? "vi" : "goc") : target;
+            String lang = !translated ? ("vi".equals(heardLang) ? "vi" : "goc") : target;
+            srtKind = translated ? target : "orig";
             name = base.replaceAll("[\\\\/:*?\"<>|]", "_") + (SUBS.equals(mode) ? ".dich." : ".ai.") + model + lang + ".srt";
         }
         File dir = null;

@@ -354,7 +354,7 @@ private fun AiButton(app: AppState, player: VideoPlayer, actions: Actions) {
     var open by remember { mutableStateOf(false) }
     val lift = with(LocalDensity.current) { 40.dp.roundToPx() }
     Box {
-        PmButton("AI", { if (player.direct) open = !open else app.dialog = Dlg.Models }, on = app.aiOn || open, modifier = Modifier.tip("Phụ đề AI", "A"))
+        PmButton("AI", { if (player.direct) open = !open else app.dialog = Dlg.AiPanel }, on = app.aiOn || open, modifier = Modifier.tip("Phụ đề AI", "A"))
         MorphPopover(
             open = open,
             onDismiss = { open = false },
@@ -362,34 +362,7 @@ private fun AiButton(app: AppState, player: VideoPlayer, actions: Actions) {
             offset = IntOffset(10, -lift),
             origin = TransformOrigin(1f, 1f),
         ) {
-            val ai = app.ai
-            MorphLabel("Phụ đề AI")
-            MorphItem(0, if (app.aiOn) "Tắt phụ đề AI" else "Bật phụ đề AI", "A") { open = false; actions.ai() }
-            MorphItem(1, "Nghe tiếng phim", if (ai.mode == "hear") "●" else "") {
-                open = false; ai.mode = "hear"; ai.changed(); if (!app.aiOn) ai.on()
-            }
-            MorphItem(2, "Dịch phụ đề có sẵn…", if (ai.mode == "subs") "●" else "") { open = false; app.dialog = Dlg.AiSubPick }
-            if (app.current?.src == "pk") MorphItem(3, "Phụ đề AI của PikPak", if (ai.mode == "pikpak") "●" else "") {
-                open = false; ai.mode = "pikpak"; ai.changed(); if (!app.aiOn) ai.on()
-            }
-            MorphItem(4, "Dịch sang", when (ai.target) { "vi" -> "Tiếng Việt"; "en" -> "Tiếng Anh"; else -> "Không dịch" }) {
-                ai.target = when (ai.target) { "vi" -> "en"; "en" -> ""; else -> "vi" }
-                ai.changed()
-            }
-            MorphItem(5, "Cách hiện", ai.showLabel()) {
-                ai.show = when (ai.show) { "both" -> "trTop"; "trTop" -> "tr"; "tr" -> "orig"; else -> "both" }
-                ai.changed(restart = false)
-            }
-            MorphItem(6, "Dừng chờ phụ đề khi tua", if (ai.waitOnSeek) "Bật" else "Tắt") {
-                ai.waitOnSeek = !ai.waitOnSeek
-                ai.changed(restart = false)
-            }
-            MorphItem(7, "Mô hình và máy chủ AI…") { open = false; app.dialog = Dlg.Models }
-            MorphItem(8, "Khoá Gemini…") { open = false; app.dialog = Dlg.Gemini }
-            MorphSeparator()
-            MorphLabel("Phụ đề thường")
-            MorphItem(9, if (app.ccOn) "Tắt phụ đề (CC)" else "Bật phụ đề (CC)") { open = false; actions.cc() }
-            MorphItem(10, "Nạp phụ đề từ file…") { open = false; actions.subtitleFile() }
+            AiPanel(app, actions) { open = false }
         }
     }
 }
