@@ -178,3 +178,12 @@ Kế hoạch kỹ thuật có sẵn ở mục 5–6 phía trên (ffmpeg lấy ti
 7. Rủi ro: CPU máy Sơn (Parakeet nặng); DirectML/GPU của onnxruntime có thể thử sau; llama.cpp JNI dựng trên CI Windows là phần dễ vỡ nhất → làm cuối.
 8. Kiểm thử: em chạy thử được nhận giọng trên Linux trong sandbox (nếu tải được mô hình); bản Windows chỉ CI dựng, Sơn chạy thử.
 
+**Sơn đã chốt (19/12/2026, 20:20):**
+1. **Gộp một lần**: nhận giọng + dịch (Gemini, Hy-MT3) + dịch phụ đề có sẵn + phụ đề AI của PikPak. Sai đâu sửa đó.
+2. **Trang quản lý mô hình** để tải và xoá (dung lượng từng mô hình, tiến trình tải).
+3. **Đóng gói sẵn trong zip**: ffmpeg, sherpa-onnx (jar + DLL Windows x64), onnxruntime, `llama-server.exe`.
+4. **Nghe đi trước 10–15 phút**. **Tua xa: cách A + tuỳ chọn**: mặc định nghe lại từ chỗ mới (hủy phần đi trước cũ, giữ các đoạn đã nghe xong theo phim để tua lui/xem lại không nghe lại), phụ đề đuổi kịp sau vài giây; có tuỳ chọn "Dừng chờ phụ đề khi tua" (cách B: tạm dừng phim tới khi có câu đầu).
+5. **Hiển thị mặc định: hai dòng, gốc trên (trắng), dịch dưới (nhỏ, tím)**; đổi được trong menu (dịch trên/gốc dưới, chỉ bản dịch, chỉ gốc).
+- **Hy-MT3 trên Windows: dùng `llama-server.exe` có sẵn của llama.cpp** (chạy nền, gọi HTTP 127.0.0.1), KHÔNG tự dựng JNI. Cần kiểm tra bản llama.cpp mới đọc được mô hình Hy-MT3 (readerPM dùng tag b12939).
+- Máy Sơn: có card đồ hoạ rời (loại chưa báo), từng chạy được các mô hình giọng nói. Khi biết loại card: cân nhắc bản llama-server Vulkan/CUDA và onnxruntime DirectML.
+
