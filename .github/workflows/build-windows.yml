@@ -55,3 +55,16 @@ jobs:
             --notes "Bản portable: giải nén rồi chạy PlayerM.exe. Đã có sẵn VLC." \
             --prerelease \
             PlayerM-portable.zip
+
+      # Giữ 3 bản dựng mới nhất (build-N, N lớn nhất), xoá các bản còn lại.
+      - name: Xoá bản dựng cũ (giữ 3 bản mới nhất)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release list --repo "$GITHUB_REPOSITORY" --limit 200 --json tagName -q '.[].tagName' \
+            | grep -E '^build-[0-9]+$' | sed 's/^build-//' | sort -n -r | tail -n +4 \
+            | while read -r n; do
+                echo "Xoá build-$n"
+                gh release delete "build-$n" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes
+              done
