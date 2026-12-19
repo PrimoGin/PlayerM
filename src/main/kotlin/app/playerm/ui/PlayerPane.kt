@@ -33,7 +33,10 @@ import androidx.compose.ui.awt.SwingPanel
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -48,6 +51,17 @@ import app.playerm.data.Settings
 import app.playerm.data.fmtTime
 import app.playerm.player.VideoPlayer
 import kotlinx.coroutines.delay
+
+/** Con trỏ trong suốt, dùng để ẩn chuột khi xem toàn màn hình. */
+private val BlankPointer: PointerIcon by lazy {
+    PointerIcon(
+        java.awt.Toolkit.getDefaultToolkit().createCustomCursor(
+            java.awt.image.BufferedImage(1, 1, java.awt.image.BufferedImage.TYPE_INT_ARGB),
+            java.awt.Point(0, 0),
+            "blank",
+        ),
+    )
+}
 
 @Composable
 fun PlayerPane(app: AppState, player: VideoPlayer, actions: Actions, modifier: Modifier = Modifier) {
@@ -72,20 +86,30 @@ fun PlayerPane(app: AppState, player: VideoPlayer, actions: Actions, modifier: M
     Column(modifier.fillMaxHeight().background(Pal.bg)) {
         if (!direct) NativeTopBar(app)
 
-        Box(Modifier.weight(1f).fillMaxWidth().background(Color.Black)) {
+        val hideCursor = overlayControls && !showOverlay && app.playing
+        Box(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .background(Color.Black)
+                .pointerHoverIcon(if (hideCursor) BlankPointer else PointerIcon.Default)
+                .pointerInput(Unit) {
+                    // Nghe mọi lần rê/nhấn chuột trước các phần tử con, để lớp phủ luôn hiện lại.
+                    awaitPointerEventScope {
+                        while (true) {
+                            val ev = awaitPointerEvent(PointerEventPass.Initial)
+                            if (ev.type == PointerEventType.Move || ev.type == PointerEventType.Press || ev.type == PointerEventType.Scroll) {
+                                app.lastMove = System.currentTimeMillis()
+                            }
+                        }
+                    }
+                },
+        ) {
             if (direct) {
                 VideoCanvas(
                     player,
                     Modifier
                         .fillMaxSize()
-                        .pointerInput(Unit) {
-                            awaitPointerEventScope {
-                                while (true) {
-                                    val ev = awaitPointerEvent()
-                                    if (ev.type == PointerEventType.Move) app.lastMove = System.currentTimeMillis()
-                                }
-                            }
-                        }
                         .pointerInput(Unit) {
                             detectTapGestures(
                                 onTap = { app.lastMove = System.currentTimeMillis() },

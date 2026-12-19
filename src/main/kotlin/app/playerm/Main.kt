@@ -2,6 +2,7 @@ package app.playerm
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,11 +33,15 @@ import app.playerm.data.Settings
 import app.playerm.player.VideoPlayer
 import app.playerm.player.VlcSetup
 import app.playerm.ui.AppDialogs
+import app.playerm.ui.DarkMenuBar
+import app.playerm.ui.DarkTitleBar
+import app.playerm.ui.MenuEntry
 import app.playerm.ui.Dlg
 import app.playerm.ui.LibraryPanel
 import app.playerm.ui.Pal
 import app.playerm.ui.PlayerMColors
 import app.playerm.ui.PlayerPane
+import kotlinx.coroutines.delay
 import java.awt.Frame
 import java.awt.event.KeyAdapter
 import java.awt.event.MouseAdapter
@@ -68,24 +73,55 @@ fun main() {
             exitApplication()
         }
 
+        val menuList = remember { menus(app, actions) { quit() } }
+        // Cách vẽ trực tiếp: toàn màn hình là một cửa sổ riêng không viền, cửa sổ chính tạm ẩn.
+        val directFs = player.direct && app.fullscreen
+
         Window(
             onCloseRequest = { quit() },
             title = app.current?.let { "PlayerM — ${it.name}" } ?: "PlayerM",
             state = winState,
+            visible = !directFs,
             onPreviewKeyEvent = { handleKey(it, app, actions) },
         ) {
             frameRef[0] = window
-            LaunchedEffect(app.fullscreen) {
-                if (app.fullscreen) {
-                    if (winState.placement != WindowPlacement.Fullscreen) prevPlacement[0] = winState.placement
-                    winState.placement = WindowPlacement.Fullscreen
-                } else if (winState.placement == WindowPlacement.Fullscreen) {
-                    winState.placement = prevPlacement[0]
+            LaunchedEffect(directFs) {
+                if (!directFs) {
+                    delay(80)
+                    DarkTitleBar.apply(window)
                 }
             }
-            if (!app.fullscreen) AppMenu(app, actions) { quit() }
+            if (!player.direct) {
+                // Cách vẽ native: toàn màn hình bằng chính cửa sổ này.
+                LaunchedEffect(app.fullscreen) {
+                    if (app.fullscreen) {
+                        if (winState.placement != WindowPlacement.Fullscreen) prevPlacement[0] = winState.placement
+                        winState.placement = WindowPlacement.Fullscreen
+                    } else if (winState.placement == WindowPlacement.Fullscreen) {
+                        winState.placement = prevPlacement[0]
+                    }
+                }
+                if (!app.fullscreen) SwingMenu(menuList)
+            }
             MaterialTheme(colors = PlayerMColors) {
-                MainScreen(app, player, actions)
+                Column(Modifier.fillMaxSize().background(Pal.bg)) {
+                    if (player.direct) DarkMenuBar(menuList)
+                    MainScreen(app, player, actions)
+                }
+            }
+        }
+
+        if (directFs) {
+            Window(
+                onCloseRequest = { app.fullscreen = false },
+                title = app.current?.name ?: "PlayerM",
+                undecorated = true,
+                state = rememberWindowState(placement = WindowPlacement.Fullscreen),
+                onPreviewKeyEvent = { handleKey(it, app, actions) },
+            ) {
+                MaterialTheme(colors = PlayerMColors) {
+                    PlayerPane(app, player, actions, Modifier.fillMaxSize())
+                }
             }
         }
         AppDialogs(app)
@@ -103,46 +139,63 @@ private fun MainScreen(app: AppState, player: VideoPlayer, actions: Actions) {
     }
 }
 
+/** Danh sách menu dùng chung cho menu Compose (tối) và menu Swing (cách vẽ native). */
+private fun menus(app: AppState, a: Actions, quit: () -> Unit): List<Pair<String, List<MenuEntry>>> = listOf(
+    "Tệp" to listOf(
+        MenuEntry("Mở video…", "Ctrl+O") { a.openFile() },
+        MenuEntry("Mở thư mục…") { a.openFolder() },
+        MenuEntry(sep = true),
+        MenuEntry("Thoát") { quit() },
+    ),
+    "Sửa" to listOf(
+        MenuEntry("Tài khoản PikPak…") { app.dialog = Dlg.PikPak },
+        MenuEntry("NAS (SMB / WebDAV / FTP)…") { app.dialog = Dlg.NasEdit },
+        MenuEntry("Thư mục trên máy…") { app.dialog = Dlg.Folders },
+        MenuEntry(sep = true),
+        MenuEntry("Phụ đề AI và mô hình…") { app.dialog = Dlg.Models },
+        MenuEntry("Khoá Gemini…") { app.dialog = Dlg.Gemini },
+        MenuEntry(sep = true),
+        MenuEntry("Cài đặt…") { app.dialog = Dlg.Prefs },
+    ),
+    "Phát" to listOf(
+        MenuEntry("Phát / Dừng", "Space") { a.toggle() },
+        MenuEntry("Tua lùi 10 s", "←") { a.seek(-10_000) },
+        MenuEntry("Tua tới 10 s", "→") { a.seek(10_000) },
+        MenuEntry("Tăng âm lượng", "↑") { a.volume(10) },
+        MenuEntry("Giảm âm lượng", "↓") { a.volume(-10) },
+        MenuEntry("Đổi tốc độ") { a.nextSpeed() },
+    ),
+    "Phụ đề" to listOf(
+        MenuEntry("Bật / tắt phụ đề thường (CC)") { a.cc() },
+        MenuEntry("Nạp phụ đề từ file…") { a.subtitleFile() },
+        MenuEntry(sep = true),
+        MenuEntry("Phụ đề AI và mô hình…") { app.dialog = Dlg.Models },
+    ),
+    "Xem" to listOf(
+        MenuEntry("Hiện / ẩn thư viện", "Tab") { a.lib() },
+        MenuEntry("Toàn màn hình", "F") { a.fs() },
+    ),
+    "Trợ giúp" to listOf(
+        MenuEntry("Phím tắt") { app.dialog = Dlg.Info("Phím tắt", SHORTCUTS) },
+        MenuEntry("Giới thiệu PlayerM") { app.dialog = Dlg.Info("Giới thiệu PlayerM", ABOUT) },
+    ),
+)
+
+/** Menu Swing của Windows (chỉ dùng ở cách vẽ native, vì menu Compose sẽ bị video che). */
 @Composable
-private fun FrameWindowScope.AppMenu(app: AppState, a: Actions, quit: () -> Unit) {
+private fun FrameWindowScope.SwingMenu(list: List<Pair<String, List<MenuEntry>>>) {
     MenuBar {
-        Menu("Tệp") {
-            Item("Mở video…", shortcut = KeyShortcut(Key.O, ctrl = true), onClick = { a.openFile() })
-            Item("Mở thư mục…", onClick = { a.openFolder() })
-            Separator()
-            Item("Thoát", onClick = quit)
-        }
-        Menu("Sửa") {
-            Item("Tài khoản PikPak…", onClick = { app.dialog = Dlg.PikPak })
-            Item("NAS (SMB / WebDAV / FTP)…", onClick = { app.dialog = Dlg.NasEdit })
-            Item("Thư mục trên máy…", onClick = { app.dialog = Dlg.Folders })
-            Separator()
-            Item("Phụ đề AI và mô hình…", onClick = { app.dialog = Dlg.Models })
-            Item("Khoá Gemini…", onClick = { app.dialog = Dlg.Gemini })
-            Separator()
-            Item("Cài đặt…", onClick = { app.dialog = Dlg.Prefs })
-        }
-        Menu("Phát") {
-            Item("Phát / Dừng   (Space)", onClick = { a.toggle() })
-            Item("Tua lùi 10 s   (←)", onClick = { a.seek(-10_000) })
-            Item("Tua tới 10 s   (→)", onClick = { a.seek(10_000) })
-            Item("Tăng âm lượng   (↑)", onClick = { a.volume(10) })
-            Item("Giảm âm lượng   (↓)", onClick = { a.volume(-10) })
-            Item("Đổi tốc độ", onClick = { a.nextSpeed() })
-        }
-        Menu("Phụ đề") {
-            Item("Bật / tắt phụ đề thường (CC)", onClick = { a.cc() })
-            Item("Nạp phụ đề từ file…", onClick = { a.subtitleFile() })
-            Separator()
-            Item("Phụ đề AI và mô hình…", onClick = { app.dialog = Dlg.Models })
-        }
-        Menu("Xem") {
-            Item("Hiện / ẩn thư viện   (Tab)", onClick = { a.lib() })
-            Item("Toàn màn hình   (F)", onClick = { a.fs() })
-        }
-        Menu("Trợ giúp") {
-            Item("Phím tắt", onClick = { app.dialog = Dlg.Info("Phím tắt", SHORTCUTS) })
-            Item("Giới thiệu PlayerM", onClick = { app.dialog = Dlg.Info("Giới thiệu PlayerM", ABOUT) })
+        for ((title, items) in list) {
+            Menu(title) {
+                for (it in items) {
+                    when {
+                        it.sep -> Separator()
+                        it.hint == "Ctrl+O" -> Item(it.text, shortcut = KeyShortcut(Key.O, ctrl = true), onClick = it.action)
+                        it.hint.isNotEmpty() -> Item("${it.text}   (${it.hint})", onClick = it.action)
+                        else -> Item(it.text, onClick = it.action)
+                    }
+                }
+            }
         }
     }
 }
@@ -166,6 +219,10 @@ private const val ABOUT =
 /** Phím tắt khi cửa sổ giao diện có tiêu điểm. */
 private fun handleKey(ev: KeyEvent, app: AppState, a: Actions): Boolean {
     if (ev.type != KeyEventType.KeyDown) return false
+    if (ev.isCtrlPressed && ev.key == Key.O) {
+        a.openFile()
+        return true
+    }
     if (ev.isCtrlPressed || ev.isAltPressed) return false
     if (app.typing) return false
     when (ev.key) {

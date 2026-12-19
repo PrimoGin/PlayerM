@@ -131,4 +131,5 @@ Sơn hỏi cách vẽ giao diện đè lên video. Em tìm phương án khác VL
 - Chọn ở Sửa > Cài đặt… (`settings.json` khoá `render`: `direct`/`native`), mở lại app để áp dụng.
 - Cách vẽ trực tiếp có: chip AI đè góc trên trái, thông báo nổi, chỗ phụ đề AI (`app.subLine1/2`, đợt 2), menu AI nổi trên video, nhấp đúp = toàn màn, toàn màn thì thanh điều khiển nổi và tự ẩn sau 3 s.
 - Hạn chế: chưa xét tỉ lệ điểm ảnh không vuông (phim anamorphic có thể bị méo); mỗi khung hình chép vài lần trong bộ nhớ (1080p ổn, 4K nên dùng cách native).
+- **Sau build-12 (Sơn thử: video chạy):** sửa theo phản hồi: thanh tiêu đề Windows tối (DWM, `ui/WindowChrome.kt`), menu tối vẽ bằng Compose khi vẽ trực tiếp (`ui/MenuBar.kt`, danh sách menu dùng chung với menu Swing của cách native), toàn màn hình ở cách vẽ trực tiếp là cửa sổ riêng không viền (cửa sổ chính tạm ẩn), bắt rê/nhấn chuột ở lượt Initial trên cả khung video để lớp phủ chắc chắn hiện lại, ẩn con trỏ khi lớp phủ ẩn. Ctrl+O xử lý trong phím tắt.
 
