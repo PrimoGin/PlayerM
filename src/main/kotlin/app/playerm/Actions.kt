@@ -21,7 +21,9 @@ class Actions(
     private val scope: CoroutineScope,
     private val frame: () -> Frame?,
 ) {
-    fun play(e: Entry) {
+    /** Phát [e]; [queue] là danh sách để chuyển tập trước/sau (mặc định: các video cùng thư mục). */
+    fun play(e: Entry, queue: List<Entry>? = null) {
+        if (queue != null) app.queue = queue.filter { !it.dir }
         scope.launch {
             saveResume()
             app.status = "Đang mở ${e.name}…"
@@ -87,7 +89,17 @@ class Actions(
         d.isVisible = true
         val name = d.file ?: return
         val f = File(d.directory, name)
-        play(Entry("local", f.name, f.absolutePath, false, f.length()))
+        val e = Entry("local", f.name, f.absolutePath, false, f.length(), mtime = f.lastModified())
+        scope.launch {
+            val siblings = try {
+                withContext(Dispatchers.IO) {
+                    app.local.list(Entry("local", f.parentFile?.name ?: "", f.parent ?: "", true)).filter { !it.dir }
+                }
+            } catch (ex: Exception) {
+                emptyList()
+            }
+            play(e, siblings.ifEmpty { listOf(e) })
+        }
     }
 
     fun openFolder() {
@@ -116,5 +128,126 @@ class Actions(
         player.addSubtitleFile(File(d.directory, name).absolutePath)
         app.ccOn = true
         app.status = "Đã nạp phụ đề $name"
+    }
+
+    // ---------------------------------------------------------------- tập trước / sau, lặp lại
+
+    private fun indexInQueue(): Int = app.queue.indexOfFirst { it.key == app.current?.key }
+
+    fun next() {
+        val q = app.queue
+        val i = indexInQueue()
+        when {
+            q.isEmpty() || i < 0 -> app.status = "Không có tập kế tiếp."
+            i + 1 < q.size -> play(q[i + 1])
+            app.repeat == "all" -> play(q[0])
+            else -> app.status = "Đã là tập cuối trong thư mục."
+        }
+    }
+
+    fun prev() {
+        val q = app.queue
+        val i = indexInQueue()
+        when {
+            q.isEmpty() || i < 0 -> app.status = "Không có tập trước."
+            i > 0 -> play(q[i - 1])
+            app.repeat == "all" -> play(q.last())
+            else -> app.status = "Đã là tập đầu trong thư mục."
+        }
+    }
+
+    /** VLC báo hết video. */
+    fun onFinished() {
+        Settings.removeResume(app.current?.key)
+        val cur = app.current ?: return
+        when {
+            app.repeat == "one" -> play(cur)
+            app.autoNext || app.repeat == "all" -> {
+                val q = app.queue
+                val i = indexInQueue()
+                if (i >= 0 && i + 1 < q.size) play(q[i + 1])
+                else if (app.repeat == "all" && q.isNotEmpty()) play(q[0])
+            }
+        }
+    }
+
+    fun setRepeat(mode: String) {
+        app.repeat = mode
+        Settings.putString("repeat", mode)
+        app.status = when (mode) {
+            "one" -> "Lặp lại một video"
+            "all" -> "Lặp lại cả danh sách"
+            else -> "Tắt lặp lại"
+        }
+    }
+
+    fun toggleAutoNext() {
+        app.autoNext = !app.autoNext
+        Settings.putString("autoNext", if (app.autoNext) "1" else "0")
+        app.status = if (app.autoNext) "Tự phát tập kế tiếp" else "Tắt tự phát tập kế tiếp"
+    }
+
+    // ---------------------------------------------------------------- âm thanh, hình, đóng
+
+    fun mute() {
+        app.muted = !app.muted
+        player.setMute(app.muted)
+        app.status = if (app.muted) "Đã tắt tiếng" else "Đã bật tiếng"
+    }
+
+    fun setAspect(a: String) {
+        app.aspect = a
+        if (!player.direct) player.setAspect(if (a == "auto" || a == "fill") null else a)
+        app.status = "Tỉ lệ khung hình: " + when (a) {
+            "auto" -> "tự động"
+            "fill" -> "kéo giãn vừa khung"
+            else -> a
+        }
+    }
+
+    fun setSubTrack(id: Int, name: String) {
+        player.setSpuTrack(id)
+        app.ccOn = id != -1
+        app.status = if (id == -1) "Đã tắt phụ đề" else "Phụ đề: $name"
+    }
+
+    fun setAudioTrack(id: Int, name: String) {
+        player.setAudioTrack(id)
+        app.status = "Âm thanh: $name"
+    }
+
+    fun closeVideo() {
+        if (app.current == null) return
+        saveResume()
+        player.stop()
+        app.current = null
+        app.time = 0
+        app.length = 0
+        app.playing = false
+    }
+
+    // ---------------------------------------------------------------- danh sách, sắp xếp, tìm nhanh
+
+    fun toggleDetach() {
+        app.libDetached = !app.libDetached
+        app.libVisible = true
+        Settings.putString("libDetached", if (app.libDetached) "1" else "0")
+    }
+
+    fun sortBy(key: String) {
+        if (app.sortKey == key) app.sortAsc = !app.sortAsc else {
+            app.sortKey = key
+            app.sortAsc = key == "name"
+        }
+        Settings.putString("sortKey", app.sortKey)
+        Settings.putString("sortAsc", if (app.sortAsc) "1" else "0")
+    }
+
+    fun palette() {
+        if (!player.direct) {
+            app.status = "Tìm nhanh chỉ có ở cách vẽ \"PlayerM vẽ hình\" (Sửa > Cài đặt)."
+            return
+        }
+        app.paletteOpen = true
     }
 }

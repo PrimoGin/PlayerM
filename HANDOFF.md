@@ -146,3 +146,12 @@ Sơn chọn: thanh tiêu đề tự vẽ kiểu PotPlayer, menu gộp vào nút 
 - Cách vẽ native giữ như cũ (khung Windows tối, menu Swing).
 - **Sau build-14 (Sơn thử):** thanh tiêu đề, menu, viên tab, khung xương, phích cắm, trượt điều khiển đều ổn. Sửa: bỏ hẳn nút ghim (Sơn ít dùng); bong bóng thanh trượt bị cắt chữ (đo kích thước thật bằng `wrapContentSize(unbounded)`); thông báo đổi từ #435 sang **#459 Dynamic Island** (`ui/Island.kt`): một viên thuốc đen giữa phía trên video, co giãn theo chữ, tự ẩn sau 2,5 s (lỗi 5 s), không xếp chồng, không thanh thời gian; âm lượng có vạch nhỏ chạy theo. `AppState.island`/`notify()`.
 
+## 10. Menu kiểu PotPlayer, danh sách tách riêng, tính năng phát mới — 19/12/2026, chưa dựng
+
+Sơn chọn (sau khi xem menu và cửa sổ danh sách của PotPlayer):
+- **Danh sách tách riêng, dính cạnh phải** (`Dock` trong `Main.kt`): cửa sổ "Danh sách" không viền, có thanh kéo, nút Gắn lại và Ẩn. Dính vào cạnh phải cửa sổ chính và đi theo khi cửa sổ chính di chuyển/đổi cỡ; kéo đi thì tách, thả gần cạnh (< 28 px) thì dính lại. Lưu `libDetached`, `libDocked` trong settings. Ẩn khi cửa sổ chính thu nhỏ hoặc toàn màn hình.
+- **Menu kiểu PotPlayer** (`buildMenu` trong `Main.kt`, `ui/ContextMenu.kt` = Lucian #038): một cột, nhóm Phát / Phụ đề / Video / Âm thanh có menu con mở bên cạnh dòng, phím tắt căn phải, dấu ✓. Mở từ nút "PlayerM ▾" và **chuột phải lên video**. Menu dựng lại mỗi lần mở (dấu chọn, danh sách track luôn đúng). Cách vẽ native: cùng menu nhưng là menu Swing "PlayerM".
+- **Tính năng phát mới**: tập trước/sau (PgUp/PgDn, theo thứ tự đang hiện trong thư viện hoặc cùng thư mục khi mở file), tự phát tập kế, lặp lại (tắt / một video / cả danh sách), chọn tốc độ, chọn track phụ đề, chọn track âm thanh, tắt tiếng (M), tỉ lệ khung hình (tự động/16:9/4:3/21:9/kéo giãn; cách vẽ trực tiếp tự vẽ theo tỉ lệ), đóng video, Enter = toàn màn hình.
+- **Lucian thêm**: #076 chú thích trượt (`ui/Tooltip.kt`, `Modifier.tip()`, nút thanh tiêu đề và thanh điều khiển); #317 sắp xếp Tên/Ngày/Dung lượng, bấm lại để đảo chiều, hàng bay về chỗ (`animateItem`); #046 tìm nhanh Ctrl+K (`ui/Palette.kt`): tìm lệnh menu và phim trong thư mục đang mở, gõ không dấu vẫn khớp, ↑↓ Enter Esc.
+- Lõi: `NasFs.Item.mtime`, `PikPakApi.PFile.mtime` (ngày sửa, để sắp xếp theo ngày).
+

@@ -47,10 +47,10 @@ import app.playerm.data.fmtTime
 import app.playerm.data.humanSize
 
 @Composable
-fun LibraryPanel(app: AppState, actions: Actions) {
+fun LibraryPanel(app: AppState, actions: Actions, modifier: Modifier = Modifier.width(300.dp)) {
     LaunchedEffect(app.stackKey(), app.reloadTick) { app.load() }
 
-    Column(Modifier.width(300.dp).fillMaxHeight().background(Pal.surface)) {
+    Column(modifier.fillMaxHeight().background(Pal.surface)) {
         PillTabs(TABS, app.tab) { app.selectTab(it) }
 
         PmField(
@@ -74,6 +74,15 @@ fun LibraryPanel(app: AppState, actions: Actions) {
                     Crumb(e.name, last = i == app.stack().lastIndex) { app.goTo(i + 1) }
                 }
             }
+            if (!app.libDetached) {
+                Text(
+                    "Tách",
+                    color = Pal.accent2,
+                    fontSize = 12.sp,
+                    modifier = Modifier.clip(RoundedCornerShape(4.dp)).clickable { actions.toggleDetach() }.padding(4.dp)
+                        .tip("Tách danh sách ra cửa sổ riêng"),
+                )
+            }
             Text(
                 "Làm mới",
                 color = Pal.accent2,
@@ -95,10 +104,19 @@ fun LibraryPanel(app: AppState, actions: Actions) {
                     else PmButton("Thử lại", { app.refresh() })
                 }
                 else -> {
-                    val items = app.listing.filter { app.query.isBlank() || it.name.contains(app.query.trim(), ignoreCase = true) }
+                    val items = sortEntries(
+                        app.listing.filter { app.query.isBlank() || it.name.contains(app.query.trim(), ignoreCase = true) },
+                        app.sortKey,
+                        app.sortAsc,
+                    )
                     if (items.isEmpty()) Note(emptyText(app))
                     else LazyColumn(Modifier.fillMaxSize().padding(horizontal = 4.dp)) {
-                        itemsIndexed(items, key = { _, it -> it.key }) { i, e -> EntryRow(app, e, i) { if (e.dir) app.enter(e) else actions.play(e) } }
+                        itemsIndexed(items, key = { _, it -> it.key }) { i, e ->
+                            // Lucian #317: đổi cách sắp xếp thì các hàng bay về chỗ mới.
+                            Box(Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null, placementSpec = tween(600, easing = FlyEase))) {
+                                EntryRow(app, e, i) { if (e.dir) app.enter(e) else actions.play(e, items) }
+                            }
+                        }
                     }
                 }
             }
@@ -114,6 +132,7 @@ fun LibraryPanel(app: AppState, actions: Actions) {
             else -> Triple("${Settings.folders().size} thư mục đã thêm", "Thư mục…", Dlg.Folders)
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Pal.line))
+        SortBar(app, actions)
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -214,6 +233,47 @@ private fun EntryRow(app: AppState, e: Entry, index: Int, onClick: () -> Unit) {
                 }
             }.joinToString(" · ")
             if (meta.isNotEmpty()) Text(meta, color = Pal.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+// Lucian UX/UI Prompt #317 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#317
+// Sort list with flying rows: đổi khoá sắp xếp (bấm lại để đảo chiều), các hàng trượt về chỗ mới (.6 s).
+private val FlyEase = androidx.compose.animation.core.CubicBezierEasing(0.3f, 1.1f, 0.4f, 1f)
+
+/** Thư mục luôn đứng trước, rồi xếp theo tên / ngày / dung lượng. */
+private fun sortEntries(list: List<Entry>, key: String, asc: Boolean): List<Entry> {
+    val byKey: Comparator<Entry> = when (key) {
+        "date" -> compareBy { it.mtime }
+        "size" -> compareBy { it.size }
+        else -> Comparator { a, b -> app.playerm.data.NaturalOrder.compare(a.name, b.name) }
+    }
+    val dirOrder = compareBy<Entry> { !it.dir }
+    return list.sortedWith(dirOrder.then(if (asc) byKey else byKey.reversed()))
+}
+
+@Composable
+private fun SortBar(app: AppState, actions: Actions) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text("Sắp xếp", color = Pal.muted, fontSize = 11.sp, modifier = Modifier.padding(end = 4.dp))
+        for ((k, label) in listOf("name" to "Tên", "date" to "Ngày", "size" to "Dung lượng")) {
+            val on = app.sortKey == k
+            val shape = RoundedCornerShape(99.dp)
+            Text(
+                label + if (on) (if (app.sortAsc) " ↑" else " ↓") else "",
+                color = if (on) Pal.text else Pal.muted,
+                fontSize = 11.sp,
+                fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
+                modifier = Modifier
+                    .clip(shape)
+                    .background(if (on) Pal.surface2 else Color.Transparent)
+                    .clickable { actions.sortBy(k) }
+                    .padding(horizontal = 9.dp, vertical = 3.dp),
+            )
         }
     }
 }

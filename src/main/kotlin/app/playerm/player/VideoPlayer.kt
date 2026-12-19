@@ -144,6 +144,30 @@ class VideoPlayer(val direct: Boolean) {
         }
     }
 
+    /** Các track phụ đề: (id, tên). id -1 là "Tắt". */
+    fun spuTracks(): List<Pair<Int, String>> = mp.subpictures().trackDescriptions().map { it.id() to (it.description() ?: "Track ${it.id()}") }
+
+    fun spuTrack(): Int = mp.subpictures().track()
+
+    fun setSpuTrack(id: Int) { mp.subpictures().setTrack(id) }
+
+    fun audioTracks(): List<Pair<Int, String>> = mp.audio().trackDescriptions().map { it.id() to (it.description() ?: "Track ${it.id()}") }
+
+    fun audioTrack(): Int = mp.audio().track()
+
+    fun setAudioTrack(id: Int) { mp.audio().setTrack(id) }
+
+    fun setMute(m: Boolean) { mp.audio().setMute(m) }
+
+    /** Tỉ lệ khung hình cho cách vẽ native (cách vẽ trực tiếp tự xử lý khi vẽ). null = tự động. */
+    fun setAspect(a: String?) { mp.video().setAspectRatio(a) }
+
+    /** Dừng hẳn và xoá khung hình đang hiện. */
+    fun stop() {
+        mp.controls().stop()
+        frame = null
+    }
+
     fun addSubtitleFile(path: String) {
         mp.subpictures().setSubTitleFile(path)
     }

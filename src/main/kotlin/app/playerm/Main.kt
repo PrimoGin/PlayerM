@@ -1,18 +1,28 @@
 package app.playerm
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.MaterialTheme
+import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -22,10 +32,13 @@ import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.FrameWindowScope
 import androidx.compose.ui.window.MenuBar
+import androidx.compose.ui.window.MenuScope
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.application
@@ -34,18 +47,32 @@ import app.playerm.data.Settings
 import app.playerm.player.VideoPlayer
 import app.playerm.player.VlcSetup
 import app.playerm.ui.AppDialogs
+import app.playerm.ui.ChromeButton
+import app.playerm.ui.ContextMenuLayer
 import app.playerm.ui.CustomTitleBar
-import app.playerm.ui.ResizeEdges
-import app.playerm.ui.WindowCtl
 import app.playerm.ui.DarkTitleBar
-import app.playerm.ui.MenuEntry
 import app.playerm.ui.Dlg
+import app.playerm.ui.Glyph
 import app.playerm.ui.LibraryPanel
+import app.playerm.ui.LocalMenu
+import app.playerm.ui.LocalTips
+import app.playerm.ui.MenuEntry
+import app.playerm.ui.MenuHost
 import app.playerm.ui.Pal
+import app.playerm.ui.PaletteItem
+import app.playerm.ui.PaletteLayer
 import app.playerm.ui.PlayerMColors
 import app.playerm.ui.PlayerPane
+import app.playerm.ui.ResizeEdges
+import app.playerm.ui.TipHost
+import app.playerm.ui.TooltipLayer
+import app.playerm.ui.WindowCtl
+import app.playerm.ui.dragWindow
 import kotlinx.coroutines.delay
 import java.awt.Frame
+import java.awt.Window
+import java.awt.event.ComponentAdapter
+import java.awt.event.ComponentEvent
 import java.awt.event.KeyAdapter
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
@@ -53,9 +80,39 @@ import javax.swing.JPopupMenu
 import javax.swing.ToolTipManager
 import javax.swing.UIManager
 
+/** Cửa sổ danh sách tách riêng dính vào cạnh phải cửa sổ chính, đi theo khi cửa sổ chính di chuyển (như PotPlayer). */
+class Dock {
+    var main: Window? = null
+    var list: Window? = null
+    var docked by mutableStateOf(Settings.string("libDocked") != "0")
+        private set
+
+    fun sync() {
+        if (!docked) return
+        val m = main ?: return
+        val l = list ?: return
+        if (!l.isShowing) return
+        l.setBounds(m.x + m.width, m.y, l.width, m.height)
+    }
+
+    fun undock() {
+        docked = false
+    }
+
+    /** Thả cửa sổ danh sách: nếu sát cạnh phải cửa sổ chính (< 28 px) thì dính lại. */
+    fun afterDrag() {
+        val m = main ?: return
+        val l = list ?: return
+        val gap = l.x - (m.x + m.width)
+        docked = kotlin.math.abs(gap) < 28 && l.y < m.y + m.height && l.y + l.height > m.y
+        Settings.putString("libDocked", if (docked) "1" else "0")
+        sync()
+    }
+}
+
 fun main() {
     VlcSetup.configure()
-    // Khung video là thành phần native: menu và tooltip phải là cửa sổ nặng để không bị video che.
+    // Cách vẽ native: menu Swing phải là cửa sổ nặng để không bị khung video che.
     JPopupMenu.setDefaultLightWeightPopupEnabled(false)
     ToolTipManager.sharedInstance().isLightWeightPopupEnabled = false
     try { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) } catch (_: Exception) { }
@@ -69,6 +126,12 @@ fun main() {
         remember { wire(app, player, actions); 0 }
         val winState = rememberWindowState(size = DpSize(1280.dp, 800.dp))
         val prevPlacement = remember { arrayOf(WindowPlacement.Floating) }
+        val chrome = remember { WindowCtl { frameRef[0] } }
+        val dock = remember { Dock() }
+        val mainMenu = remember { MenuHost() }
+        val fsMenu = remember { MenuHost() }
+        val mainTips = remember { TipHost(scope) }
+        val listTips = remember { TipHost(scope) }
 
         fun quit() {
             actions.saveResume()
@@ -76,21 +139,29 @@ fun main() {
             exitApplication()
         }
 
-        val menuList = remember { menus(app, actions) { quit() } }
-        val chrome = remember { WindowCtl { frameRef[0] } }
-        // Cách vẽ trực tiếp: toàn màn hình là một cửa sổ riêng không viền, cửa sổ chính tạm ẩn.
+        val menuOf: () -> List<MenuEntry> = { buildMenu(app, actions, player) { quit() } }
+        val paletteOf: () -> List<PaletteItem> = { paletteItems(app, actions, menuOf()) }
         val directFs = player.direct && app.fullscreen
+        val showList = app.libDetached && app.libVisible && !app.fullscreen && !winState.isMinimized
 
         Window(
             onCloseRequest = { quit() },
             title = app.current?.let { "PlayerM — ${it.name}" } ?: "PlayerM",
             state = winState,
             visible = !directFs,
-            // Cách vẽ trực tiếp: bỏ khung Windows, tự vẽ thanh tiêu đề kiểu PotPlayer.
             undecorated = player.direct,
             onPreviewKeyEvent = { handleKey(it, app, actions) },
         ) {
             frameRef[0] = window
+            dock.main = window
+            DisposableEffect(window) {
+                val l = object : ComponentAdapter() {
+                    override fun componentMoved(e: ComponentEvent) = dock.sync()
+                    override fun componentResized(e: ComponentEvent) = dock.sync()
+                }
+                window.addComponentListener(l)
+                onDispose { window.removeComponentListener(l) }
+            }
             LaunchedEffect(directFs) {
                 if (!directFs && !player.direct) {
                     delay(80)
@@ -98,7 +169,6 @@ fun main() {
                 }
             }
             if (!player.direct) {
-                // Cách vẽ native: toàn màn hình bằng chính cửa sổ này.
                 LaunchedEffect(app.fullscreen) {
                     if (app.fullscreen) {
                         if (winState.placement != WindowPlacement.Fullscreen) prevPlacement[0] = winState.placement
@@ -107,29 +177,89 @@ fun main() {
                         winState.placement = prevPlacement[0]
                     }
                 }
-                if (!app.fullscreen) SwingMenu(menuList)
+                if (!app.fullscreen) SwingMenu(menuOf())
             }
             MaterialTheme(colors = PlayerMColors) {
-                if (player.direct) {
-                    Box(Modifier.fillMaxSize().background(Pal.bg).border(1.dp, Pal.line)) {
-                        Column(Modifier.fillMaxSize()) {
-                            CustomTitleBar(
-                                title = app.current?.name ?: "PlayerM",
-                                ctl = chrome,
-                                menus = menuList,
-                                onFullscreen = { actions.fs() },
-                                onClose = { quit() },
-                            )
-                            MainScreen(app, player, actions)
+                CompositionLocalProvider(LocalMenu provides mainMenu, LocalTips provides mainTips) {
+                    if (player.direct) {
+                        Box(Modifier.fillMaxSize().background(Pal.bg).border(1.dp, Pal.line)) {
+                            Column(Modifier.fillMaxSize()) {
+                                CustomTitleBar(
+                                    title = app.current?.name ?: "PlayerM",
+                                    ctl = chrome,
+                                    menus = emptyList(),
+                                    onFullscreen = { actions.fs() },
+                                    onClose = { quit() },
+                                )
+                                MainScreen(app, player, actions)
+                            }
+                            ResizeEdges(chrome, enabled = !chrome.maximized)
+                            TooltipLayer(mainTips)
                         }
-                        ResizeEdges(chrome, enabled = !chrome.maximized)
+                        ContextMenuLayer(mainMenu, menuOf)
+                        PaletteLayer(app.paletteOpen && !directFs, { app.paletteOpen = false }, paletteOf)
+                    } else {
+                        MainScreen(app, player, actions)
                     }
-                } else {
-                    MainScreen(app, player, actions)
                 }
             }
         }
 
+        // ---- Danh sách tách riêng
+        if (app.libDetached) {
+            val listCtl = remember { WindowCtl { dock.list } }
+            Window(
+                onCloseRequest = { app.libVisible = false },
+                title = "Danh sách — PlayerM",
+                undecorated = true,
+                visible = showList,
+                state = rememberWindowState(size = DpSize(360.dp, 800.dp)),
+                onPreviewKeyEvent = { handleKey(it, app, actions) },
+            ) {
+                dock.list = window
+                LaunchedEffect(showList) {
+                    if (showList) {
+                        delay(30)
+                        if (dock.docked) dock.sync() else dock.main?.let { m -> window.setLocation(m.x + m.width + 8, m.y) }
+                    }
+                }
+                MaterialTheme(colors = PlayerMColors) {
+                    CompositionLocalProvider(LocalTips provides listTips) {
+                        Box(Modifier.fillMaxSize().background(Pal.surface).border(1.dp, Pal.line)) {
+                            Column(Modifier.fillMaxSize()) {
+                                Row(
+                                    Modifier.fillMaxWidth().height(32.dp).background(Pal.surface),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Box(
+                                        Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight()
+                                            .dragWindow({ dock.list }, onStart = { dock.undock() }, onEnd = { dock.afterDrag() })
+                                            .padding(horizontal = 12.dp),
+                                        contentAlignment = Alignment.CenterStart,
+                                    ) {
+                                        Text(
+                                            if (dock.docked) "Danh sách · đang dính" else "Danh sách",
+                                            color = Pal.text,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
+                                    ChromeButton(Glyph.Dock, tip = "Gắn lại vào cửa sổ chính") { actions.toggleDetach() }
+                                    ChromeButton(Glyph.Close, danger = true, tip = "Ẩn danh sách", hint = "Tab") { app.libVisible = false }
+                                }
+                                LibraryPanel(app, actions, Modifier.fillMaxWidth())
+                            }
+                            ResizeEdges(listCtl, enabled = true, minW = 260, minH = 320)
+                            TooltipLayer(listTips)
+                        }
+                    }
+                }
+            }
+        }
+
+        // ---- Toàn màn hình (cách vẽ trực tiếp): cửa sổ riêng không viền
         if (directFs) {
             Window(
                 onCloseRequest = { app.fullscreen = false },
@@ -139,7 +269,11 @@ fun main() {
                 onPreviewKeyEvent = { handleKey(it, app, actions) },
             ) {
                 MaterialTheme(colors = PlayerMColors) {
-                    PlayerPane(app, player, actions, Modifier.fillMaxSize())
+                    CompositionLocalProvider(LocalMenu provides fsMenu) {
+                        PlayerPane(app, player, actions, Modifier.fillMaxSize())
+                        ContextMenuLayer(fsMenu, menuOf)
+                        PaletteLayer(app.paletteOpen, { app.paletteOpen = false }, paletteOf)
+                    }
                 }
             }
         }
@@ -150,7 +284,7 @@ fun main() {
 @Composable
 private fun MainScreen(app: AppState, player: VideoPlayer, actions: Actions) {
     Row(Modifier.fillMaxSize().background(Pal.bg)) {
-        if (app.libVisible && !app.fullscreen) {
+        if (app.libVisible && !app.fullscreen && !app.libDetached) {
             LibraryPanel(app, actions)
             Box(Modifier.width(1.dp).fillMaxHeight().background(Pal.line))
         }
@@ -158,63 +292,133 @@ private fun MainScreen(app: AppState, player: VideoPlayer, actions: Actions) {
     }
 }
 
-/** Danh sách menu dùng chung cho menu Compose (tối) và menu Swing (cách vẽ native). */
-private fun menus(app: AppState, a: Actions, quit: () -> Unit): List<Pair<String, List<MenuEntry>>> = listOf(
-    "Tệp" to listOf(
+/** Menu kiểu PotPlayer: một cột, nhóm có menu con. Dựng lại mỗi lần mở để dấu chọn và danh sách track luôn đúng. */
+private fun buildMenu(app: AppState, a: Actions, player: VideoPlayer, quit: () -> Unit): List<MenuEntry> {
+    val has = app.current != null
+    val spu = if (has) runCatching { player.spuTracks() }.getOrDefault(emptyList()) else emptyList()
+    val curSpu = if (has) runCatching { player.spuTrack() }.getOrDefault(-1) else -1
+    val aud = if (has) runCatching { player.audioTracks() }.getOrDefault(emptyList()) else emptyList()
+    val curAud = if (has) runCatching { player.audioTrack() }.getOrDefault(-1) else -1
+    return listOf(
         MenuEntry("Mở video…", "Ctrl+O") { a.openFile() },
         MenuEntry("Mở thư mục…") { a.openFolder() },
+        MenuEntry("Đóng video", enabled = has) { a.closeVideo() },
         MenuEntry(sep = true),
-        MenuEntry("Thoát") { quit() },
-    ),
-    "Sửa" to listOf(
+        MenuEntry(
+            "Phát",
+            children = listOf(
+                MenuEntry(if (app.playing) "Tạm dừng" else "Phát", "Space", enabled = has) { a.toggle() },
+                MenuEntry("Tua lùi 10 giây", "←", enabled = has) { a.seek(-10_000) },
+                MenuEntry("Tua tới 10 giây", "→", enabled = has) { a.seek(10_000) },
+                MenuEntry(sep = true),
+                MenuEntry("Tập trước", "PgUp", enabled = has) { a.prev() },
+                MenuEntry("Tập kế tiếp", "PgDn", enabled = has) { a.next() },
+                MenuEntry("Tự phát tập kế tiếp", checked = app.autoNext) { a.toggleAutoNext() },
+                MenuEntry(sep = true),
+                MenuEntry("Không lặp lại", checked = app.repeat == "off") { a.setRepeat("off") },
+                MenuEntry("Lặp lại một video", checked = app.repeat == "one") { a.setRepeat("one") },
+                MenuEntry("Lặp lại cả danh sách", checked = app.repeat == "all") { a.setRepeat("all") },
+                MenuEntry(sep = true),
+            ) + SPEEDS.mapIndexed { i, sp ->
+                MenuEntry("Tốc độ ${sp}x", checked = app.speedIdx == i) {
+                    app.speedIdx = i
+                    player.setRate(sp)
+                    app.status = "Tốc độ ${sp}x"
+                }
+            },
+        ),
+        MenuEntry(
+            "Phụ đề",
+            children = listOf(
+                MenuEntry("Bật / tắt phụ đề", checked = app.ccOn, enabled = has) { a.cc() },
+                MenuEntry("Nạp phụ đề từ file…", enabled = has) { a.subtitleFile() },
+                MenuEntry(sep = true),
+            ) + (if (spu.isEmpty()) listOf(MenuEntry("(Video không có phụ đề)", enabled = false))
+            else spu.map { (id, name) -> MenuEntry(if (id == -1) "Tắt" else name, checked = id == curSpu) { a.setSubTrack(id, name) } }) +
+                listOf(
+                    MenuEntry(sep = true),
+                    MenuEntry("Phụ đề AI và mô hình…") { app.dialog = Dlg.Models },
+                ),
+        ),
+        MenuEntry(
+            "Video",
+            children = listOf(
+                "auto" to "Tỉ lệ tự động",
+                "16:9" to "16:9",
+                "4:3" to "4:3",
+                "21:9" to "21:9",
+                "fill" to "Kéo giãn vừa khung",
+            ).map { (k, l) -> MenuEntry(l, checked = app.aspect == k) { a.setAspect(k) } },
+        ),
+        MenuEntry(
+            "Âm thanh",
+            children = listOf(
+                MenuEntry("Tắt tiếng", "M", checked = app.muted) { a.mute() },
+                MenuEntry("Tăng âm lượng", "↑") { a.volume(10) },
+                MenuEntry("Giảm âm lượng", "↓") { a.volume(-10) },
+                MenuEntry(sep = true),
+            ) + (if (aud.isEmpty()) listOf(MenuEntry("(Chưa có track âm thanh)", enabled = false))
+            else aud.filter { it.first != -1 }.map { (id, name) -> MenuEntry(name, checked = id == curAud) { a.setAudioTrack(id, name) } }),
+        ),
+        MenuEntry(sep = true),
+        MenuEntry("Toàn màn hình", "F", checked = app.fullscreen) { a.fs() },
+        MenuEntry("Danh sách", "Tab", checked = app.libVisible) { a.lib() },
+        MenuEntry(if (app.libDetached) "Gắn danh sách vào cửa sổ chính" else "Tách danh sách ra cửa sổ riêng") { a.toggleDetach() },
+        MenuEntry("Tìm nhanh…", "Ctrl+K") { a.palette() },
+        MenuEntry(sep = true),
         MenuEntry("Tài khoản PikPak…") { app.dialog = Dlg.PikPak },
         MenuEntry("NAS (SMB / WebDAV / FTP)…") { app.dialog = Dlg.NasEdit },
         MenuEntry("Thư mục trên máy…") { app.dialog = Dlg.Folders },
-        MenuEntry(sep = true),
-        MenuEntry("Phụ đề AI và mô hình…") { app.dialog = Dlg.Models },
         MenuEntry("Khoá Gemini…") { app.dialog = Dlg.Gemini },
-        MenuEntry(sep = true),
         MenuEntry("Cài đặt…") { app.dialog = Dlg.Prefs },
-    ),
-    "Phát" to listOf(
-        MenuEntry("Phát / Dừng", "Space") { a.toggle() },
-        MenuEntry("Tua lùi 10 s", "←") { a.seek(-10_000) },
-        MenuEntry("Tua tới 10 s", "→") { a.seek(10_000) },
-        MenuEntry("Tăng âm lượng", "↑") { a.volume(10) },
-        MenuEntry("Giảm âm lượng", "↓") { a.volume(-10) },
-        MenuEntry("Đổi tốc độ") { a.nextSpeed() },
-    ),
-    "Phụ đề" to listOf(
-        MenuEntry("Bật / tắt phụ đề thường (CC)") { a.cc() },
-        MenuEntry("Nạp phụ đề từ file…") { a.subtitleFile() },
         MenuEntry(sep = true),
-        MenuEntry("Phụ đề AI và mô hình…") { app.dialog = Dlg.Models },
-    ),
-    "Xem" to listOf(
-        MenuEntry("Hiện / ẩn thư viện", "Tab") { a.lib() },
-        MenuEntry("Toàn màn hình", "F") { a.fs() },
-    ),
-    "Trợ giúp" to listOf(
         MenuEntry("Phím tắt") { app.dialog = Dlg.Info("Phím tắt", SHORTCUTS) },
         MenuEntry("Giới thiệu PlayerM") { app.dialog = Dlg.Info("Giới thiệu PlayerM", ABOUT) },
-    ),
-)
+        MenuEntry(sep = true),
+        MenuEntry("Thoát", "Alt+F4") { quit() },
+    )
+}
+
+/** Kết quả cho ô tìm nhanh: mọi lệnh trong menu (kèm đường dẫn nhóm) và các mục trong thư mục đang mở. */
+private fun paletteItems(app: AppState, a: Actions, menu: List<MenuEntry>): List<PaletteItem> {
+    val out = ArrayList<PaletteItem>()
+    fun walk(list: List<MenuEntry>, path: String) {
+        for (e in list) {
+            if (e.sep || !e.enabled) continue
+            val kids = e.children
+            if (kids != null) walk(kids, if (path.isEmpty()) e.text else "$path › ${e.text}")
+            else if (e.text != "Tìm nhanh…") out += PaletteItem(e.text, path, e.hint, e.action)
+        }
+    }
+    walk(menu, "")
+    val src = TABS.firstOrNull { it.first == app.tab }?.second ?: ""
+    val items = app.listing
+    for (e in items) {
+        out += if (e.dir) PaletteItem(e.name, "Mở thư mục · $src") { app.enter(e) }
+        else PaletteItem(e.name, "Phát · $src") { a.play(e, items) }
+    }
+    return out
+}
 
 /** Menu Swing của Windows (chỉ dùng ở cách vẽ native, vì menu Compose sẽ bị video che). */
 @Composable
-private fun FrameWindowScope.SwingMenu(list: List<Pair<String, List<MenuEntry>>>) {
+private fun FrameWindowScope.SwingMenu(list: List<MenuEntry>) {
     MenuBar {
-        for ((title, items) in list) {
-            Menu(title) {
-                for (it in items) {
-                    when {
-                        it.sep -> Separator()
-                        it.hint == "Ctrl+O" -> Item(it.text, shortcut = KeyShortcut(Key.O, ctrl = true), onClick = it.action)
-                        it.hint.isNotEmpty() -> Item("${it.text}   (${it.hint})", onClick = it.action)
-                        else -> Item(it.text, onClick = it.action)
-                    }
-                }
-            }
+        Menu("PlayerM") { swingItems(list) }
+    }
+}
+
+@Composable
+private fun MenuScope.swingItems(list: List<MenuEntry>) {
+    for (it in list) {
+        val kids = it.children
+        when {
+            it.sep -> Separator()
+            kids != null -> Menu(it.text) { swingItems(kids) }
+            it.checked != null -> CheckboxItem(it.text, checked = it.checked, enabled = it.enabled, onCheckedChange = { _ -> it.action() })
+            it.hint == "Ctrl+O" -> Item(it.text, enabled = it.enabled, shortcut = KeyShortcut(Key.O, ctrl = true), onClick = it.action)
+            it.hint.isNotEmpty() -> Item("${it.text}   (${it.hint})", enabled = it.enabled, onClick = it.action)
+            else -> Item(it.text, enabled = it.enabled, onClick = it.action)
         }
     }
 }
@@ -223,25 +427,28 @@ private const val SHORTCUTS =
     "Space: phát / dừng\n" +
         "← / →: tua 10 giây\n" +
         "↑ / ↓: âm lượng\n" +
-        "F: toàn màn hình (Esc để thoát)\n" +
+        "M: tắt / bật tiếng\n" +
+        "PgUp / PgDn: tập trước / tập kế tiếp\n" +
+        "F hoặc Enter: toàn màn hình (Esc để thoát)\n" +
         "A: phụ đề AI (từ đợt 2)\n" +
-        "Tab: hiện / ẩn thư viện\n" +
+        "Tab: hiện / ẩn danh sách\n" +
         "Ctrl+O: mở video\n" +
+        "Ctrl+K: tìm nhanh lệnh và phim\n" +
+        "Chuột phải lên video: menu\n" +
         "Nhấp đúp vào video: toàn màn hình"
 
 private const val ABOUT =
     "PlayerM: trình phát video cho Windows, tách từ readerPM.\n\n" +
         "Phát phim trên máy, trên NAS (SMB, WebDAV, FTP) và PikPak.\n" +
         "Phát bằng VLC (libVLC) qua thư viện vlcj.\n" +
+        "Một số phần giao diện chuyển từ Lucian UX/UI Prompt (MIT).\n" +
         "Dữ liệu và cài đặt lưu ở %LOCALAPPDATA%\\PlayerM."
 
 /** Phím tắt khi cửa sổ giao diện có tiêu điểm. */
 private fun handleKey(ev: KeyEvent, app: AppState, a: Actions): Boolean {
     if (ev.type != KeyEventType.KeyDown) return false
-    if (ev.isCtrlPressed && ev.key == Key.O) {
-        a.openFile()
-        return true
-    }
+    if (ev.isCtrlPressed && ev.key == Key.O) { a.openFile(); return true }
+    if (ev.isCtrlPressed && ev.key == Key.K) { a.palette(); return true }
     if (ev.isCtrlPressed || ev.isAltPressed) return false
     if (app.typing) return false
     when (ev.key) {
@@ -250,7 +457,10 @@ private fun handleKey(ev: KeyEvent, app: AppState, a: Actions): Boolean {
         Key.DirectionRight -> a.seek(10_000)
         Key.DirectionUp -> a.volume(10)
         Key.DirectionDown -> a.volume(-10)
-        Key.F -> a.fs()
+        Key.PageUp -> a.prev()
+        Key.PageDown -> a.next()
+        Key.M -> a.mute()
+        Key.F, Key.Enter -> a.fs()
         Key.A -> a.ai()
         Key.Tab -> a.lib()
         Key.Escape -> if (app.fullscreen) a.fs() else return false
@@ -259,7 +469,7 @@ private fun handleKey(ev: KeyEvent, app: AppState, a: Actions): Boolean {
     return true
 }
 
-/** Nối sự kiện của VLC vào trạng thái, và phím/chuột trên khung video. */
+/** Nối sự kiện của VLC vào trạng thái, và phím/chuột trên khung video native. */
 private fun wire(app: AppState, player: VideoPlayer, a: Actions) {
     player.onTime = { if (!app.dragging) app.time = it }
     player.onLength = { app.length = it }
@@ -268,9 +478,10 @@ private fun wire(app: AppState, player: VideoPlayer, a: Actions) {
         if (playing) {
             player.setVolume(app.volume)
             player.setRate(app.speed)
+            player.setMute(app.muted)
         }
     }
-    player.onFinished = { Settings.removeResume(app.current?.key) }
+    player.onFinished = { a.onFinished() }
     player.onError = { app.status = "VLC không phát được video này." }
 
     val surface = player.surface ?: return
@@ -283,7 +494,10 @@ private fun wire(app: AppState, player: VideoPlayer, a: Actions) {
                 java.awt.event.KeyEvent.VK_RIGHT -> a.seek(10_000)
                 java.awt.event.KeyEvent.VK_UP -> a.volume(10)
                 java.awt.event.KeyEvent.VK_DOWN -> a.volume(-10)
-                java.awt.event.KeyEvent.VK_F -> a.fs()
+                java.awt.event.KeyEvent.VK_PAGE_UP -> a.prev()
+                java.awt.event.KeyEvent.VK_PAGE_DOWN -> a.next()
+                java.awt.event.KeyEvent.VK_M -> a.mute()
+                java.awt.event.KeyEvent.VK_F, java.awt.event.KeyEvent.VK_ENTER -> a.fs()
                 java.awt.event.KeyEvent.VK_A -> a.ai()
                 java.awt.event.KeyEvent.VK_TAB -> a.lib()
                 java.awt.event.KeyEvent.VK_ESCAPE -> if (app.fullscreen) a.fs()

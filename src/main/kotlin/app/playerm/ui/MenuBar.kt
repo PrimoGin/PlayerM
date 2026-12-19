@@ -46,6 +46,8 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
@@ -55,8 +57,19 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import kotlinx.coroutines.delay
 
-/** Một mục menu; sep = true là đường kẻ ngăn. */
-class MenuEntry(val text: String = "", val hint: String = "", val sep: Boolean = false, val action: () -> Unit = {})
+/**
+ * Một mục menu. [sep] = đường kẻ ngăn; [children] = menu con (có dấu ›);
+ * [checked] khác null = mục có dấu chọn; [enabled] = false thì mờ, không bấm được.
+ */
+class MenuEntry(
+    val text: String = "",
+    val hint: String = "",
+    val sep: Boolean = false,
+    val children: List<MenuEntry>? = null,
+    val checked: Boolean? = null,
+    val enabled: Boolean = true,
+    val action: () -> Unit = {},
+)
 
 /** Bảng nổi nở ra từ [origin] (góc của nút), co lại khi đóng. */
 @Composable
@@ -148,52 +161,23 @@ fun MorphLabel(text: String) {
     Text(text, color = Pal.muted, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
 }
 
-/** Nút "PlayerM ▾" ở góc trái thanh tiêu đề: mở menu hai tầng (nhóm → mục), như PotPlayer. */
+/** Nút "PlayerM ▾" ở góc trái thanh tiêu đề: mở menu kiểu PotPlayer (một cột, menu con) ngay dưới nút. */
 @Composable
-fun PlayerMMenuButton(menus: List<Pair<String, List<MenuEntry>>>) {
-    var open by remember { mutableStateOf(false) }
-    var group by remember { mutableStateOf<Int?>(null) }
-    val barPx = with(LocalDensity.current) { 34.dp.roundToPx() }
-    Box(Modifier.fillMaxHeight()) {
-        Row(
-            Modifier
-                .fillMaxHeight()
-                .background(if (open) Pal.surface2 else Color.Transparent)
-                .clickable { open = !open; group = null }
-                .padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.size(10.dp).clip(CircleShape).background(Pal.accent))
-            Spacer(Modifier.width(8.dp))
-            Text("PlayerM", color = Pal.text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            Text("  ▾", color = Pal.muted, fontSize = 11.sp)
-        }
-        MorphPopover(
-            open = open,
-            onDismiss = { open = false },
-            alignment = Alignment.TopStart,
-            offset = IntOffset(-10, barPx - 6),
-            origin = TransformOrigin(0f, 0f),
-        ) {
-            Row {
-                Column(Modifier.width(190.dp)) {
-                    menus.forEachIndexed { i, (title, _) ->
-                        MorphItem(i, title, hint = "›", highlighted = group == i, onHover = { group = i }) { group = i }
-                    }
-                }
-                val g = group
-                if (g != null) {
-                    Box(Modifier.padding(horizontal = 4.dp).width(1.dp).height(28.dp * menus.size).background(Pal.line))
-                    key(g) {
-                        Column(Modifier.width(270.dp)) {
-                            menus[g].second.forEachIndexed { j, it ->
-                                if (it.sep) MorphSeparator()
-                                else MorphItem(j, it.text, it.hint) { open = false; it.action() }
-                            }
-                        }
-                    }
-                }
-            }
-        }
+fun PlayerMMenuButton() {
+    val host = LocalMenu.current
+    var anchor by remember { mutableStateOf(IntOffset.Zero) }
+    Row(
+        Modifier
+            .fillMaxHeight()
+            .onGloballyPositioned { val b = it.boundsInWindow(); anchor = IntOffset(b.left.toInt(), b.bottom.toInt()) }
+            .background(if (host?.open == true && host.fromButton) Pal.surface2 else Color.Transparent)
+            .clickable { host?.show(anchor, fromButton = true) }
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(10.dp).clip(CircleShape).background(Pal.accent))
+        Spacer(Modifier.width(8.dp))
+        Text("PlayerM", color = Pal.text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Text("  ▾", color = Pal.muted, fontSize = 11.sp)
     }
 }

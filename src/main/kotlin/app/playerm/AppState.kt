@@ -67,6 +67,24 @@ class AppState {
     var ccOn by mutableStateOf(true)
     var aiOn by mutableStateOf(false)
     var asrModel by mutableStateOf(Settings.string("asrModel").ifEmpty { "Parakeet Ultra" })
+    var muted by mutableStateOf(false)
+    /** Tỉ lệ khung hình: auto, 16:9, 4:3, 21:9, fill (kéo giãn). */
+    var aspect by mutableStateOf("auto")
+    /** Danh sách đang phát (để chuyển tập trước/sau). */
+    var queue: List<Entry> = emptyList()
+    /** Lặp lại: off, one (một video), all (cả danh sách). */
+    var repeat by mutableStateOf(Settings.string("repeat").ifEmpty { "off" })
+    var autoNext by mutableStateOf(Settings.string("autoNext") != "0")
+
+    // ---- sắp xếp thư viện (Lucian #317): name, date, size
+    var sortKey by mutableStateOf(Settings.string("sortKey").ifEmpty { "name" })
+    var sortAsc by mutableStateOf(Settings.string("sortAsc") != "0")
+
+    // ---- danh sách tách ra cửa sổ riêng
+    var libDetached by mutableStateOf(Settings.string("libDetached") == "1")
+
+    /** Ô tìm nhanh Ctrl+K (Lucian #046). */
+    var paletteOpen by mutableStateOf(false)
 
     // ---- khung
     var libVisible by mutableStateOf(true)

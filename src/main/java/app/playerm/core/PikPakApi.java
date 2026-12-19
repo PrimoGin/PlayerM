@@ -83,6 +83,8 @@ public class PikPakApi {
     public static class PFile implements java.io.Serializable {
         public String id, name, kind, mimeType, category, thumbnail, extension, parentId;
         public long size;
+        /** Thời điểm sửa (ms), 0 nếu không biết. */
+        public long mtime;
         /** Video height of the original media if PikPak reports it (e.g. 1080, 2160), else 0. */
         public int height;
         public long durationSec;
@@ -858,6 +860,7 @@ public class PikPakApi {
         p.extension = f.optString("file_extension", "");
         p.thumbnail = f.optString("thumbnail_link", "");
         p.size = parseLong(f.optString("size", "0"));
+        try { p.mtime = java.time.OffsetDateTime.parse(f.optString("modified_time", "")).toInstant().toEpochMilli(); } catch (Exception ignored) { }
         p.parentId = f.optString("parent_id", "");
         p.hash = f.optString("hash", "").toUpperCase(java.util.Locale.ROOT).trim();
         p.webContentLink = f.optString("web_content_link", "");

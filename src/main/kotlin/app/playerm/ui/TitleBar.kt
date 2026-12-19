@@ -97,7 +97,7 @@ fun CustomTitleBar(
     onClose: () -> Unit,
 ) {
     Row(Modifier.fillMaxWidth().height(34.dp).background(Pal.surface), verticalAlignment = Alignment.CenterVertically) {
-        PlayerMMenuButton(menus)
+        PlayerMMenuButton()
         Box(
             Modifier
                 .weight(1f)
@@ -135,17 +135,17 @@ fun CustomTitleBar(
         ) {
             Text(title, color = Pal.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 12.dp))
         }
-        ChromeButton(Glyph.Min) { ctl.minimize() }
-        ChromeButton(if (ctl.maximized) Glyph.Restore else Glyph.Max) { ctl.toggleMax() }
-        ChromeButton(Glyph.Full) { onFullscreen() }
-        ChromeButton(Glyph.Close, danger = true) { onClose() }
+        ChromeButton(Glyph.Min, tip = "Thu nhỏ") { ctl.minimize() }
+        ChromeButton(if (ctl.maximized) Glyph.Restore else Glyph.Max, tip = if (ctl.maximized) "Thu về" else "Phóng to") { ctl.toggleMax() }
+        ChromeButton(Glyph.Full, tip = "Toàn màn hình", hint = "F") { onFullscreen() }
+        ChromeButton(Glyph.Close, danger = true, tip = "Đóng") { onClose() }
     }
 }
 
-private enum class Glyph { Pin, Min, Max, Restore, Full, Close }
+enum class Glyph { Pin, Min, Max, Restore, Full, Close, Dock }
 
 @Composable
-private fun ChromeButton(glyph: Glyph, danger: Boolean = false, on: Boolean = false, onClick: () -> Unit) {
+fun ChromeButton(glyph: Glyph, danger: Boolean = false, on: Boolean = false, tip: String = "", hint: String = "", onClick: () -> Unit) {
     val src = remember { MutableInteractionSource() }
     val hovered by src.collectIsHoveredAsState()
     val bg = when {
@@ -154,7 +154,7 @@ private fun ChromeButton(glyph: Glyph, danger: Boolean = false, on: Boolean = fa
         else -> Color.Transparent
     }
     Box(
-        Modifier.width(42.dp).fillMaxHeight().background(bg).hoverable(src).clickable(onClick = onClick),
+        Modifier.width(42.dp).fillMaxHeight().tip(tip, hint, below = true).background(bg).hoverable(src).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         val color = if (on) Pal.accent else Pal.text
@@ -183,6 +183,10 @@ private fun ChromeButton(glyph: Glyph, danger: Boolean = false, on: Boolean = fa
                     drawLine(color, Offset(0f, 0f), Offset(s, s), sw)
                     drawLine(color, Offset(s, 0f), Offset(0f, s), sw)
                 }
+                Glyph.Dock -> {
+                    drawRect(color, style = st)
+                    drawLine(color, Offset(s * 0.62f, 0f), Offset(s * 0.62f, s), sw)
+                }
                 Glyph.Pin -> {
                     drawRect(color, topLeft = Offset(s * 0.3f, 0f), size = Size(s * 0.4f, s * 0.45f), style = st)
                     drawLine(color, Offset(s * 0.1f, s * 0.45f), Offset(s * 0.9f, s * 0.45f), sw)
@@ -198,18 +202,18 @@ private const val MIN_H = 520
 
 /** Mép kéo để đổi kích thước cửa sổ không viền (5 dp mỗi cạnh, 12 dp ở góc). */
 @Composable
-fun BoxScope.ResizeEdges(ctl: WindowCtl, enabled: Boolean) {
+fun BoxScope.ResizeEdges(ctl: WindowCtl, enabled: Boolean, minW: Int = MIN_W, minH: Int = MIN_H) {
     if (!enabled) return
     val t = 5.dp
     val c = 12.dp
-    Edge(ctl, Modifier.align(Alignment.TopCenter).fillMaxWidth().height(t), Cursor.N_RESIZE_CURSOR, top = true)
-    Edge(ctl, Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(t), Cursor.S_RESIZE_CURSOR, bottom = true)
-    Edge(ctl, Modifier.align(Alignment.CenterStart).fillMaxHeight().width(t), Cursor.W_RESIZE_CURSOR, left = true)
-    Edge(ctl, Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(t), Cursor.E_RESIZE_CURSOR, right = true)
-    Edge(ctl, Modifier.align(Alignment.TopStart).size(c), Cursor.NW_RESIZE_CURSOR, top = true, left = true)
-    Edge(ctl, Modifier.align(Alignment.TopEnd).size(c), Cursor.NE_RESIZE_CURSOR, top = true, right = true)
-    Edge(ctl, Modifier.align(Alignment.BottomStart).size(c), Cursor.SW_RESIZE_CURSOR, bottom = true, left = true)
-    Edge(ctl, Modifier.align(Alignment.BottomEnd).size(c), Cursor.SE_RESIZE_CURSOR, bottom = true, right = true)
+    Edge(ctl, Modifier.align(Alignment.TopCenter).fillMaxWidth().height(t), Cursor.N_RESIZE_CURSOR, minW, minH, top = true)
+    Edge(ctl, Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(t), Cursor.S_RESIZE_CURSOR, minW, minH, bottom = true)
+    Edge(ctl, Modifier.align(Alignment.CenterStart).fillMaxHeight().width(t), Cursor.W_RESIZE_CURSOR, minW, minH, left = true)
+    Edge(ctl, Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(t), Cursor.E_RESIZE_CURSOR, minW, minH, right = true)
+    Edge(ctl, Modifier.align(Alignment.TopStart).size(c), Cursor.NW_RESIZE_CURSOR, minW, minH, top = true, left = true)
+    Edge(ctl, Modifier.align(Alignment.TopEnd).size(c), Cursor.NE_RESIZE_CURSOR, minW, minH, top = true, right = true)
+    Edge(ctl, Modifier.align(Alignment.BottomStart).size(c), Cursor.SW_RESIZE_CURSOR, minW, minH, bottom = true, left = true)
+    Edge(ctl, Modifier.align(Alignment.BottomEnd).size(c), Cursor.SE_RESIZE_CURSOR, minW, minH, bottom = true, right = true)
 }
 
 @Composable
@@ -217,6 +221,8 @@ private fun Edge(
     ctl: WindowCtl,
     modifier: Modifier,
     cursor: Int,
+    minW: Int,
+    minH: Int,
     top: Boolean = false,
     bottom: Boolean = false,
     left: Boolean = false,
@@ -242,10 +248,10 @@ private fun Edge(
                         var y = sb.y
                         var width = sb.width
                         var height = sb.height
-                        if (right) width = maxOf(MIN_W, sb.width + dx)
-                        if (bottom) height = maxOf(MIN_H, sb.height + dy)
-                        if (left) { width = maxOf(MIN_W, sb.width - dx); x = sb.x + sb.width - width }
-                        if (top) { height = maxOf(MIN_H, sb.height - dy); y = sb.y + sb.height - height }
+                        if (right) width = maxOf(minW, sb.width + dx)
+                        if (bottom) height = maxOf(minH, sb.height + dy)
+                        if (left) { width = maxOf(minW, sb.width - dx); x = sb.x + sb.width - width }
+                        if (top) { height = maxOf(minH, sb.height - dy); y = sb.y + sb.height - height }
                         w.setBounds(x, y, width, height)
                         ch.consume()
                     }
@@ -253,3 +259,28 @@ private fun Edge(
             },
     )
 }
+
+/** Kéo một cửa sổ không viền bằng vùng này. [onStart]/[onEnd] gọi khi bắt đầu / thả chuột. */
+fun Modifier.dragWindow(win: () -> Window?, onStart: () -> Unit = {}, onEnd: () -> Unit = {}): Modifier =
+    pointerInput(Unit) {
+        awaitEachGesture {
+            awaitFirstDown()
+            val w = win() ?: return@awaitEachGesture
+            val sm = MouseInfo.getPointerInfo().location
+            val sw = w.location
+            var moved = false
+            while (true) {
+                val ev = awaitPointerEvent()
+                val ch = ev.changes.first()
+                if (!ch.pressed) break
+                val m = MouseInfo.getPointerInfo().location
+                if (!moved && (kotlin.math.abs(m.x - sm.x) > 3 || kotlin.math.abs(m.y - sm.y) > 3)) {
+                    moved = true
+                    onStart()
+                }
+                if (moved) w.setLocation(sw.x + m.x - sm.x, sw.y + m.y - sm.y)
+                ch.consume()
+            }
+            if (moved) onEnd()
+        }
+    }

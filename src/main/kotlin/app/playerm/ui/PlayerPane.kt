@@ -46,6 +46,9 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -114,10 +117,27 @@ fun PlayerPane(app: AppState, player: VideoPlayer, actions: Actions, modifier: M
                 },
         ) {
             if (direct) {
+                val menu = LocalMenu.current
+                var videoOrigin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
                 VideoCanvas(
                     player,
+                    app.aspect,
                     Modifier
                         .fillMaxSize()
+                        .onGloballyPositioned { videoOrigin = it.boundsInWindow().topLeft }
+                        .pointerInput(Unit) {
+                            // Chuột phải lên video: mở menu kiểu PotPlayer tại con trỏ (Lucian #038).
+                            awaitPointerEventScope {
+                                while (true) {
+                                    val ev = awaitPointerEvent()
+                                    if (ev.type == PointerEventType.Press && ev.buttons.isSecondaryPressed) {
+                                        val p = ev.changes.first().position + videoOrigin
+                                        menu?.show(IntOffset(p.x.toInt(), p.y.toInt()))
+                                        ev.changes.forEach { it.consume() }
+                                    }
+                                }
+                            }
+                        }
                         .pointerInput(Unit) {
                             detectTapGestures(
                                 onTap = { app.lastMove = System.currentTimeMillis() },
@@ -167,16 +187,30 @@ fun PlayerPane(app: AppState, player: VideoPlayer, actions: Actions, modifier: M
 
 /** Vẽ khung hình VLC trả về, giữ đúng tỉ lệ (viền đen hai bên nếu cần). */
 @Composable
-private fun VideoCanvas(player: VideoPlayer, modifier: Modifier) {
+private fun VideoCanvas(player: VideoPlayer, aspect: String, modifier: Modifier) {
     val img = player.frame
     Canvas(modifier) {
         if (img == null) return@Canvas
         val iw = img.width.toFloat()
         val ih = img.height.toFloat()
         if (iw <= 0f || ih <= 0f) return@Canvas
-        val scale = minOf(size.width / iw, size.height / ih)
-        val dw = (iw * scale).toInt()
-        val dh = (ih * scale).toInt()
+        // Tỉ lệ hiển thị: theo video, theo lựa chọn, hoặc kéo giãn vừa khung.
+        val ratio = when (aspect) {
+            "16:9" -> 16f / 9f
+            "4:3" -> 4f / 3f
+            "21:9" -> 21f / 9f
+            "fill" -> size.width / size.height
+            else -> iw / ih
+        }
+        val dw: Int
+        val dh: Int
+        if (size.width / size.height > ratio) {
+            dh = size.height.toInt()
+            dw = (size.height * ratio).toInt()
+        } else {
+            dw = size.width.toInt()
+            dh = (size.width / ratio).toInt()
+        }
         synchronized(player.frameLock) {
             drawImage(
                 img,
@@ -288,10 +322,10 @@ private fun Controls(app: AppState, player: VideoPlayer, actions: Actions, bg: C
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
         ) {
-            PmButton("−10 s", { actions.seek(-10_000) }, enabled = has)
-            PmButton(if (app.playing) "❚❚ Dừng" else "▶ Phát", { actions.toggle() }, primary = true, enabled = has, modifier = Modifier.width(96.dp))
-            PmButton("+10 s", { actions.seek(10_000) }, enabled = has)
-            PmButton("${app.speed}x", { actions.nextSpeed() })
+            PmButton("−10 s", { actions.seek(-10_000) }, enabled = has, modifier = Modifier.tip("Tua lùi 10 giây", "←"))
+            PmButton(if (app.playing) "❚❚ Dừng" else "▶ Phát", { actions.toggle() }, primary = true, enabled = has, modifier = Modifier.width(96.dp).tip(if (app.playing) "Tạm dừng" else "Phát", "Space"))
+            PmButton("+10 s", { actions.seek(10_000) }, enabled = has, modifier = Modifier.tip("Tua tới 10 giây", "→"))
+            PmButton("${app.speed}x", { actions.nextSpeed() }, modifier = Modifier.tip("Đổi tốc độ phát"))
             Spacer(Modifier.width(4.dp))
             Text("Âm lượng", color = Pal.muted, fontSize = 12.sp)
             BubbleSlider(
@@ -306,10 +340,10 @@ private fun Controls(app: AppState, player: VideoPlayer, actions: Actions, bg: C
             )
             Text("${app.volume}%", color = Pal.muted, fontSize = 12.sp, modifier = Modifier.width(40.dp))
             Spacer(Modifier.weight(1f))
-            PmButton("CC", { actions.cc() }, on = app.ccOn, enabled = has)
+            PmButton("CC", { actions.cc() }, on = app.ccOn, enabled = has, modifier = Modifier.tip("Bật / tắt phụ đề"))
             AiButton(app, player, actions)
-            PmButton("Thư viện", { actions.lib() }, on = app.libVisible && !app.fullscreen)
-            PmButton(if (app.fullscreen) "Thoát toàn màn" else "Toàn màn hình", { actions.fs() })
+            PmButton("Thư viện", { actions.lib() }, on = app.libVisible && !app.fullscreen, modifier = Modifier.tip("Hiện / ẩn danh sách", "Tab"))
+            PmButton(if (app.fullscreen) "Thoát toàn màn" else "Toàn màn hình", { actions.fs() }, modifier = Modifier.tip("Toàn màn hình", "F"))
         }
     }
 }
@@ -320,7 +354,7 @@ private fun AiButton(app: AppState, player: VideoPlayer, actions: Actions) {
     var open by remember { mutableStateOf(false) }
     val lift = with(LocalDensity.current) { 40.dp.roundToPx() }
     Box {
-        PmButton("AI", { if (player.direct) open = !open else app.dialog = Dlg.Models }, on = app.aiOn || open)
+        PmButton("AI", { if (player.direct) open = !open else app.dialog = Dlg.Models }, on = app.aiOn || open, modifier = Modifier.tip("Phụ đề AI", "A"))
         MorphPopover(
             open = open,
             onDismiss = { open = false },

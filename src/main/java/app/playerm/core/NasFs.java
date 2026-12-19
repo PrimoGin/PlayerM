@@ -44,6 +44,8 @@ public final class NasFs {
         public String name, path;
         public boolean dir;
         public long size;
+        /** Thời điểm sửa (ms), 0 nếu không biết. */
+        public long mtime;
     }
 
     // ------------------------------------------------------------------ public api
@@ -186,6 +188,7 @@ public final class NasFs {
             it.path = join(path, name);
             it.dir = (f.getFileAttributes() & FileAttributes.FILE_ATTRIBUTE_DIRECTORY.getValue()) != 0;
             it.size = it.dir ? 0 : f.getEndOfFile();
+            try { it.mtime = f.getLastWriteTime().toEpochMillis(); } catch (Exception ignored) { }
             out.add(it);
         }
         return out;
@@ -261,6 +264,7 @@ public final class NasFs {
                 it.path = join(path, name);
                 it.dir = f.isDirectory();
                 it.size = it.dir ? 0 : f.getSize();
+                if (f.getTimestamp() != null) it.mtime = f.getTimestamp().getTimeInMillis();
                 out.add(it);
             }
             return out;
@@ -346,6 +350,8 @@ public final class NasFs {
                 it.path = join(path, name);
                 it.dir = dir;
                 it.size = size;
+                String lm = davText(r, "getlastmodified");
+                if (lm != null) { try { it.mtime = java.time.ZonedDateTime.parse(lm.trim(), java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli(); } catch (Exception ignored) { } }
                 out.add(it);
             }
         } catch (Exception e) {

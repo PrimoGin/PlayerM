@@ -16,6 +16,8 @@ data class Entry(
     val durationSec: Long = 0,
     val nasId: String = "",
     val note: String = "",
+    /** Thời điểm sửa (ms), 0 nếu không biết. */
+    val mtime: Long = 0,
 ) {
     /** Khoá ổn định, dùng để nhớ vị trí xem dở. */
     val key: String get() = "$src:$nasId:$loc"
@@ -51,7 +53,7 @@ class LocalSource : MediaSource {
         return files
             .filter { !it.isHidden && (it.isDirectory || isMedia(it.name)) }
             .sortedWith(compareBy<File> { !it.isDirectory }.thenBy(NaturalOrder) { it.name })
-            .map { Entry(id, it.name, it.absolutePath, it.isDirectory, if (it.isFile) it.length() else 0) }
+            .map { Entry(id, it.name, it.absolutePath, it.isDirectory, if (it.isFile) it.length() else 0, mtime = it.lastModified()) }
     }
 
     override fun playUrl(e: Entry) = e.loc
@@ -71,7 +73,7 @@ class NasSource : MediaSource {
         return NasFs.list(n, folder.loc)
             .filter { it.dir || isMedia(it.name) }
             .sortedWith(compareBy<NasFs.Item> { !it.dir }.thenBy(NaturalOrder) { it.name })
-            .map { Entry(id, it.name, it.path, it.dir, it.size, nasId = n.id) }
+            .map { Entry(id, it.name, it.path, it.dir, it.size, nasId = n.id, mtime = it.mtime) }
     }
 
     override fun playUrl(e: Entry) = StreamServer.url(e.nasId, e.loc)
@@ -85,7 +87,7 @@ class PikPakSource(private val api: PikPakApi) : MediaSource {
         if (!api.isLoggedIn) throw IOException("Chưa đăng nhập PikPak. Bấm Đăng nhập ở dưới, hoặc Sửa > Tài khoản PikPak…")
         return api.list(folder?.loc ?: "")
             .filter { it.isFolder || it.isVideo || it.isAudio }
-            .map { Entry(id, it.name ?: "?", it.id, it.isFolder, it.size, it.durationSec) }
+            .map { Entry(id, it.name ?: "?", it.id, it.isFolder, it.size, it.durationSec, mtime = it.mtime) }
     }
 
     override fun playUrl(e: Entry): String {
