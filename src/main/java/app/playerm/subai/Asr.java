@@ -63,11 +63,17 @@ public abstract class Asr {
         loaded = true;
     }
 
+    /** Mô hình nghe gần nhất đang chạy bằng gì ("card" / "cpu", rỗng = chưa nghe), để PlayerM hiện. */
+    static volatile String running = "";
+
     static int threads() { return Math.max(2, Math.min(6, Runtime.getRuntime().availableProcessors() / 2)); }
 
     /** Một mô hình sherpa-onnx dựng từ gói. [language]: SenseVoice nghe tiếng nào ("auto" = tự đoán từng câu). */
     public static final class Sherpa extends Asr {
-        private final OfflineRecognizer rec;
+        private OfflineRecognizer rec;
+        private final OfflineModelConfig.Builder mc;
+        /** "directml" (nghe bằng card) hoặc "cpu". */
+        private String provider;
         private final Models.Pack pack;
         private final String language;
 
@@ -76,7 +82,7 @@ public abstract class Asr {
             loadNative();
             this.pack = p;
             this.language = language == null || language.isEmpty() ? "auto" : language;
-            OfflineModelConfig.Builder mc = OfflineModelConfig.builder();
+            mc = OfflineModelConfig.builder();
             String eng = p.engine;
             switch (eng) {
                 case "sensevoice":
@@ -112,17 +118,41 @@ public abstract class Asr {
             mc.setTokens(p.param("tokens").isEmpty() ? "" : path(models, p, "tokens"));
             mc.setNumThreads(threads());
             mc.setDebug(false);
-            mc.setProvider("cpu");
+            provider = Tools.asrProvider();
+            try {
+                rec = open(provider);
+            } catch (Throwable e) {
+                if (!"cpu".equals(provider)) {
+                    Log.w(p.title + " không mở được trên card (" + msg(e) + "), nghe bằng CPU");
+                    provider = "cpu";
+                    try {
+                        rec = open(provider);
+                    } catch (Throwable e2) {
+                        throw new IOException("không mở được " + p.title + ": " + msg(e2));
+                    }
+                } else {
+                    throw new IOException("không mở được " + p.title + ": " + msg(e));
+                }
+            }
+            Log.i(p.title + " nghe bằng " + ("cpu".equals(provider) ? "CPU" : "card (DirectML)"));
+            running = runsOn();
+        }
+
+        private OfflineRecognizer open(String prov) {
+            // DirectML: một luồng là đủ (card làm việc); CPU: nhiều luồng
+            mc.setNumThreads("cpu".equals(prov) ? threads() : 1);
+            mc.setProvider(prov);
             OfflineRecognizerConfig rc = OfflineRecognizerConfig.builder()
                     .setFeatureConfig(FeatureConfig.builder().setSampleRate(Audio.RATE).setFeatureDim(80).setDither(0f).build())
                     .setOfflineModelConfig(mc.build())
                     .setDecodingMethod("greedy_search").build();
-            try {
-                rec = new OfflineRecognizer(rc);
-            } catch (Throwable e) {
-                throw new IOException("không mở được " + p.title + ": " + (e.getMessage() == null ? e.toString() : e.getMessage()));
-            }
+            return new OfflineRecognizer(rc);
         }
+
+        private static String msg(Throwable e) { return e.getMessage() == null ? e.toString() : e.getMessage(); }
+
+        /** "card" hay "cpu": mô hình này đang nghe bằng gì. */
+        public String runsOn() { return "cpu".equals(provider) ? "cpu" : "card"; }
 
         private static String tagOf(Models.Pack p) {
             String id = p.id.toLowerCase(Locale.ROOT);
@@ -156,7 +186,26 @@ public abstract class Asr {
         @Override public boolean tellsLang() { return "sensevoice".equals(pack.engine); }
 
         @Override
-        public Heard hear(float[] samples) {
+        public synchronized Heard hear(float[] samples) throws IOException {
+            try {
+                return hearOnce(samples);
+            } catch (Throwable e) {
+                if ("cpu".equals(provider)) throw e instanceof IOException ? (IOException) e : new IOException(msg(e));
+                // mô hình có phép tính card không chạy được: chuyển hẳn sang CPU rồi nghe lại câu này
+                Log.w(pack.title + " lỗi khi nghe trên card (" + msg(e) + "), chuyển sang CPU");
+                try { rec.release(); } catch (Throwable ignored) { }
+                provider = "cpu";
+                running = "cpu";
+                try {
+                    rec = open(provider);
+                } catch (Throwable e2) {
+                    throw new IOException("không mở được " + pack.title + ": " + msg(e2));
+                }
+                return hearOnce(samples);
+            }
+        }
+
+        private Heard hearOnce(float[] samples) {
             float[] x = pack.louder ? louder(samples) : samples;
             OfflineStream os = rec.createStream();
             try {

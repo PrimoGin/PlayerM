@@ -66,6 +66,21 @@ jobs:
             if (-not (Test-Path $f)) { throw "Thiếu $f" }
           }
 
+      # Nghe tiếng bằng card: sherpa-onnx DirectML dựng sẵn bằng workflow "Dựng sherpa-onnx DirectML" (release
+      # sherpa-dml-v2.0.4). Chưa có release đó thì bỏ qua: bản dựng vẫn chạy, nghe bằng CPU.
+      - name: Lấy sherpa-onnx DirectML (nghe bằng card)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release download sherpa-dml-v2.0.4 --repo "$GITHUB_REPOSITORY" -p sherpa-dml.zip -D dml-tmp; then
+            mkdir -p build/subai-staging
+            7z x -obuild/subai-staging dml-tmp/sherpa-dml.zip > /dev/null
+            ls build/subai-staging/sherpa-dml
+          else
+            echo "Chưa có release sherpa-dml-v2.0.4: bản này nghe bằng CPU"
+          fi
+
       - name: Đóng gói bản portable (app image có VLC, SubAI) và nén zip
         shell: pwsh
         run: |

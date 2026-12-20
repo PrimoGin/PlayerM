@@ -27,6 +27,15 @@ object SubAi {
     private val http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()
     @Volatile var lastError = ""
         private set
+    /** Card nghe tiếng SubAI đang mở với ("" = nghe bằng CPU). Đổi card thì mở lại SubAI (một onnxruntime/tiến trình). */
+    private var runningAsrCard = ""
+
+    /** Card chọn trong PlayerM nếu nghe được bằng card (có bản sherpa-dml và không chọn "Chỉ CPU"), không thì "". */
+    private fun wantedAsrCard(): String {
+        val card = Settings.string("aiGpuCard").ifEmpty { "auto" }
+        if (card == "cpu") return ""
+        return if (File(File(home(), "sherpa-dml"), "sherpa-onnx-jni.dll").isFile) card else ""
+    }
 
     /** Thư mục chương trình đi kèm (ffmpeg, sherpa, llama-cpu, llama-vulkan) trong bản zip. */
     private fun home(): File {
@@ -54,21 +63,28 @@ object SubAi {
     @Synchronized
     fun ensure() {
         val p = proc
-        if (p != null && p.isAlive && port > 0) return
+        if (p != null && p.isAlive && port > 0) {
+            if (runningAsrCard == wantedAsrCard()) return
+            stop() // đóng êm (SubAI tắt llama-server của nó) rồi mở lại với bộ nghe mới
+        }
         start()
     }
 
     @Synchronized
     private fun start() {
         proc?.destroy()
-        val cmd = listOf(
+        val asrCard = wantedAsrCard()
+        val cmd = mutableListOf(
             javaExe(), "-Xmx2g", "-Dfile.encoding=UTF-8", "-cp", classPath(), "app.playerm.subai.Server",
             "--data", AppDirs.base.absolutePath, "--home", home().absolutePath, "--watch-stdin",
         )
+        if (asrCard.isNotEmpty()) cmd += "--asr-gpu"
         val pb = ProcessBuilder(cmd).redirectError(ProcessBuilder.Redirect.DISCARD)
-        // DLL của sherpa-onnx / onnxruntime tìm được nhau
-        val sherpa = File(home(), "sherpa").absolutePath
+        // DLL của sherpa-onnx / onnxruntime tìm được nhau. Nghe bằng card: bản DirectML (sherpa-dml) và
+        // PLAYERM_DML_ADAPTER = tên card chọn (bản sherpa-dml đã vá để chọn card theo tên; "auto" = card nhiều VRAM nhất).
+        val sherpa = File(home(), if (asrCard.isNotEmpty()) "sherpa-dml" else "sherpa").absolutePath
         val env = pb.environment()
+        if (asrCard.isNotEmpty()) env["PLAYERM_DML_ADAPTER"] = asrCard
         val key = env.keys.firstOrNull { it.equals("PATH", ignoreCase = true) } ?: "PATH"
         env[key] = sherpa + File.pathSeparator + (env[key] ?: "")
         val p = pb.start()
@@ -83,6 +99,7 @@ object SubAi {
         port = parts[1].toInt()
         token = parts[2]
         proc = p
+        runningAsrCard = asrCard
         // đọc hết stdout còn lại để SubAI không bị nghẽn
         Thread({ runCatching { while (r.readLine() != null) Unit } }, "subai-stdout").apply { isDaemon = true }.start()
         lastError = ""

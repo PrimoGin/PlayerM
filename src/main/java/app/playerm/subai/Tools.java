@@ -26,5 +26,15 @@ public final class Tools {
         return null;
     }
 
-    public static File sherpaDir() { return new File(home, "sherpa"); }
+    /** Nghe bằng card (DirectML): PlayerM bật bằng --asr-gpu khi card chọn khác "Chỉ CPU" và có bản sherpa-dml. */
+    static boolean asrGpu = false;
+
+    /** Bản sherpa-onnx có DirectML (nghe bằng card) đi kèm không. */
+    public static boolean hasSherpaDml() { return new File(new File(home, "sherpa-dml"), exe("sherpa-onnx-jni").replace(".exe", ".dll")).isFile(); }
+
+    /** Thư mục DLL sherpa-onnx dùng cho tiến trình này (một onnxruntime cho cả tiến trình nên chọn lúc mở). */
+    public static File sherpaDir() { return new File(home, asrGpu && hasSherpaDml() ? "sherpa-dml" : "sherpa"); }
+
+    /** Provider cho mô hình nghe/lọc nhạc nền: "directml" khi nghe bằng card, không thì "cpu". */
+    public static String asrProvider() { return asrGpu && hasSherpaDml() ? "directml" : "cpu"; }
 }

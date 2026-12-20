@@ -55,6 +55,9 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
     var gpuAuto by mutableStateOf("")
     var gpuRunning by mutableStateOf("")
     var cudaReady by mutableStateOf(false)
+    /** Nghe bằng card: SubAI có bản sherpa-dml không; mô hình nghe đang chạy bằng "card" / "cpu" (rỗng = chưa nghe). */
+    var asrDml by mutableStateOf(false)
+    var asrRunning by mutableStateOf("")
     private var gpusLoaded = false
 
     /** Hỏi SubAI danh sách card (chạy nền; lần đầu mất vài giây vì llama-server dò card). */
@@ -70,6 +73,8 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
             gpuAuto = j.optString("auto")
             gpuRunning = j.optString("running")
             cudaReady = j.optBoolean("cuda")
+            asrDml = j.optBoolean("sherpaDml")
+            asrRunning = j.optString("asrRunning")
             gpusLoaded = true
         } catch (ce: CancellationException) {
             throw ce

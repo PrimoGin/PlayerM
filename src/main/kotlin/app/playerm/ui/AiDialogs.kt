@@ -327,13 +327,13 @@ fun AiSubPickDialog(app: AppState) {
     }
 }
 
-/** Chọn card chạy Hy-MT3: Tự động, từng card SubAI thấy (ghi hãng), Chỉ CPU. */
+/** Chọn card cho nghe tiếng (DirectML) và Hy-MT3: Tự động, từng card SubAI thấy (ghi hãng), Chỉ CPU. */
 @Composable
 fun GpuChooser(app: AppState) {
     val ai = app.ai
     LaunchedEffect(Unit) { ai.loadGpus() }
     Spacer(Modifier.height(8.dp))
-    Text("Card chạy Hy-MT3", color = Pal.text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+    Text(if (ai.asrDml) "Card đồ hoạ (nghe tiếng + Hy-MT3)" else "Card chạy Hy-MT3", color = Pal.text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
     val opts = listOf("auto" to ai.gpuLabel("auto")) + ai.gpus.map { it.name to ai.gpuChipLabel(it) } + listOf("cpu" to "Chỉ CPU")
     opts.forEach { (k, label) ->
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -343,7 +343,9 @@ fun GpuChooser(app: AppState) {
     }
     NoteText(
         "Tự động: card rời mạnh nhất (NVIDIA, AMD, Intel Arc), không có thì CPU. Card tích hợp (Intel Iris/UHD) chạy được nhưng chậm. " +
-            "Card NVIDIA chạy bằng CUDA nếu đã tải gói \"Tăng tốc NVIDIA\", không thì Vulkan. Nghe tiếng luôn chạy bằng CPU.",
+            "Hy-MT3: card NVIDIA chạy bằng CUDA nếu đã tải gói \"Tăng tốc NVIDIA\", không thì Vulkan. " +
+            if (ai.asrDml) "Nghe tiếng: DirectML trên card đã chọn; mô hình nào không chạy được trên card thì tự về CPU." else "Nghe tiếng: bản này chạy bằng CPU.",
     )
     if (ai.gpuRunning.isNotEmpty()) NoteText("Hy-MT3 đang chạy bằng ${ai.gpuRunning}", Pal.accent2)
+    if (ai.asrRunning.isNotEmpty()) NoteText("Nghe tiếng đang chạy bằng " + (if (ai.asrRunning == "card") "card (DirectML)" else "CPU"), Pal.accent2)
 }

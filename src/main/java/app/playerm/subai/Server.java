@@ -95,6 +95,7 @@ public final class Server {
                 case "--home": Tools.home = new File(args[++i]); break;
                 case "--port": port = Integer.parseInt(args[++i]); break;
                 case "--watch-stdin": watch = true; break;
+                case "--asr-gpu": Tools.asrGpu = true; break;
                 case "--check": check = true; break;
                 default: break;
             }
@@ -193,7 +194,8 @@ public final class Server {
                 return Json.of("ok", true, "version", VERSION, "sessions", sessions.size(),
                         "ffmpeg", Tools.ffmpeg(), "sherpa", Tools.sherpaDir().isDirectory(),
                         "llamaCpu", Tools.llamaServer(false) != null, "llamaGpu", Tools.llamaServer(true) != null,
-                        "device", HyMt.device());
+                        "device", HyMt.device(), "asr", Tools.asrProvider(), "sherpaDml", Tools.hasSherpaDml(),
+                        "asrRunning", Asr.running);
             case "/gpu": {
                 // card đồ hoạ thấy được, theo bản Vulkan đi kèm (đủ mọi hãng) và bản CUDA nếu đã tải (chỉ NVIDIA)
                 List<Object> out = new ArrayList<>();
@@ -210,7 +212,8 @@ public final class Server {
                 }
                 String[] best = Tools.llamaServer(true) == null ? null : HyMt.pickDevice(Tools.llamaServer(true), "auto");
                 return Json.of("devices", out, "running", HyMt.device(), "auto", best == null ? "" : best[1],
-                        "cuda", cexe != null);
+                        "cuda", cexe != null, "asrGpu", Tools.asrGpu, "sherpaDml", Tools.hasSherpaDml(),
+                        "asrRunning", Asr.running);
             }
             case "/models":
                 return Json.of("packs", models.describe(), "folder", models.root().getAbsolutePath());

@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.playerm.Actions
+import app.playerm.AiSubs
 import app.playerm.AppState
 import app.playerm.data.Settings
 import app.playerm.data.SubAi
@@ -77,6 +78,11 @@ fun AiPanel(app: AppState, actions: Actions, onClose: () -> Unit) {
                     val o = a.getJSONObject(i)
                     val pct = if (o.optBoolean("running") && o.optLong("total") > 0) (o.optLong("got") * 100 / o.optLong("total")).toInt() else -1
                     o.optString("id") to Triple(o.optBoolean("ready"), pct, o.optLong("download"))
+                }
+                // nghe tiếng đang chạy bằng card hay CPU (SubAI có thể đã tự về CPU)
+                runCatching { withContext(Dispatchers.IO) { SubAi.get("/health", 10) } }.getOrNull()?.let { h ->
+                    ai.asrDml = h.optBoolean("sherpaDml")
+                    ai.asrRunning = h.optString("asrRunning")
                 }
                 subAiErr = ""
             } catch (ce: CancellationException) {
@@ -170,6 +176,23 @@ fun AiPanel(app: AppState, actions: Actions, onClose: () -> Unit) {
                     if (packs["denoise"]?.first == false) PmButton("Tải", { download("denoise") })
                     else Toggle(ai.denoise) { ai.denoise = !ai.denoise; ai.changed() }
                 }
+                // nghe bằng card (DirectML, mọi hãng): dùng chung lựa chọn card với Hy-MT3
+                if (!ai.asr.startsWith("conn:")) {
+                    Section(if (ai.translator == "hy-mt3") "Card đồ hoạ (nghe + Hy-MT3)" else "Card đồ hoạ nghe tiếng")
+                    if (ai.asrDml) {
+                        GpuChips(ai)
+                        Hint(
+                            when {
+                                ai.gpuCard == "cpu" -> "Đang chọn nghe bằng CPU."
+                                ai.asrRunning == "card" -> "Đang nghe bằng card (DirectML). Mô hình nào không chạy được trên card thì tự về CPU."
+                                ai.asrRunning == "cpu" -> "Mô hình này đang nghe bằng CPU (không chạy được trên card)."
+                                else -> "Nghe bằng card (DirectML) khi bắt đầu nghe; đổi card thì SubAI mở lại."
+                            },
+                        )
+                    } else {
+                        Hint("Bản này chưa có gói nghe bằng card (sherpa-dml): đang nghe bằng CPU.")
+                    }
+                }
             }
 
             // ---- dịch
@@ -203,13 +226,12 @@ fun AiPanel(app: AppState, actions: Actions, onClose: () -> Unit) {
                     ai.translator == "hy-mt3" -> {
                         Hint("Hy-MT3 dịch không cần mạng, chạy trên card đồ hoạ nếu có.")
                         NeedPack("hy-mt3", packs, ::download)
-                        Section("Card chạy Hy-MT3")
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Chip(ai.gpuLabel("auto"), ai.gpuCard == "auto") { ai.gpuCard = "auto"; ai.changed() }
-                            ai.gpus.forEach { g -> Chip(ai.gpuChipLabel(g), ai.gpuCard == g.name) { ai.gpuCard = g.name; ai.changed() } }
-                            Chip("Chỉ CPU", ai.gpuCard == "cpu") { ai.gpuCard = "cpu"; ai.changed() }
+                        // chọn card đã hiện ở mục nghe khi đang nghe bằng card; không thì hiện ở đây
+                        val shared = ai.mode == "hear" && !ai.asr.startsWith("conn:") && ai.asrDml
+                        if (!shared) {
+                            Section("Card chạy Hy-MT3")
+                            GpuChips(ai)
                         }
-                        if (ai.gpus.isEmpty()) Hint("Đang dò card…")
                         if (ai.gpuRunning.isNotEmpty()) Hint("Hy-MT3 đang chạy bằng ${ai.gpuRunning}")
                         if (packs["llama-cuda"]?.first == false && ai.gpuCard != "cpu" && ai.gpus.any { it.vendor == "NVIDIA" }) {
                             val p = packs["llama-cuda"]
@@ -327,4 +349,16 @@ private fun Toggle(on: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
     ) {
         Box(Modifier.size(20.dp).clip(CircleShape).background(if (enabled) Color.White else Pal.muted))
     }
+}
+
+/** Chọn card: Tự động, từng card SubAI thấy, Chỉ CPU. Dùng chung cho nghe tiếng (DirectML) và Hy-MT3. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GpuChips(ai: AiSubs) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Chip(ai.gpuLabel("auto"), ai.gpuCard == "auto") { ai.gpuCard = "auto"; ai.changed() }
+        ai.gpus.forEach { g -> Chip(ai.gpuChipLabel(g), ai.gpuCard == g.name) { ai.gpuCard = g.name; ai.changed() } }
+        Chip("Chỉ CPU", ai.gpuCard == "cpu") { ai.gpuCard = "cpu"; ai.changed() }
+    }
+    if (ai.gpus.isEmpty()) Hint("Đang dò card…")
 }

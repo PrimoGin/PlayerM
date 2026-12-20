@@ -10,9 +10,11 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 19/12/2026. **Ch�
 
 **Câu mở đầu Sơn dán vào chat mới:** "Anh đang làm app PlayerM cho Windows. Repo private PrimoGin/PlayerM, nhánh main. Em đọc HANDOFF.md ở gốc repo rồi làm tiếp với anh. Nhớ: viết tiếng Việt, bàn với anh trước, chỉ dựng bản khi anh nói build; commit chưa dựng thì thêm [skip ci]. Mã lõi lấy từ repo PrimoGin/readerPM nhánh claude/project-thread-4u05yu." Nếu chat không đọc được repo thì Sơn tải `HANDOFF.md` rồi gửi kèm.
 
-**Đang ở đâu (cập nhật 20/12/2026 23:05)**
+**Đang ở đâu (cập nhật 21/12/2026 sáng — Sơn chuyển sang Claude Duet làm tiếp)**
 - Repo private `PrimoGin/PlayerM`, nhánh `main`. CI `build-windows.yml` **chỉ chạy khi bấm tay (workflow_dispatch)**: push không tự dựng; vẫn thêm `[skip ci]` cho commit chưa dựng theo quy ước. Bản dựng ra GitHub Release `build-N` (giữ 3 bản mới nhất).
-- Xong đợt 1 (giao diện, thư viện trên máy/NAS/PikPak, VLC) và phần lớn đợt 2 (phụ đề AI qua SubAI, mục 13–17). Bản mới nhất đã dựng: **build-18**. Mã sau build-18 (mục 16–17: chọn card, Haas-ja/Qwen3-ASR/Moonshine/DPDFNet, Groq, sửa menu con/Tìm nhanh/cuộn chuột) **chưa dựng**.
+- Bản mới nhất đã dựng: **build-20** (20/12 23:24; có chọn card cho Hy-MT3, Groq, Haas-ja/Qwen3-ASR/Moonshine/DPDFNet, mở link web). Sơn thử build-20 tối 21/12.
+- **Chưa dựng** (gom cho lần "build" kế): mục 19 (ảnh nhỏ + thời lượng, hình thư mục, phím PotPlayer, biểu tượng app) và **mục 20 (nghe tiếng bằng card, DirectML)**. Bản kế liệt kê đủ ở mục 20d.
+- **Việc kế tiếp:** xem mục 20e (thứ tự dựng: chạy workflow sherpa-dml TRƯỚC, rồi mới build PlayerM).
 - Máy Sơn: Windows, card **NVIDIA GeForce RTX 2060 6 GB** + Intel Iris Xe tích hợp; dữ liệu app ở `%LOCALAPPDATA%\PlayerM` (Claude đọc được `subai.log`, `llama-server.log`, `cache\` khi Sơn cho quyền đọc thư mục này).
 - Mục 15 (viết từ phiên readerPM): bài học HLS đầu giả, đọc trước tiếng HLS, phát file đang tải dở — dùng khi PlayerM làm phát link web / HLS / torrent.
 
@@ -293,3 +295,44 @@ Sơn: "VLC có phát link web, PlayerM cũng phải có". Sơn chốt: hộp **M
 - **Phím tắt gom về một bảng** (`Shortcuts.kt`, mã phím AWT): cửa sổ Compose (`Key.nativeKeyCode`) và ô video native (KeyListener AWT) dùng chung; trang "Phím tắt" tự sinh theo nhóm. Sửa khi rà: cách vẽ native trước chỉ nhận phím không có Ctrl (Ctrl+O/L/K/V không chạy khi ô video giữ bàn phím); ↑/↓ đổi 10% còn cuộn chuột 5% → thống nhất 5%; thêm Ctrl+, mở Cài đặt. **Sơn sẽ gửi bảng phím của PotPlayer** để đổi theo — chỉ cần sửa `Shortcuts.all` (và chữ phím trong menu).
 - **Phím theo PotPlayer** (Sơn gửi danh sách gist intuited/5dc06c59…, chốt 21/12 06:15): A = bản tiếng kế (AI sang **Alt+I**); F = khung hình kế (toàn màn hình: Enter / Alt+Enter / nhấp đúp); Ctrl+K giữ Tìm nhanh; Ctrl+, theo PotPlayer (phụ đề sớm 5 s), **Cài đặt sang F5**; PgUp/PgDn giữ tập trước/kế. Thêm: ←/→ 5 s, Ctrl 30 s, Shift 1 phút, Ctrl+Alt 5 phút; Backspace đầu / Ctrl giữa / Shift 30 s trước hết; G tới thời điểm (hộp nhập h:mm:ss, giây, %); C/X/Z tốc độ (bậc 0.25…4x); Shift+PgUp/PgDn chương; , . / lệch phụ đề 0,5 s (Ctrl 5 s, Alt 50 s; áp cả phụ đề AI qua `app.subDelayMs`); Shift+, . / lệch tiếng 0,1 s; Alt+H hiện/ẩn phụ đề, Alt+L phụ đề kế, Alt+O hoặc L nạp phụ đề; Ctrl+T luôn nằm trên; Ctrl+F5/F6 đổi tỉ lệ; Ctrl+E lưu ảnh (Ảnh\PlayerM), Ctrl+C chép khung hình; F2 mở thư mục, F3 mở video, Ctrl+U mở link, Ctrl+Y mở lại phim vừa xem, F4 đóng video, F6 danh sách. Chưa làm (VLC/PlayerM không có hoặc chưa cần): khung hình trước (D), cỡ cửa sổ 0–9, chỉnh cỡ/vị trí phụ đề, lật/xoay hình, âm lượng hệ thống.
 - **Biểu tượng app** (21/12 06:37): Sơn gửi ảnh cuộn phim 512×512 (kiểu Flaticon) → `src/main/resources/icon.png` (cửa sổ, thanh tác vụ, logo góc menu PlayerM thay chấm hồng) và `packaging/icon.ico` (16–256 px, `windows.iconFile` cho PlayerM.exe). Ghi nguồn Flaticon trong Giới thiệu. **Vẫn đóng bản portable zip như cũ**; bộ cài .exe để sau khi Sơn bảo.
+
+## 20. 21/12/2026 06:43 — nghe tiếng bằng card đồ hoạ (DirectML) — CHƯA DỰNG, CHƯA THỬ
+
+Sơn: "Thêm luôn nghe tiếng bằng card vào nhé, rồi ghi vào handoff, anh chuyển qua claude duet làm tiếp".
+
+### 20a. Cách làm
+- Nghe tiếng (sherpa-onnx) trước giờ **chỉ chạy CPU**; mục chọn card chỉ áp cho Hy-MT3. Bản sherpa-onnx JNI chính thức cho Windows không có card. Chọn **DirectML** (chạy mọi hãng: NVIDIA, AMD, Intel; có sẵn trong Windows 10/11, không phải tải CUDA ~1 GB).
+- **Workflow mới `.github/workflows/build-sherpa-dml.yml`** (chạy tay, một lần; chạy lại khi đổi bản sherpa): dựng sherpa-onnx **v2.0.4** JNI với `-DSHERPA_ONNX_ENABLE_DIRECTML=ON -DBUILD_SHARED_LIBS=ON -DSHERPA_ONNX_ENABLE_JNI=ON` (cờ giống workflow `windows-x64-jni.yaml` của sherpa), đăng vào release **`sherpa-dml-v2.0.4`** của repo PlayerM (file `sherpa-dml.zip`; bước xoá bản cũ chỉ xoá `build-N` nên release này được giữ). Hai chỗ vá mã sherpa trước khi dựng (script Python trong workflow):
+  1. `cmake/onnxruntime-win-x64-directml.cmake`: sherpa mặc định tải onnxruntime DirectML **1.14.1** (quá cũ cho Qwen3-ASR/Moonshine) → thay URL bằng gói NuGet `Microsoft.ML.OnnxRuntime.DirectML` **1.28.2** (trùng bản onnxruntime CPU của sherpa 2.0.4; NuGet không có thì bản mới nhất), bỏ URL_HASH. DirectML.dll lấy đúng bản ghi trong `.nuspec` của gói onnxruntime (đè lên DirectML 1.15.0 sherpa tự tải).
+  2. `sherpa-onnx/csrc/session.cc`: sherpa gắn DirectML vào **card số 0** (máy Sơn có thể là Intel Iris Xe). Vá thành hàm `PlayerMDmlDevice()` dò card bằng DXGI: biến môi trường **`PLAYERM_DML_ADAPTER`** = một phần tên card (như tên llama-server báo, "NVIDIA GeForce RTX 2060") thì lấy card đó; "auto"/không thấy tên → card nhiều bộ nhớ riêng nhất (card rời).
+  - Đã chạy thử script vá trên mã sherpa 2.0.4 trong sandbox (khớp cả hai chỗ). **Chưa dựng trên Windows lần nào**: có thể vỡ ở bước cmake/biên dịch (ví dụ đường nupkg, `dxgi1_6.h`, đường DLL lúc gói) → đọc log CI rồi sửa workflow.
+- `build-windows.yml`: bước mới "Lấy sherpa-onnx DirectML" tải `sherpa-dml.zip` từ release trên vào `build/subai-staging/sherpa-dml` → trong bản zip là `app/resources/subai/sherpa-dml` (cạnh `sherpa` bản CPU). **Chưa có release đó thì bước bỏ qua, bản dựng vẫn chạy, nghe bằng CPU.**
+- **Một tiến trình chỉ nạp được một onnxruntime** → chọn lúc mở SubAI:
+  - `SubAi.kt`: card chọn (`aiGpuCard`) khác "cpu" và có `sherpa-dml\sherpa-onnx-jni.dll` → mở SubAI với `--asr-gpu`, PATH trỏ `sherpa-dml`, đặt `PLAYERM_DML_ADAPTER` = tên card (hoặc "auto"). `ensure()` thấy card nghe đổi → `stop()` êm (SubAI tự tắt llama-server) rồi mở lại. Đổi card trong panel đã gọi `ai.changed()` → mở lại phiên → SubAI mở lại.
+  - SubAI `Tools`: `asrGpu`, `hasSherpaDml()`, `sherpaDir()` (sherpa-dml hay sherpa), `asrProvider()` ("directml"/"cpu"). `Server`: cờ `--asr-gpu`; `/health` và `/gpu` trả `asr`, `sherpaDml`, `asrRunning`.
+  - `Asr.Sherpa`: mở với provider "directml" (1 luồng), **mở lỗi → tự về CPU**; **nghe lỗi trên card → đóng, mở lại bằng CPU, nghe lại câu đó** (log `subai.log`: "... nghe bằng card (DirectML)" / "... chuyển sang CPU"). `Asr.running` = "card"/"cpu" cho PlayerM hiện. Lỗi văng hẳn tiến trình (crash trong DLL) thì không bắt được: SubAI chết, PlayerM mở lại ở lần gọi sau → nếu lặp lại, chọn "Chỉ CPU".
+  - Silero VAD và DPDFNet **vẫn chạy CPU** (nhỏ, chạy từng đoạn ngắn; đưa lên card lợi ít, rủi ro nhiều).
+- Giao diện: panel AI, mục "Mô hình nghe" có thêm **"Card đồ hoạ nghe tiếng"** (hay "Card đồ hoạ (nghe + Hy-MT3)" khi bộ dịch là Hy-MT3 — **dùng chung một lựa chọn card**), dòng báo đang nghe bằng card hay CPU (hỏi `/health` mỗi vòng). Bản không có sherpa-dml thì báo "đang nghe bằng CPU". Hộp chọn card (menu AI → card) ghi rõ cả nghe lẫn Hy-MT3.
+- Kiểm tra trong sandbox: SubAI biên dịch (javac với java-api 2.0.4) và `--check --asr-gpu` khi không có sherpa-dml → về `sherpa` CPU đúng. **Kotlin chưa biên dịch** (chỉ CI). **Chưa thử DirectML thật** (sandbox Linux, không card).
+
+### 20b. Còn ngỏ / cần thử trên máy Sơn
+- Mô hình nào chạy được trên DirectML: SenseVoice, Zipformer/Parakeet (transducer) thường được; Qwen3-ASR, Moonshine (decoder có cache động) có thể lỗi hoặc chậm hơn CPU → đã có tự về CPU, nhưng cần đo. So tốc độ: xem thời gian nghe 1 câu trong `subai.log` khi chọn RTX 2060 và khi chọn "Chỉ CPU".
+- Hy-MT3 (llama-server, Vulkan/CUDA) và nghe (DirectML) cùng trên RTX 2060 6 GB: VRAM có đủ không (Hy-MT3 ~2–3 GB + mô hình nghe vài trăm MB → chắc đủ).
+- Tên card: llama-server (Vulkan) và DXGI có thể ghi tên khác nhau; vá dùng so khớp chuỗi con, không khớp thì lấy card nhiều VRAM nhất.
+- Sau này (chưa làm, chỉ ghi): gói "nghe bằng CUDA" cho NVIDIA (sherpa-onnx bản cuda + onnxruntime-gpu + cuDNN, ~1–1,5 GB, tải trong app như gói llama-cuda) nếu DirectML chậm.
+
+### 20c. Tệp đổi
+`.github/workflows/build-sherpa-dml.yml` (mới), `.github/workflows/build-windows.yml`, `subai/Tools.java`, `subai/Server.java`, `subai/Asr.java`, `data/SubAi.kt`, `AiSubs.kt`, `ui/AiPanel.kt` (thêm `GpuChips` dùng chung), `ui/AiDialogs.kt`.
+
+### 20d. Bản dựng kế (sau build-20) sẽ có
+1. Biểu tượng app mới (cuộn phim): PlayerM.exe, cửa sổ, thanh tác vụ, logo menu. Vẫn portable zip.
+2. Phím tắt theo PotPlayer (mục 19), một bảng dùng chung cho cửa sổ và ô video, trang Phím tắt tự sinh; Cài đặt sang F5, AI sang Alt+I.
+3. Thư viện: ảnh nhỏ + thời lượng (máy, NAS, PikPak), vạch xem dở, hình thư mục mới; Cài đặt có ô tắt ảnh nhỏ và nút xoá ảnh đã lưu.
+4. Nghe tiếng bằng card (DirectML) — chỉ có nếu đã chạy workflow sherpa-dml trước.
+
+### 20e. Việc kế tiếp (cho phiên Claude Duet)
+1. Khi Sơn nói **"build"**: chạy **"Dựng sherpa-onnx DirectML (nghe tiếng bằng card)"** trước (Actions → workflow đó → Run workflow), đợi xong (dựng C++ ~20–40 phút), xem release `sherpa-dml-v2.0.4` có `sherpa-dml.zip` (trong có `sherpa-onnx-jni.dll`, `onnxruntime.dll`, `DirectML.dll`, `VERSION.txt`). Lỗi thì sửa workflow, chạy lại (chỉ tốn lần dựng này, không đụng bản PlayerM).
+2. Rồi chạy "Build Windows (PlayerM)" như thường → `build-21`. Nếu sherpa-dml còn lỗi mà Sơn muốn có bản ngay: build PlayerM vẫn được (bỏ qua nghe bằng card).
+3. Sơn thử: AI → Nghe tiếng phim, chọn card RTX 2060 → xem dòng "Đang nghe bằng card"; gửi `%LOCALAPPDATA%\PlayerM\subai.log` nếu lỗi.
+4. Commit của phiên này: `[skip ci]` (workflow chỉ chạy tay nên push không tự dựng).
+

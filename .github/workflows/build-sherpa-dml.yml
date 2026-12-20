@@ -1,0 +1,149 @@
+name: Dựng sherpa-onnx DirectML (nghe tiếng bằng card)
+
+# Chạy tay một lần (và khi đổi bản sherpa-onnx). Dựng sherpa-onnx v2.0.4 bản JNI cho Windows x64 có DirectML
+# (chạy trên mọi card: NVIDIA, AMD, Intel), đăng vào release "sherpa-dml-v2.0.4" của repo này. Workflow dựng PlayerM
+# tải file đó vào app/resources/subai/sherpa-dml. Bước xoá bản cũ chỉ xoá tag build-N nên release này được giữ.
+#
+# DirectML.dll lấy đúng bản mà gói onnxruntime DirectML đòi (đè lên bản 1.15.0 sherpa tự tải).
+# Hai chỗ vá mã sherpa-onnx (HANDOFF mục 20):
+#  1. cmake/onnxruntime-win-x64-directml.cmake: dùng onnxruntime DirectML mới (sherpa mặc định 1.14.1, quá cũ cho
+#     Qwen3-ASR/Moonshine), chọn bản trùng với onnxruntime CPU của sherpa (1.28.2) nếu NuGet có, không thì bản mới nhất.
+#  2. sherpa-onnx/csrc/session.cc: DirectML mặc định dùng card số 0 (có thể là Intel tích hợp). Vá thành chọn card
+#     theo biến môi trường PLAYERM_DML_ADAPTER (một phần tên card, như "RTX 2060"), hoặc "auto" = card nhiều bộ nhớ
+#     riêng nhất (card rời).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  SHERPA_VERSION: v2.0.4
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Lấy mã sherpa-onnx
+        shell: bash
+        run: git clone --depth 1 --branch "$SHERPA_VERSION" https://github.com/k2-fsa/sherpa-onnx sherpa
+
+      - name: Chọn bản onnxruntime DirectML và DirectML.dll
+        id: ver
+        shell: bash
+        run: |
+          ORT=$(curl -s https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime.directml/index.json \
+            | python -c "import json,sys; v=[x for x in json.load(sys.stdin)['versions'] if '-' not in x]; print('1.28.2' if '1.28.2' in v else v[-1])")
+          curl -sL -o ort-dml.nupkg "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime.directml/$ORT/microsoft.ml.onnxruntime.directml.$ORT.nupkg"
+          # DirectML.dll đúng bản onnxruntime đòi (ghi trong .nuspec), không lấy bản mới nhất
+          DML=$(python -c "import zipfile,re,sys; z=zipfile.ZipFile('ort-dml.nupkg'); n=[x for x in z.namelist() if x.endswith('.nuspec')][0]; t=z.read(n).decode('utf-8','ignore'); m=re.search(r'id=\"Microsoft.AI.DirectML\"\s+version=\"\[?([0-9.]+)', t, re.I); print(m.group(1) if m else '1.15.4')")
+          echo "ort=$ORT" >> "$GITHUB_OUTPUT"
+          echo "dml=$DML" >> "$GITHUB_OUTPUT"
+          echo "onnxruntime DirectML $ORT · DirectML $DML"
+          curl -sL -o directml.nupkg "https://api.nuget.org/v3-flatcontainer/microsoft.ai.directml/$DML/microsoft.ai.directml.$DML.nupkg"
+          ls -la *.nupkg
+
+      - name: Vá mã sherpa-onnx (onnxruntime mới, chọn card)
+        shell: bash
+        run: |
+          python - <<'EOF'
+          import os, re
+          root = "sherpa"
+          ort = os.path.abspath("ort-dml.nupkg").replace("\\", "/")
+          p = f"{root}/cmake/onnxruntime-win-x64-directml.cmake"
+          s = open(p).read()
+          s = re.sub(r'set\(onnxruntime_URL\s+"[^"]*"\)', f'set(onnxruntime_URL "{ort}")', s, count=1)
+          s = re.sub(r'\s*URL_HASH\s+\$\{onnxruntime_HASH\}', '', s)
+          s = s.replace("set(possible_file_locations", "set(possible_file_locations_unused")
+          open(p, "w").write(s)
+
+          p = f"{root}/sherpa-onnx/csrc/session.cc"
+          s = open(p).read()
+          helper = r'''
+          #include "dml_provider_factory.h"  // NOLINT
+          #include <dxgi1_6.h>
+          #include <cstdlib>
+          #include <cstring>
+          #pragma comment(lib, "dxgi.lib")
+          // PlayerM: chọn card cho DirectML theo PLAYERM_DML_ADAPTER (một phần tên card) hoặc card nhiều bộ nhớ riêng nhất.
+          static int32_t PlayerMDmlDevice() {
+            const char *want = std::getenv("PLAYERM_DML_ADAPTER");
+            bool any = want == nullptr || *want == 0 || std::strcmp(want, "auto") == 0;
+            IDXGIFactory1 *f = nullptr;
+            if (FAILED(CreateDXGIFactory1(__uuidof(IDXGIFactory1), reinterpret_cast<void **>(&f)))) return 0;
+            int32_t best = 0;
+            SIZE_T best_mem = 0;
+            IDXGIAdapter1 *a = nullptr;
+            for (UINT i = 0; f->EnumAdapters1(i, &a) != DXGI_ERROR_NOT_FOUND; ++i) {
+              DXGI_ADAPTER_DESC1 d;
+              a->GetDesc1(&d);
+              a->Release();
+              if (d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) continue;
+              char name[256] = {0};
+              WideCharToMultiByte(CP_UTF8, 0, d.Description, -1, name, sizeof(name) - 1, nullptr, nullptr);
+              if (!any && std::strstr(name, want)) { f->Release(); return static_cast<int32_t>(i); }
+              // không tìm thấy tên (hoặc "auto"): card nhiều bộ nhớ riêng nhất
+              if (d.DedicatedVideoMemory > best_mem) { best_mem = d.DedicatedVideoMemory; best = static_cast<int32_t>(i); }
+            }
+            f->Release();
+            return best;
+          }
+          '''.replace("\n          ", "\n")
+          assert '#include "dml_provider_factory.h"  // NOLINT' in s
+          s = s.replace('#include "dml_provider_factory.h"  // NOLINT', helper.strip(), 1)
+          assert "int32_t device_id = 0;" in s
+          s = s.replace("int32_t device_id = 0;", "int32_t device_id = PlayerMDmlDevice();", 1)
+          open(p, "w").write(s)
+          print("đã vá")
+          EOF
+
+      - name: Dựng sherpa-onnx JNI DirectML
+        shell: bash
+        run: |
+          cd sherpa
+          mkdir build && cd build
+          cmake \
+            -A x64 \
+            -DBUILD_SHARED_LIBS=ON \
+            -DSHERPA_ONNX_ENABLE_JNI=ON \
+            -DSHERPA_ONNX_ENABLE_DIRECTML=ON \
+            -DCMAKE_INSTALL_PREFIX=./install \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DSHERPA_ONNX_ENABLE_WEBSOCKET=OFF \
+            -DSHERPA_ONNX_BUILD_C_API_EXAMPLES=OFF \
+            -DSHERPA_ONNX_ENABLE_BINARY=OFF \
+            -DSHERPA_ONNX_ENABLE_C_API=OFF \
+            ..
+          cmake --build . --config Release -- -m:4
+          cmake --build . --config Release --target install -- -m:4
+
+      - name: Gói lại (JNI + onnxruntime DirectML + DirectML.dll)
+        shell: bash
+        run: |
+          mkdir -p out/sherpa-dml tmpdml
+          find sherpa/build/install -name "*.dll" -exec cp {} out/sherpa-dml/ \;
+          find sherpa/build/bin -name "onnxruntime*.dll" -exec cp {} out/sherpa-dml/ \; || true
+          cd tmpdml && unzip -q ../directml.nupkg && cd ..
+          cp tmpdml/bin/x64-win/DirectML.dll out/sherpa-dml/
+          cp tmpdml/LICENSE.txt out/sherpa-dml/DirectML-LICENSE.txt 2>/dev/null || true
+          echo "sherpa-onnx $SHERPA_VERSION · onnxruntime DirectML ${{ steps.ver.outputs.ort }} · DirectML ${{ steps.ver.outputs.dml }}" > out/sherpa-dml/VERSION.txt
+          ls -la out/sherpa-dml
+          test -f out/sherpa-dml/sherpa-onnx-jni.dll
+          test -f out/sherpa-dml/onnxruntime.dll
+          test -f out/sherpa-dml/DirectML.dll
+          cd out && 7z a ../sherpa-dml.zip sherpa-dml > /dev/null
+
+      - name: Đăng release sherpa-dml-v2.0.4
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="sherpa-dml-$SHERPA_VERSION"
+          gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes 2>/dev/null || true
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "sherpa-onnx $SHERPA_VERSION DirectML (cho PlayerM)" \
+            --notes "$(cat out/sherpa-dml/VERSION.txt). Dùng nội bộ: workflow dựng PlayerM tải file này." --prerelease sherpa-dml.zip
