@@ -222,3 +222,8 @@ Sơn chốt thêm (19/12): **SubAI là chương trình riêng, nói chuyện v�
 - Đã thử trên Linux: gói zip giải nén, 3 chế độ card (Chỉ dùng card báo lỗi đúng khi không có card), tự chuyển Gemini → Hy-MT3 và lưu `.vi.srt`.
 
 - Dựng 23:30 (Sơn nói "Build"): run 50511368122 thành công → **build-18**. Sơn chưa thử.
+
+## 15. Thử build-18 (20/12/2026 22:42) — lỗi chọn card, đã sửa, CHƯA DỰNG
+
+- Máy Sơn có **2 card**: `Vulkan0: Intel(R) Iris(R) Xe Graphics (32601 MiB)` (tích hợp, báo cả RAM máy) và `Vulkan1: NVIDIA GeForce RTX 2060 (6169 MiB)`. Bản 18 chọn theo bộ nhớ → chọn nhầm Intel. Thêm nữa llama-server b12939 không in "offloaded N/N layers" ở log mặc định → bị coi là không lên card → chế độ "Chỉ dùng card" báo lỗi.
+- Sửa: `HyMt.rank()` xếp hạng card (NVIDIA/GeForce/RTX, Radeon RX/Pro, Intel Arc A = 3; Intel Iris/UHD, AMD Radeon Graphics tích hợp = 1; llvmpipe/Basic Render = 0), cùng hạng mới so bộ nhớ. Kiểm lên card chỉ báo hỏng khi log ghi rõ "offloaded 0/N".

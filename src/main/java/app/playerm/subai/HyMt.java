@@ -112,21 +112,17 @@ public final class HyMt implements Mt {
 
     private static File logFile;
 
-    /** Tên card từ nhật ký llama-server (null nếu mô hình không lên card). */
+    /**
+     * Mô hình có lên card không: llama-server mới không in "offloaded N/N layers" ở mức log mặc định, nên chỉ coi là
+     * hỏng khi nhật ký nói rõ 0 lớp lên card; còn lại tin vào --device đã chọn (sai card thì llama-server không mở).
+     */
     private static String gpuName(String kind) {
         try {
             String log = java.nio.file.Files.readString(logFile.toPath(), StandardCharsets.UTF_8);
-            java.util.regex.Matcher off = java.util.regex.Pattern.compile("offloaded (\\d+)/(\\d+) layers to GPU").matcher(log);
-            if (!off.find() || "0".equals(off.group(1))) return null;
-            java.util.regex.Matcher m = java.util.regex.Pattern.compile("using device \\w+ \\(([^)]+)\\)").matcher(log);
-            if (m.find()) return m.group(1).trim();
-            m = java.util.regex.Pattern.compile("ggml_vulkan: 0 = ([^|(\\r\\n]+)").matcher(log);
-            if (m.find()) return m.group(1).trim();
-            m = java.util.regex.Pattern.compile("Device 0: ([^,\\r\\n]+)").matcher(log);
-            if (m.find()) return m.group(1).trim();
+            if (log.matches("(?s).*offloaded 0/\\d+ layers to GPU.*")) return null;
             return "card đồ hoạ";
         } catch (Exception e) {
-            return null;
+            return "card đồ hoạ";
         }
     }
 
@@ -142,11 +138,14 @@ public final class HyMt implements Mt {
             p.waitFor(30, java.util.concurrent.TimeUnit.SECONDS);
             java.util.regex.Matcher m = java.util.regex.Pattern
                     .compile("(?m)^\\s*([A-Za-z]+\\d+):\\s*(.+?)\\s*\\((\\d+) MiB").matcher(out);
+            // card rời trước (NVIDIA, AMD Radeon RX, Intel Arc); card tích hợp (Intel Iris/UHD) báo cả RAM máy
+            // nên không so theo bộ nhớ được. Cùng hạng thì chọn card còn nhiều bộ nhớ trống hơn.
             String[] best = null;
-            long mem = -1;
+            long bestScore = -1;
             while (m.find()) {
-                long mi = Long.parseLong(m.group(3));
-                if (mi > mem) { mem = mi; best = new String[]{m.group(1), m.group(2)}; }
+                String name = m.group(2);
+                long score = rank(name) * 1_000_000L + Math.min(999_999L, Long.parseLong(m.group(3)));
+                if (score > bestScore) { bestScore = score; best = new String[]{m.group(1), name}; }
             }
             Log.i("llama-server --list-devices (" + exe.getParentFile().getName() + "): " + out.replace('\n', ' ').trim());
             return best;
@@ -154,6 +153,17 @@ public final class HyMt implements Mt {
             Log.w("không liệt kê được card: " + e.getMessage());
             return null;
         }
+    }
+
+    /** Hạng card: 3 = card rời NVIDIA/AMD/Intel Arc, 1 = card tích hợp hoặc ảo, 2 = không rõ. */
+    static int rank(String name) {
+        String n = name.toLowerCase(java.util.Locale.ROOT);
+        if (n.contains("llvmpipe") || n.contains("basic render") || n.contains("swiftshader")) return 0;
+        if (n.contains("nvidia") || n.contains("geforce") || n.contains("quadro") || n.contains("rtx")) return 3;
+        if (n.contains("radeon rx") || n.contains("radeon pro") || n.matches(".*\\barc\\b.*a\\d{3}.*") || n.contains("arc(tm) a")) return 3;
+        if (n.contains("intel") || n.contains("iris") || n.contains("uhd") || n.contains("radeon(tm) graphics")
+                || n.contains("radeon graphics") || n.contains("vega")) return 1;
+        return 2;
     }
 
     private void start(File exe, String gpuDevice) throws IOException {
