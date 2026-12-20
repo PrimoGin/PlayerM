@@ -10,10 +10,11 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 19/12/2026. **Ch�
 
 **Câu mở đầu Sơn dán vào chat mới:** "Anh đang làm app PlayerM cho Windows. Repo private PrimoGin/PlayerM, nhánh main. Em đọc HANDOFF.md ở gốc repo rồi làm tiếp với anh. Nhớ: viết tiếng Việt, bàn với anh trước, chỉ dựng bản khi anh nói build; commit chưa dựng thì thêm [skip ci]. Mã lõi lấy từ repo PrimoGin/readerPM nhánh claude/project-thread-4u05yu." Nếu chat không đọc được repo thì Sơn tải `HANDOFF.md` rồi gửi kèm.
 
-**Đang ở đâu**
-- Repo private `PrimoGin/PlayerM`, nhánh `main`, chỉ có commit đầu (README) + HANDOFF này. **Chưa có CI**, nên push lúc này chưa dựng gì. Khi đã thêm workflow thì mọi push đều dựng, phải có `[skip ci]` nếu chưa muốn dựng.
-- Đã có **minh hoạ giao diện** (file `minh-hoa-PlayerM.html`, gửi Sơn trong chat 19/12, không nằm trong repo; mô tả ở mục 3). Sơn tạo repo ngay sau khi xem, chưa góp ý gì thêm.
-- Việc kế tiếp: **giai đoạn 1** (mục 4), bàn chi tiết với Sơn rồi viết mã; chỉ dựng khi Sơn nói "build".
+**Đang ở đâu (cập nhật 20/12/2026 23:05)**
+- Repo private `PrimoGin/PlayerM`, nhánh `main`. CI `build-windows.yml` **chỉ chạy khi bấm tay (workflow_dispatch)**: push không tự dựng; vẫn thêm `[skip ci]` cho commit chưa dựng theo quy ước. Bản dựng ra GitHub Release `build-N` (giữ 3 bản mới nhất).
+- Xong đợt 1 (giao diện, thư viện trên máy/NAS/PikPak, VLC) và phần lớn đợt 2 (phụ đề AI qua SubAI, mục 13–17). Bản mới nhất đã dựng: **build-18**. Mã sau build-18 (mục 16–17: chọn card, Haas-ja/Qwen3-ASR/Moonshine/DPDFNet, Groq, sửa menu con/Tìm nhanh/cuộn chuột) **chưa dựng**.
+- Máy Sơn: Windows, card **NVIDIA GeForce RTX 2060 6 GB** + Intel Iris Xe tích hợp; dữ liệu app ở `%LOCALAPPDATA%\PlayerM` (Claude đọc được `subai.log`, `llama-server.log`, `cache\` khi Sơn cho quyền đọc thư mục này).
+- Mục 15 (viết từ phiên readerPM): bài học HLS đầu giả, đọc trước tiếng HLS, phát file đang tải dở — dùng khi PlayerM làm phát link web / HLS / torrent.
 
 ---
 
@@ -223,13 +224,42 @@ Sơn chốt thêm (19/12): **SubAI là chương trình riêng, nói chuyện v�
 
 - Dựng 23:30 (Sơn nói "Build"): run 50511368122 thành công → **build-18**. Sơn chưa thử.
 
-## 15. Thử build-18 (20/12/2026 22:42) — lỗi chọn card, đã sửa, CHƯA DỰNG
+## 15. Bài học mang từ readerPM sang (20/12/2026, viết từ phiên readerPM) — đọc khi làm phát link web / HLS / torrent
+
+Sơn dặn: "viết ra cách để sau dùng luôn cho PlayerM". Mã gốc ở repo PrimoGin/readerPM, nhánh `claude/project-thread-4u05yu`: `HlsGrab.java` (đọc playlist, tải đoạn, giải mã, `tsStart`), `AudioAhead.java` (đưa đoạn vào ffmpeg qua stdin), `TorrentStream.java` (torrent: ưu tiên mảnh, tìm `moov`), `LocalServer.java` (máy chủ 127.0.0.1 có Range).
+
+### 15a. HLS có "đầu giả" (đoạn .ts ngụy trang thành ảnh) — VLC/ffmpeg báo lỗi, ExoPlayer xem được
+- **Hiện tượng:** VLC "không phát được link này"; ffmpeg: `Error opening input files: Invalid data found when processing input`. Gặp ở một số trang web phát phim HLS (vd. máy chủ test.manyse.com).
+- **Bản chất:** mỗi đoạn `.ts` bị gắn vài trăm byte đầu của một ảnh PNG/JPEG/GIF (đuôi file và Content-Type cũng giả ảnh) trước dữ liệu MPEG-TS thật. TS thật bắt đầu bằng byte đồng bộ `0x47`, lặp mỗi 188 byte. ExoPlayer tự dò 0x47 nên chạy; VLC và ffmpeg thấy "ảnh" nên bỏ.
+- **Tìm chỗ bắt đầu thật** (readerPM `HlsGrab.tsStart`): nếu `d[0]==0x47 && d[188]==0x47` → 0; không thì quét tối đa 64 KB đầu, lấy offset `o` đầu tiên có `d[o]==0x47 && d[o+188]==0x47 && d[o+376]==0x47`; không thấy → 0 (không phải TS, để nguyên). Thử thật: cắt 308 byte mỗi đoạn, ffmpeg đọc được.
+- **Thứ tự xử lý một đoạn:** tải (giữ Referer, User-Agent, Cookie của trang; hỗ trợ `#EXT-X-BYTERANGE`) → nếu playlist có `#EXT-X-KEY:METHOD=AES-128` thì giải mã trước (AES/CBC/PKCS5, khoá 16 byte tải từ URI, IV lấy từ `IV=0x…` hoặc số thứ tự đoạn `MEDIA-SEQUENCE + i` viết big-endian vào 8 byte cuối) → rồi mới `tsStart` cắt đầu giả → đưa ra.
+- fMP4 (`#EXT-X-MAP:URI=…` = đoạn init): gửi init trước, các đoạn sau không cần `tsStart`.
+- **Cách cho VLC (libVLC/vlcj) phát được — chưa làm, đã chốt hướng:** proxy HLS trên 127.0.0.1:
+  1. Trình phát mở `http://127.0.0.1:PORT/hls/<id>/index.m3u8` thay link gốc.
+  2. Proxy tải playlist gốc, viết lại: playlist con (biến thể) và mọi đoạn → đường dẫn của proxy (`/hls/<id>/seg?n=…`); **bỏ dòng `#EXT-X-KEY`** vì proxy đã giải mã; giữ `#EXTINF`, `#EXT-X-TARGETDURATION`, `#EXT-X-MEDIA-SEQUENCE`, `#EXT-X-ENDLIST`, `#EXT-X-DISCONTINUITY`. Playlist live thì tải lại theo nhịp.
+  3. Mỗi yêu cầu đoạn: tải → giải mã → `tsStart` → trả `Content-Type: video/mp2t`.
+  4. Làm **chung cho mọi luồng HLS**, không viết riêng cho trang nào. Có thể chỉ bật khi VLC báo lỗi lần đầu, hoặc luôn bật cho HLS (chi phí nhỏ).
+  5. Tải trước 2–3 đoạn song song để mượt.
+- Sơn chốt 20/12 14:32: player tự dùng, mục đích xem được và chạy phụ đề AI → làm được. Ranh giới vẫn giữ: không gắn bộ tìm phim/torrent (Torrentio, kho Stremio, "tự thêm nguồn rồi hiện bảng kết quả"), không lách giới hạn trả phí (vd. TorBox API gói free), không phá DRM.
+
+### 15b. Đọc trước tiếng cho phụ đề AI với HLS
+- `ffmpeg -ss X -i playlist.m3u8` **không nhảy** tới X với HLS (thử ffmpeg 6.1: luôn đọc từ đầu); demuxer hls của ffmpeg còn từ chối đoạn có đầu giả.
+- Cách readerPM: tự đọc playlist, chọn biến thể băng thông thấp nhất (hoặc playlist chỉ tiếng nếu có `#EXT-X-MEDIA:TYPE=AUDIO`), tìm đoạn chứa thời điểm cần (cộng dồn `#EXTINF`), rồi chạy `ffmpeg -i pipe:0 -vn -sn -dn -map 0:a:0? -ac 1 -ar 16000 -c:a pcm_s16le -f wav pipe:1`, một luồng khác ghi lần lượt các đoạn (đã giải mã + cắt đầu giả; fMP4 thì init trước) vào stdin. Thời gian câu = giờ bắt đầu đoạn đầu tiên + số mẫu đã đọc / 16000. Bỏ 44 byte đầu WAV.
+- Nhận ra HLS khi URL không có `.m3u8`: đọc vài KB đầu, có `#EXTM3U` hoặc Content-Type chứa `mpegurl`.
+
+### 15c. Phát file đang tải dở (torrent, hay file trên NAS đang ghi)
+- Nhiều MP4 để chỉ mục `moov` ở **cuối** file (với phim 4K dài: vài MB). Trình phát đứng ở 0:00 tới khi đọc được nó.
+- Tìm `moov`: đọc tiêu đề hộp cấp 1 từ đầu file (4 byte cỡ big-endian + 4 byte loại; cỡ 1 → 8 byte cỡ 64-bit tiếp theo; cỡ 0 → tới hết file), nhảy qua từng hộp (`ftyp`, `mdat`…) tới khi gặp `moov` → chỉ ưu tiên tải đúng đoạn đó + vài MB đầu. MKV: chỉ mục (Cues) ở cuối nhưng không bắt buộc để bắt đầu phát.
+- Máy chủ nội bộ phải trả đúng Range (206, Content-Range); đọc phần chưa có thì chờ (đừng trả rỗng), timeout phía trình phát ≥30 s. Khi phải chờ quá ~0,7 s, hiện viên nhỏ góc trên phải ("62%" / "2,3 MB/s"), bấm thì nở ra câu đủ "Đang tải đầu phim x/y MB · tốc độ · n nguồn", 4 s tự thu (Sơn chê bản to giữa màn hình "che nhiều").
+- Thư mục tạm của torrent đặt theo info hash để mở lại thì tải tiếp, không tải lại từ đầu.
+
+## 16. Thử build-18 (20/12/2026 22:42) — lỗi chọn card, đã sửa, CHƯA DỰNG
 
 - Máy Sơn có **2 card**: `Vulkan0: Intel(R) Iris(R) Xe Graphics (32601 MiB)` (tích hợp, báo cả RAM máy) và `Vulkan1: NVIDIA GeForce RTX 2060 (6169 MiB)`. Bản 18 chọn theo bộ nhớ → chọn nhầm Intel. Thêm nữa llama-server b12939 không in "offloaded N/N layers" ở log mặc định → bị coi là không lên card → chế độ "Chỉ dùng card" báo lỗi.
 - Sửa: `HyMt.rank()` xếp hạng card (NVIDIA/GeForce/RTX, Radeon RX/Pro, Intel Arc A = 3; Intel Iris/UHD, AMD Radeon Graphics tích hợp = 1; llvmpipe/Basic Render = 0), cùng hạng mới so bộ nhớ. Kiểm lên card chỉ báo hỏng khi log ghi rõ "offloaded 0/N".
 - 22:46 Sơn để "Tự động" → Hy-MT3 chạy CPU nhưng chỉ ~2,4 chữ/giây (log llama-server), vì SubAI đang nghe cả phim cùng lúc (sherpa + ffmpeg + VLC chiếm CPU): mẻ 8 câu đầu mất >90 giây, phụ đề chỉ có tiếng gốc. Sửa: khi Hy-MT3 chạy CPU thì nghe chỉ đi trước 3 phút (`Session.leadNow()`). Cách chữa chính là chạy trên RTX 2060 (sửa chọn card ở trên).
 
-## 16. 20/12/2026 22:51–23:40 — chọn card, mô hình từ readerPM, Groq, sửa lỗi giao diện — CHƯA DỰNG
+## 17. 20/12/2026 22:51–23:40 — chọn card, mô hình từ readerPM, Groq, sửa lỗi giao diện — CHƯA DỰNG
 
 Sơn yêu cầu + chốt (22:51–22:53): danh sách card theo hãng để chọn (Tự động / từng card / Chỉ CPU; NVIDIA chạy CUDA nếu đã tải gói, không thì Vulkan); đưa **cả 4 mô hình mới của readerPM** (Haas-ja, Qwen3-ASR 0.6B, DPDFNet, Moonshine Nhật/Hàn/Trung/Việt) và **Groq**.
 - **sherpa-onnx nâng lên 2.0.4** (Haas-ja cần). CI clone java-api v2.0.4 + tải `sherpa-onnx-v2.0.4-win-x64-jni.tar.bz2`. Đã chạy thử trên Linux với JNI 2.0.4: SenseVoice + DPDFNet, Qwen3-ASR (nghe đúng 13/13 câu clip, tokenizer là thư mục con).
