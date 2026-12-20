@@ -67,6 +67,7 @@ sealed class Dlg {
     object Models : Dlg()
     object Gemini : Dlg()
     object Groq : Dlg()
+    object OpenLink : Dlg()
     object Prefs : Dlg()
     object AiSubPick : Dlg()
     object AiPanel : Dlg()
@@ -84,6 +85,7 @@ fun AppDialogs(app: AppState) {
         Dlg.Models -> ModelsDialog(app)
         Dlg.Gemini -> GeminiDialog(app)
         Dlg.Groq -> GroqDialog(app)
+        Dlg.OpenLink -> OpenLinkDialog(app)
         Dlg.Prefs -> PrefsDialog(app)
         Dlg.AiSubPick -> AiSubPickDialog(app)
         Dlg.AiPanel -> PmDialog("Phụ đề AI", 470.dp, 700.dp, { app.dialog = null }) { AiPanel(app, app.actions) { app.dialog = null } }
@@ -544,6 +546,35 @@ private fun GeminiDialog(app: AppState) {
                 has = true
                 app.dialog = null
             }, primary = true, enabled = key.isNotBlank())
+        }
+    }
+}
+
+// ------------------------------------------------------------------ Mở link
+
+@Composable
+private fun OpenLinkDialog(app: AppState) {
+    val clip = remember {
+        runCatching {
+            (java.awt.Toolkit.getDefaultToolkit().systemClipboard.getData(java.awt.datatransfer.DataFlavor.stringFlavor) as String).trim()
+        }.getOrNull()?.takeIf { (it.startsWith("http://", true) || it.startsWith("https://", true)) && !it.contains(' ') }.orEmpty()
+    }
+    var url by remember { mutableStateOf(clip) }
+    var referer by remember { mutableStateOf("") }
+    PmDialog("Mở link", 560.dp, 420.dp, { app.dialog = null }) {
+        LabeledField("Link video hoặc trang web", url, { url = it }, placeholder = "https://… (.mp4, .m3u8, YouTube…)")
+        if (clip.isNotEmpty()) NoteText("Đã lấy link trong bộ nhớ tạm.", Pal.ok)
+        LabeledField("Trang gốc (Referer, nếu link cần)", referer, { referer = it }, placeholder = "để trống nếu không cần")
+        NoteText(
+            "Link video trực tiếp phát luôn. Link HLS (.m3u8) đi qua bộ chuyển trên máy: giải mã, bỏ \"đầu giả\", giữ Referer. " +
+                "Trang YouTube và trang phim khác thì yt-dlp lấy link video. Ngoài hộp này: Ctrl+V trong cửa sổ để dán link phát ngay.",
+        )
+        ButtonRow {
+            PmButton("Huỷ", { app.dialog = null })
+            PmButton("Phát", {
+                app.dialog = null
+                app.actions.openLink(url, referer)
+            }, primary = true, enabled = url.isNotBlank())
         }
     }
 }

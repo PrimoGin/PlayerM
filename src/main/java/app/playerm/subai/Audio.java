@@ -9,6 +9,10 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import app.playerm.core.Hls;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -40,6 +44,7 @@ public final class Audio {
 
     /** Đọc thông tin phim (ffmpeg -i). */
     public static Probe probe(String url) throws IOException {
+        if (HLS.contains(url)) return probeHls(url);
         List<String> cmd = new ArrayList<>(List.of(Tools.ffmpeg(), "-hide_banner", "-nostdin"));
         netOptions(cmd, url);
         cmd.add("-i");
@@ -111,11 +116,36 @@ public final class Audio {
     }
 
     /** Phim trên mạng: nối lại khi đứt, gửi User-Agent như trình duyệt (link PikPak). */
+    /** Header của trang cho từng link (Referer, Cookie, User-Agent), PlayerM gửi theo phiên. */
+    static final Map<String, Map<String, String>> HEADERS = new ConcurrentHashMap<>();
+    /** Link đã biết là HLS (.m3u8): đọc tiếng theo mục 15b, không qua ffmpeg -ss. */
+    static final Set<String> HLS = ConcurrentHashMap.newKeySet();
+
     static void netOptions(List<String> cmd, String url) {
         if (url.startsWith("http://") || url.startsWith("https://")) {
-            cmd.addAll(List.of("-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "5",
-                    "-user_agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:129.0) Gecko/20100101 Firefox/129.0"));
+            Map<String, String> h = HEADERS.getOrDefault(url, Map.of());
+            String ua = Hls.UA;
+            StringBuilder hs = new StringBuilder();
+            for (Map.Entry<String, String> e : h.entrySet()) {
+                if (e.getKey().equalsIgnoreCase("user-agent")) { ua = e.getValue(); continue; }
+                hs.append(e.getKey()).append(": ").append(e.getValue()).append("\r\n");
+            }
+            cmd.addAll(List.of("-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "5", "-user_agent", ua));
+            if (hs.length() > 0) { cmd.add("-headers"); cmd.add(hs.toString()); }
         }
+    }
+
+    /** Đọc thông tin luồng HLS từ playlist (ffmpeg không đọc được luồng có đầu giả). */
+    private static Probe probeHls(String url) throws IOException {
+        Hls.Playlist p = Hls.forAudio(url, HEADERS.getOrDefault(url, Map.of()));
+        Probe out = new Probe();
+        out.durationMs = p.ended ? p.durationMs() : -1;
+        Track t = new Track();
+        t.index = 0;
+        t.channels = 2;
+        t.codec = p.mapUri != null ? "fmp4" : "ts";
+        out.audio.add(t);
+        return out;
     }
 
     /** Nhận tiếng: mỗi gói 200 ms (hoặc ít hơn ở cuối) kèm vị trí ms; eos = hết tiếng. */
@@ -132,6 +162,25 @@ public final class Audio {
         public final long fromMs;
 
         public Reader(String url, long fromMs, Track track, Sink sink) throws IOException {
+            if (HLS.contains(url)) {
+                // HLS (mục 15b): tự đọc playlist, tìm đoạn chứa thời điểm cần, ghi lần lượt các đoạn (đã giải mã,
+                // cắt đầu giả) vào stdin của ffmpeg. Giờ của câu = giờ bắt đầu đoạn đầu + số mẫu đã đọc.
+                Map<String, String> h = HEADERS.getOrDefault(url, Map.of());
+                Hls.Playlist pl = Hls.forAudio(url, h);
+                int idx = pl.indexAt(Math.max(0, fromMs));
+                this.fromMs = pl.segments.isEmpty() ? 0 : pl.segments.get(idx).startMs;
+                List<String> cmd = new ArrayList<>(List.of(Tools.ffmpeg(), "-hide_banner", "-loglevel", "error",
+                        "-i", "pipe:0", "-vn", "-sn", "-dn", "-map", "0:a:0?", "-ac", "1", "-ar", String.valueOf(RATE),
+                        "-f", "s16le", "-acodec", "pcm_s16le", "pipe:1"));
+                proc = new ProcessBuilder(cmd).redirectError(ProcessBuilder.Redirect.DISCARD).start();
+                Thread w = new Thread(() -> feed(pl, idx, h), "hls-doc");
+                w.setDaemon(true);
+                w.start();
+                thread = new Thread(() -> pump(sink), "ffmpeg-doc");
+                thread.setDaemon(true);
+                thread.start();
+                return;
+            }
             this.fromMs = Math.max(0, fromMs);
             List<String> cmd = new ArrayList<>(List.of(Tools.ffmpeg(), "-hide_banner", "-nostdin", "-loglevel", "error"));
             netOptions(cmd, url);
@@ -153,6 +202,27 @@ public final class Audio {
             thread = new Thread(() -> pump(sink), "ffmpeg-doc");
             thread.setDaemon(true);
             thread.start();
+        }
+
+        private void feed(Hls.Playlist pl, int from, Map<String, String> h) {
+            try (java.io.OutputStream o = proc.getOutputStream()) {
+                byte[] init = Hls.init(pl, h);
+                if (init != null) o.write(init);
+                for (int i = from; i < pl.segments.size() && !stopped; i++) {
+                    byte[] d = null;
+                    for (int t = 0; t < 4 && d == null && !stopped; t++) {
+                        try { d = Hls.segment(pl, pl.segments.get(i), h); }
+                        catch (IOException e) {
+                            Log.w("HLS: đoạn " + i + " lỗi (" + e.getMessage() + "), thử lại");
+                            try { Thread.sleep(1500L * (t + 1)); } catch (InterruptedException ie) { return; }
+                        }
+                    }
+                    if (d == null) break;
+                    o.write(d);
+                }
+            } catch (IOException e) {
+                if (!stopped) Log.w("HLS: " + e.getMessage());
+            }
         }
 
         private void pump(Sink sink) {

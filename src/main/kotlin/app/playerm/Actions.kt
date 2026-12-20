@@ -106,6 +106,43 @@ class Actions(
         }
     }
 
+    /** Mở link web (Ctrl+L, Ctrl+V, tab Link): lấy link phát (yt-dlp với trang web), nhớ vào Link gần đây, phát. */
+    fun openLink(url: String, referer: String = "") {
+        val u = url.trim()
+        if (!(u.startsWith("http://", true) || u.startsWith("https://", true))) {
+            app.status = "Link phải bắt đầu bằng http:// hoặc https://"
+            return
+        }
+        scope.launch {
+            app.status = "Đang lấy link…"
+            try {
+                val r = withContext(Dispatchers.IO) {
+                    app.web.remember(u, "", referer)
+                    app.web.resolve(u, referer)
+                }
+                val title = r.title.ifBlank { app.playerm.core.Web.nameOf(u) }
+                withContext(Dispatchers.IO) { app.web.remember(u, title, referer) }
+                if (app.tab == "web") app.refresh()
+                val e = Entry("web", title, u, false, durationSec = r.durationSec)
+                play(e, listOf(e))
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (ex: Exception) {
+                app.status = "Không mở được link: ${ex.message ?: ex}"
+            }
+        }
+    }
+
+    /** Ctrl+V trong cửa sổ: bộ nhớ tạm là link thì mở. */
+    fun pasteLink(): Boolean {
+        val t = runCatching {
+            java.awt.Toolkit.getDefaultToolkit().systemClipboard.getData(java.awt.datatransfer.DataFlavor.stringFlavor) as String
+        }.getOrNull()?.trim() ?: return false
+        if (!(t.startsWith("http://", true) || t.startsWith("https://", true)) || t.contains(' ') || t.contains('\n')) return false
+        openLink(t)
+        return true
+    }
+
     fun openFolder() {
         val c = JFileChooser().apply {
             fileSelectionMode = JFileChooser.DIRECTORIES_ONLY

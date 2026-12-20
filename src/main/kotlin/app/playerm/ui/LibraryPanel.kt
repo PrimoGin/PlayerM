@@ -129,6 +129,7 @@ fun LibraryPanel(app: AppState, actions: Actions, modifier: Modifier = Modifier.
             "pk" -> if (pk.isLoggedIn) Triple("Đã đăng nhập · ${pk.username()}", "Tài khoản", Dlg.PikPak)
             else Triple("Chưa đăng nhập PikPak", "Đăng nhập", Dlg.PikPak)
             "nas" -> Triple("${Nas.all().size} NAS đã lưu", "Quản lý NAS", Dlg.NasEdit)
+            "web" -> Triple("${app.web.recent().size} link gần đây · Ctrl+V để dán", "Mở link…", Dlg.OpenLink)
             else -> Triple("${Settings.folders().size} thư mục đã thêm", "Thư mục…", Dlg.Folders)
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Pal.line))
@@ -149,6 +150,7 @@ private fun emptyText(app: AppState): String = when {
     app.stack().isNotEmpty() -> "Thư mục trống."
     app.tab == "local" -> "Chưa có thư mục phim. Bấm Thư mục… ở dưới để thêm."
     app.tab == "nas" -> "Chưa có NAS. Bấm Quản lý NAS ở dưới để thêm."
+    app.tab == "web" -> "Chưa có link. Bấm Mở link… ở dưới, hoặc chép link rồi bấm Ctrl+V trong cửa sổ."
     else -> "PikPak trống."
 }
 

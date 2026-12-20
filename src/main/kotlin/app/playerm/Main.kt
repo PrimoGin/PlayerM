@@ -305,6 +305,7 @@ private fun buildMenu(app: AppState, a: Actions, player: VideoPlayer, quit: () -
     return listOf(
         MenuEntry("Mở video…", "Ctrl+O") { a.openFile() },
         MenuEntry("Mở thư mục…") { a.openFolder() },
+        MenuEntry("Mở link…", "Ctrl+L") { app.dialog = Dlg.OpenLink },
         MenuEntry("Đóng video", enabled = has) { a.closeVideo() },
         MenuEntry(sep = true),
         MenuEntry(
@@ -437,6 +438,7 @@ private const val SHORTCUTS =
         "A: bật / tắt phụ đề AI\n" +
         "Tab: hiện / ẩn danh sách\n" +
         "Ctrl+O: mở video\n" +
+        "Ctrl+L: mở link · Ctrl+V: dán link để phát\n" +
         "Ctrl+K: tìm nhanh lệnh và phim\n" +
         "Chuột phải lên video: menu\n" +
         "Nhấp đúp vào video: toàn màn hình"
@@ -507,6 +509,9 @@ private const val ABOUT =
 private fun handleKey(ev: KeyEvent, app: AppState, a: Actions): Boolean {
     if (ev.type != KeyEventType.KeyDown) return false
     if (ev.isCtrlPressed && ev.key == Key.O) { a.openFile(); return true }
+    if (ev.isCtrlPressed && ev.key == Key.L) { app.dialog = Dlg.OpenLink; return true }
+    // Ctrl+V khi không gõ chữ: dán link để phát (ô tìm kiếm vẫn dán bình thường)
+    if (ev.isCtrlPressed && ev.key == Key.V && !app.typing && app.dialog == null && !app.paletteOpen) { if (a.pasteLink()) return true }
     if (ev.isCtrlPressed && ev.key == Key.K) { a.palette(); return true }
     if (ev.isCtrlPressed || ev.isAltPressed) return false
     if (app.typing) return false

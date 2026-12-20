@@ -122,6 +122,14 @@ public final class Session {
         String which = mode + "|" + (SUBS.equals(mode) ? Json.str(o, "subSource", "") : asrChoice);
         cacheFile = new File(srv.cacheDir(), sha1(filmKey + "|" + which) + ".json");
         if (url.isEmpty()) throw new IOException("thiếu đường dẫn phim");
+        // link web: header của trang (Referer, Cookie…) và HLS
+        Map<String, Object> hm = Json.map(o, "headers");
+        if (hm != null && !hm.isEmpty()) {
+            Map<String, String> h = new java.util.LinkedHashMap<>();
+            for (Map.Entry<String, Object> e : hm.entrySet()) h.put(e.getKey(), String.valueOf(e.getValue()));
+            Audio.HEADERS.put(url, h);
+        }
+        if (Json.bool(o, "hls", false)) Audio.HLS.add(url);
     }
 
     // ------------------------------------------------------------------ mở / đóng

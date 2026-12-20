@@ -11,6 +11,7 @@ import app.playerm.data.MediaSource
 import app.playerm.data.NasSource
 import app.playerm.data.PikPakSource
 import app.playerm.data.Services
+import app.playerm.data.WebSource
 import app.playerm.data.Settings
 import app.playerm.ui.Dlg
 import kotlinx.coroutines.CancellationException
@@ -22,17 +23,19 @@ val SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
 /** Một thông báo trên video; [volume] khác null thì hiện vạch âm lượng. */
 data class IslandMsg(val id: Long, val text: String, val error: Boolean, val volume: Int? = null)
 
-val TABS = listOf("local" to "Trên máy", "pk" to "PikPak", "nas" to "NAS")
+val TABS = listOf("local" to "Trên máy", "pk" to "PikPak", "nas" to "NAS", "web" to "Link")
 
 /** Toàn bộ trạng thái giao diện. Chỉ đọc/ghi trên luồng giao diện. */
 class AppState {
     val local = LocalSource()
     val nas = NasSource()
     val pikpak = PikPakSource(Services.pikpak)
+    val web = WebSource()
 
     fun source(id: String): MediaSource = when (id) {
         "pk" -> pikpak
         "nas" -> nas
+        "web" -> web
         else -> local
     }
 

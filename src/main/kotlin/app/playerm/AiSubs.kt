@@ -223,7 +223,16 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
             .put("gpuCard", gpuCard)
             .put("denoise", denoise)
             .put("leadMinutes", 15)
-        val url = src.playUrl(e)
+        var url = src.playUrl(e)
+        if (e.src == "web") {
+            // link web: SubAI đọc thẳng link gốc của tiếng (không qua proxy), kèm header của trang; HLS theo mục 15b
+            app.web.forSubAi(e.loc)?.let { (u, h, hls) ->
+                url = u
+                val hj = JSONObject()
+                h.forEach { (k, v) -> hj.put(k, v) }
+                o.put("headers", hj).put("hls", hls)
+            }
+        }
         o.put("url", url)
         // track tiếng đang nghe trong VLC ("Track 2 - [English]"): SubAI chọn track cùng tiếng và biết tiếng phim
         runCatching {
@@ -232,7 +241,7 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
             tracks.firstOrNull { it.first == cur }?.let { o.put("audioLang", it.second); o.put("audioIndex", tracks.indexOf(it)) }
         }
         // file trên máy và NAS: đọc trước cả phim; PikPak: đi trước 15 phút
-        o.put("localFile", e.src != "pk")
+        o.put("localFile", e.src == "local" || e.src == "nas")
         // khoá gửi theo phiên (SubAI không lưu): bộ dịch chọn hết lượt / thiếu khoá thì SubAI chuyển sang bộ kia
         if (target.isNotEmpty()) {
             o.put("geminiKey", Settings.secret("gemini"))

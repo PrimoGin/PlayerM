@@ -30,6 +30,7 @@ object StreamServer {
     private val server: HttpServer by lazy {
         HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0).apply {
             createContext("/s/", HttpHandler { ex -> handle(ex) })
+            createContext("/hls/", HttpHandler { ex -> app.playerm.core.HlsProxy.handle(ex) })
             executor = Executors.newCachedThreadPool { r -> Thread(r, "playerm-stream").apply { isDaemon = true } }
             start()
         }
@@ -41,6 +42,10 @@ object StreamServer {
         val name = URLEncoder.encode(path.substringAfterLast('/'), StandardCharsets.UTF_8).replace("+", "%20")
         return "http://127.0.0.1:${server.address.port}/s/$token/$name"
     }
+
+    /** Luồng HLS qua proxy (HANDOFF mục 15a): VLC phát được cả luồng có đầu giả, khoá AES, cần Referer/Cookie. */
+    fun hls(url: String, headers: Map<String, String>): String =
+        "http://127.0.0.1:${server.address.port}" + app.playerm.core.HlsProxy.register(url, headers)
 
     private fun handle(ex: HttpExchange) {
         try {

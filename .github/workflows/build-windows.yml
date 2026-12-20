@@ -55,7 +55,14 @@ jobs:
           Expand-Archive ffmpeg.zip -DestinationPath ffmpeg-tmp -Force
           Get-ChildItem ffmpeg-tmp -Recurse -Filter ffmpeg.exe | Select-Object -First 1 | Copy-Item -Destination "$st/ffmpeg"
           Get-ChildItem ffmpeg-tmp -Recurse -Filter LICENSE.txt | Select-Object -First 1 | Copy-Item -Destination "$st/ffmpeg/LICENSE.txt"
-          foreach ($f in "$st/sherpa/sherpa-onnx-jni.dll","$st/sherpa/onnxruntime.dll","$st/llama-cpu/llama-server.exe","$st/llama-vulkan/llama-server.exe","$st/ffmpeg/ffmpeg.exe") {
+          # Mở link trang web (YouTube…): yt-dlp + deno (yt-dlp cần JavaScript runtime để giải đố của YouTube)
+          New-Item -ItemType Directory -Force "$st/ytdlp" | Out-Null
+          Invoke-WebRequest -Uri https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe -OutFile "$st/ytdlp/yt-dlp.exe"
+          Invoke-WebRequest -Uri https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip -OutFile deno.zip
+          Expand-Archive deno.zip -DestinationPath "$st/ytdlp" -Force
+          & "$st/ytdlp/yt-dlp.exe" --version
+          & "$st/ytdlp/deno.exe" --version
+          foreach ($f in "$st/ytdlp/yt-dlp.exe","$st/ytdlp/deno.exe","$st/sherpa/sherpa-onnx-jni.dll","$st/sherpa/onnxruntime.dll","$st/llama-cpu/llama-server.exe","$st/llama-vulkan/llama-server.exe","$st/ffmpeg/ffmpeg.exe") {
             if (-not (Test-Path $f)) { throw "Thiếu $f" }
           }
 
@@ -89,7 +96,7 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "PlayerM build ${{ github.run_number }}" \
-            --notes "Bản portable: giải nén rồi chạy PlayerM.exe. Đã có sẵn VLC và SubAI (ffmpeg, sherpa-onnx, llama-server); mô hình tải trong app." \
+            --notes "Bản portable: giải nén rồi chạy PlayerM.exe. Đã có sẵn VLC, SubAI (ffmpeg, sherpa-onnx, llama-server) và yt-dlp + deno; mô hình tải trong app." \
             --prerelease \
             PlayerM-portable.zip
 
