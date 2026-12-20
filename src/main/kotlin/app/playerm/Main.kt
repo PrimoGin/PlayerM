@@ -31,6 +31,8 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.KeyShortcut
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.nativeKeyCode
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontWeight
@@ -359,8 +361,8 @@ private fun buildMenu(app: AppState, a: Actions, player: VideoPlayer, quit: () -
             "Âm thanh",
             children = listOf(
                 MenuEntry("Tắt tiếng", "M", checked = app.muted) { a.mute() },
-                MenuEntry("Tăng âm lượng", "↑") { a.volume(10) },
-                MenuEntry("Giảm âm lượng", "↓") { a.volume(-10) },
+                MenuEntry("Tăng âm lượng", "↑") { a.volume(5) },
+                MenuEntry("Giảm âm lượng", "↓") { a.volume(-5) },
                 MenuEntry(sep = true),
             ) + (if (aud.isEmpty()) listOf(MenuEntry("(Chưa có track âm thanh)", enabled = false))
             else aud.filter { it.first != -1 }.map { (id, name) -> MenuEntry(name, checked = id == curAud) { a.setAudioTrack(id, name) } }),
@@ -375,7 +377,7 @@ private fun buildMenu(app: AppState, a: Actions, player: VideoPlayer, quit: () -
         MenuEntry("NAS (SMB / WebDAV / FTP)…") { app.dialog = Dlg.NasEdit },
         MenuEntry("Thư mục trên máy…") { app.dialog = Dlg.Folders },
         MenuEntry("Khoá Gemini…") { app.dialog = Dlg.Gemini },
-        MenuEntry("Cài đặt…") { app.dialog = Dlg.Prefs },
+        MenuEntry("Cài đặt…", "Ctrl+,") { app.dialog = Dlg.Prefs },
         MenuEntry(sep = true),
         MenuEntry("Phím tắt") { app.dialog = Dlg.Info("Phím tắt", SHORTCUTS) },
         MenuEntry("Giới thiệu PlayerM") { app.dialog = Dlg.Info("Giới thiệu PlayerM", ABOUT) },
@@ -428,20 +430,7 @@ private fun MenuScope.swingItems(list: List<MenuEntry>) {
     }
 }
 
-private const val SHORTCUTS =
-    "Space: phát / dừng\n" +
-        "← / →: tua 10 giây\n" +
-        "↑ / ↓: âm lượng\n" +
-        "M: tắt / bật tiếng\n" +
-        "PgUp / PgDn: tập trước / tập kế tiếp\n" +
-        "F hoặc Enter: toàn màn hình (Esc để thoát)\n" +
-        "A: bật / tắt phụ đề AI\n" +
-        "Tab: hiện / ẩn danh sách\n" +
-        "Ctrl+O: mở video\n" +
-        "Ctrl+L: mở link · Ctrl+V: dán link để phát\n" +
-        "Ctrl+K: tìm nhanh lệnh và phim\n" +
-        "Chuột phải lên video: menu\n" +
-        "Nhấp đúp vào video: toàn màn hình"
+private val SHORTCUTS: String get() = Shortcuts.helpText()
 
 /** Menu "Phụ đề AI": bật/tắt, kiểu, mô hình nghe, dịch, cách hiện, mô hình và máy chủ AI. */
 private fun aiMenu(app: AppState, a: Actions): MenuEntry {
@@ -505,32 +494,10 @@ private const val ABOUT =
         "Một số phần giao diện chuyển từ Lucian UX/UI Prompt (MIT).\n" +
         "Dữ liệu và cài đặt lưu ở %LOCALAPPDATA%\\PlayerM."
 
-/** Phím tắt khi cửa sổ giao diện có tiêu điểm. */
+/** Phím tắt khi cửa sổ giao diện có tiêu điểm (bảng phím ở Shortcuts.kt). */
 private fun handleKey(ev: KeyEvent, app: AppState, a: Actions): Boolean {
     if (ev.type != KeyEventType.KeyDown) return false
-    if (ev.isCtrlPressed && ev.key == Key.O) { a.openFile(); return true }
-    if (ev.isCtrlPressed && ev.key == Key.L) { app.dialog = Dlg.OpenLink; return true }
-    // Ctrl+V khi không gõ chữ: dán link để phát (ô tìm kiếm vẫn dán bình thường)
-    if (ev.isCtrlPressed && ev.key == Key.V && !app.typing && app.dialog == null && !app.paletteOpen) { if (a.pasteLink()) return true }
-    if (ev.isCtrlPressed && ev.key == Key.K) { a.palette(); return true }
-    if (ev.isCtrlPressed || ev.isAltPressed) return false
-    if (app.typing) return false
-    when (ev.key) {
-        Key.Spacebar -> a.toggle()
-        Key.DirectionLeft -> a.seek(-10_000)
-        Key.DirectionRight -> a.seek(10_000)
-        Key.DirectionUp -> a.volume(10)
-        Key.DirectionDown -> a.volume(-10)
-        Key.PageUp -> a.prev()
-        Key.PageDown -> a.next()
-        Key.M -> a.mute()
-        Key.F, Key.Enter -> a.fs()
-        Key.A -> a.ai()
-        Key.Tab -> a.lib()
-        Key.Escape -> if (app.fullscreen) a.fs() else return false
-        else -> return false
-    }
-    return true
+    return Shortcuts.handle(ev.key.nativeKeyCode, ev.isCtrlPressed, ev.isShiftPressed, ev.isAltPressed, app, a)
 }
 
 /** Nối sự kiện của VLC vào trạng thái, và phím/chuột trên khung video native. */
@@ -551,23 +518,8 @@ private fun wire(app: AppState, player: VideoPlayer, a: Actions) {
     val surface = player.surface ?: return
     surface.addKeyListener(object : KeyAdapter() {
         override fun keyPressed(e: java.awt.event.KeyEvent) {
-            if (e.isControlDown || e.isAltDown) return
-            when (e.keyCode) {
-                java.awt.event.KeyEvent.VK_SPACE -> a.toggle()
-                java.awt.event.KeyEvent.VK_LEFT -> a.seek(-10_000)
-                java.awt.event.KeyEvent.VK_RIGHT -> a.seek(10_000)
-                java.awt.event.KeyEvent.VK_UP -> a.volume(10)
-                java.awt.event.KeyEvent.VK_DOWN -> a.volume(-10)
-                java.awt.event.KeyEvent.VK_PAGE_UP -> a.prev()
-                java.awt.event.KeyEvent.VK_PAGE_DOWN -> a.next()
-                java.awt.event.KeyEvent.VK_M -> a.mute()
-                java.awt.event.KeyEvent.VK_F, java.awt.event.KeyEvent.VK_ENTER -> a.fs()
-                java.awt.event.KeyEvent.VK_A -> a.ai()
-                java.awt.event.KeyEvent.VK_TAB -> a.lib()
-                java.awt.event.KeyEvent.VK_ESCAPE -> if (app.fullscreen) a.fs()
-                else -> return
-            }
-            e.consume()
+            // cách vẽ native: ô video của VLC giữ bàn phím, dùng cùng bảng phím với cửa sổ
+            if (Shortcuts.handle(e.keyCode, e.isControlDown, e.isShiftDown, e.isAltDown, app, a)) e.consume()
         }
     })
     surface.focusTraversalKeysEnabled = false
