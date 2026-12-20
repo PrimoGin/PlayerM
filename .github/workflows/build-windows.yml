@@ -38,12 +38,12 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          git clone --depth 1 --branch v2.0.3 --filter=blob:none --sparse https://github.com/k2-fsa/sherpa-onnx build/sherpa-java
+          git clone --depth 1 --branch v2.0.4 --filter=blob:none --sparse https://github.com/k2-fsa/sherpa-onnx build/sherpa-java
           git -C build/sherpa-java sparse-checkout set sherpa-onnx/java-api
           Test-Path build/sherpa-java/sherpa-onnx/java-api/src/main/java/com/k2fsa/sherpa/onnx/Vad.java
           $st = "build/subai-staging"
           New-Item -ItemType Directory -Force "$st/sherpa","$st/llama-cpu","$st/llama-vulkan","$st/ffmpeg" | Out-Null
-          Invoke-WebRequest -Uri https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.3/sherpa-onnx-v2.0.3-win-x64-jni.tar.bz2 -OutFile sherpa.tar.bz2
+          Invoke-WebRequest -Uri https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-v2.0.4-win-x64-jni.tar.bz2 -OutFile sherpa.tar.bz2
           New-Item -ItemType Directory -Force sherpa-tmp | Out-Null
           tar -xjf sherpa.tar.bz2 -C sherpa-tmp
           Get-ChildItem sherpa-tmp -Recurse -Filter *.dll | Copy-Item -Destination "$st/sherpa"

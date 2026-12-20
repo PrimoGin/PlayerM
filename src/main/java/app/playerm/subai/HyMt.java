@@ -44,9 +44,14 @@ public final class HyMt implements Mt {
     private final File cudaDir;
     private static String modeKey = "";
 
-    public HyMt(File model, String gpuMode, File cudaDir) {
+    /** Card Sơn chọn: "auto" (card rời mạnh nhất), "cpu", hoặc tên card như llama-server báo. */
+    private final String gpuCard;
+
+    public HyMt(File model, String gpuMode, File cudaDir, String gpuCard) {
         this.model = model;
-        this.gpuMode = gpuMode == null || gpuMode.isEmpty() ? "auto" : gpuMode;
+        this.gpuCard = gpuCard == null || gpuCard.isEmpty() ? "auto" : gpuCard;
+        String gm = gpuMode == null || gpuMode.isEmpty() ? "auto" : gpuMode;
+        this.gpuMode = "cpu".equals(this.gpuCard) ? "off" : gm;
         this.cudaDir = cudaDir;
     }
 
@@ -67,7 +72,7 @@ public final class HyMt implements Mt {
     // ------------------------------------------------------------------ llama-server
 
     private void ensureServer() throws IOException {
-        String key = model.getAbsolutePath() + "|" + gpuMode + "|" + (cudaDir != null);
+        String key = model.getAbsolutePath() + "|" + gpuMode + "|" + gpuCard + "|" + (cudaDir != null);
         if (proc != null && proc.isAlive() && modeKey.equals(key)) return;
         stopServer();
         if (!model.isFile()) throw new Fatal("chưa tải Hy-MT3");
@@ -90,8 +95,9 @@ public final class HyMt implements Mt {
             File exe = (File) t[0];
             String kind = (String) t[1];
             try {
-                String[] pick = "CPU".equals(kind) ? null : bestDevice(exe);
-                if (!"CPU".equals(kind) && pick == null) throw new IOException("không thấy card đồ hoạ nào cho " + kind);
+                String[] pick = "CPU".equals(kind) ? null : pickDevice(exe, gpuCard);
+                if (!"CPU".equals(kind) && pick == null)
+                    throw new IOException("auto".equals(gpuCard) ? "không thấy card đồ hoạ nào cho " + kind : kind + " không thấy card " + gpuCard);
                 start(exe, pick == null ? null : pick[0]);
                 String dev = "CPU".equals(kind) ? "" : gpuName(kind);
                 if (dev != null && pick != null) dev = pick[1];
@@ -129,33 +135,62 @@ public final class HyMt implements Mt {
         }
     }
 
-    /**
-     * Card mạnh nhất (nhiều bộ nhớ nhất) theo "llama-server --list-devices": {mã như "Vulkan1", tên}. Máy có cả
-     * card tích hợp (Intel) và card rời (RTX 2060) thì chọn card rời. null nếu không có card nào.
-     */
-    static String[] bestDevice(File exe) {
+    /** Một card llama-server thấy: mã ("Vulkan1", "CUDA0"), tên, bộ nhớ (MiB). */
+    static final class Dev {
+        final String id, name;
+        final long mib;
+        Dev(String id, String name, long mib) { this.id = id; this.name = name; this.mib = mib; }
+    }
+
+    private static final Map<String, List<Dev>> DEVICES = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Các card theo "llama-server --list-devices" (nhớ lại theo từng bản llama-server). */
+    static List<Dev> listDevices(File exe) {
+        List<Dev> cached = DEVICES.get(exe.getAbsolutePath());
+        if (cached != null) return cached;
+        List<Dev> out = new ArrayList<>();
         try {
             Process p = new ProcessBuilder(exe.getAbsolutePath(), "--list-devices").directory(exe.getParentFile())
                     .redirectErrorStream(true).start();
-            String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            String txt = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
             p.waitFor(30, java.util.concurrent.TimeUnit.SECONDS);
             java.util.regex.Matcher m = java.util.regex.Pattern
-                    .compile("(?m)^\\s*([A-Za-z]+\\d+):\\s*(.+?)\\s*\\((\\d+) MiB").matcher(out);
-            // card rời trước (NVIDIA, AMD Radeon RX, Intel Arc); card tích hợp (Intel Iris/UHD) báo cả RAM máy
-            // nên không so theo bộ nhớ được. Cùng hạng thì chọn card còn nhiều bộ nhớ trống hơn.
-            String[] best = null;
-            long bestScore = -1;
-            while (m.find()) {
-                String name = m.group(2);
-                long score = rank(name) * 1_000_000L + Math.min(999_999L, Long.parseLong(m.group(3)));
-                if (score > bestScore) { bestScore = score; best = new String[]{m.group(1), name}; }
-            }
-            Log.i("llama-server --list-devices (" + exe.getParentFile().getName() + "): " + out.replace('\n', ' ').trim());
-            return best;
+                    .compile("(?m)^\\s*([A-Za-z]+\\d+):\\s*(.+?)\\s*\\((\\d+) MiB").matcher(txt);
+            while (m.find()) out.add(new Dev(m.group(1), m.group(2).trim(), Long.parseLong(m.group(3))));
+            Log.i("llama-server --list-devices (" + exe.getParentFile().getName() + "): " + txt.replace('\n', ' ').trim());
+            DEVICES.put(exe.getAbsolutePath(), out);
         } catch (Exception e) {
             Log.w("không liệt kê được card: " + e.getMessage());
-            return null;
         }
+        return out;
+    }
+
+    /** Hãng card để hiện: NVIDIA, AMD, Intel (tích hợp hoặc Arc), khác. */
+    static String vendor(String name) {
+        String n = name.toLowerCase(java.util.Locale.ROOT);
+        if (n.contains("nvidia") || n.contains("geforce") || n.contains("quadro")) return "NVIDIA";
+        if (n.contains("amd") || n.contains("radeon")) return "AMD";
+        if (n.contains("intel")) return rank(name) >= 3 ? "Intel Arc" : "Intel tích hợp";
+        return "khác";
+    }
+
+    /**
+     * Card để chạy: [wanted] = "auto" → card rời trước (NVIDIA, AMD Radeon RX, Intel Arc); card tích hợp (Intel
+     * Iris/UHD) báo cả RAM máy nên không so bộ nhớ được; cùng hạng thì nhiều bộ nhớ hơn. Tên card → đúng card đó.
+     * {mã, tên}; null khi không có.
+     */
+    static String[] pickDevice(File exe, String wanted) {
+        Dev best = null;
+        long bestScore = -1;
+        for (Dev d : listDevices(exe)) {
+            if (!"auto".equals(wanted)) {
+                if (d.name.equalsIgnoreCase(wanted)) return new String[]{d.id, d.name};
+                continue;
+            }
+            long score = rank(d.name) * 1_000_000L + Math.min(999_999L, d.mib);
+            if (rank(d.name) > 0 && score > bestScore) { bestScore = score; best = d; }
+        }
+        return best == null ? null : new String[]{best.id, best.name};
     }
 
     /** Hạng card: 3 = card rời NVIDIA/AMD/Intel Arc, 1 = card tích hợp hoặc ảo, 2 = không rõ. */

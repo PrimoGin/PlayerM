@@ -85,6 +85,9 @@ public final class Session {
     private Asr asr;
     private Asr.Cutter vad;
     private volatile boolean para;
+    /** Mô hình chuyên đang nghe (parakeet, haas-ja, moon-ja…, hoặc gói Sơn chọn tay); null = SenseVoice. */
+    private volatile String alt;
+    private Asr.Denoiser denoiser;
     private long vadBase = -1, expectMs = -1;
     private final float[] win = new float[512];
     private int winLen;
@@ -280,6 +283,8 @@ public final class Session {
         } finally {
             if (vad != null) vad.release();
             if (asr != null) asr.release();
+            if (denoiser != null) denoiser.release();
+            denoiser = null;
             vad = null;
             asr = null;
         }
@@ -306,11 +311,19 @@ public final class Session {
                     if ("auto".equals(heardLang) && Langs.PK.contains(tl) && !Langs.SV.contains(tl) && m.ready("parakeet"))
                         heardLang = tl;
                 }
-                if ("parakeet".equals(asrChoice) || "auto".equals(asrChoice) && usePara(heardLang)) {
-                    asr = new Asr.Sherpa(m, m.get("parakeet"), heardLang);
-                    para = true;
-                    if ("auto".equals(asrChoice) && !"parakeet".equals(cacheAsr)) redoAhead();
-                    cacheAsr = "parakeet";
+                String sp = "auto".equals(asrChoice) ? specialistFor(heardLang) : null;
+                if (sp != null) {
+                    asr = new Asr.Sherpa(m, m.get(sp), heardLang);
+                    alt = sp;
+                    para = "parakeet".equals(sp);
+                    if (!sp.startsWith("moon-") && !sp.equals(cacheAsr)) redoAhead();
+                    cacheAsr = sp;
+                } else if (!"auto".equals(asrChoice)) {
+                    // Sơn chọn tay một mô hình (Parakeet, Haas-ja, Qwen3-ASR…): dùng cho cả phim
+                    asr = new Asr.Sherpa(m, p, Langs.SV.contains(heardLang) ? heardLang : "auto");
+                    alt = p.id;
+                    para = "parakeet".equals(p.id);
+                    cacheAsr = p.id;
                 } else {
                     asr = new Asr.Sherpa(m, p, Langs.SV.contains(heardLang) ? heardLang : "auto");
                 }
@@ -319,6 +332,11 @@ public final class Session {
             Models.Pack v = m.get("silero-vad");
             if (v == null || !m.ready(v.id)) throw new IOException("chưa tải Silero VAD");
             vad = new Asr.Cutter(m.file(v, "silero_vad.onnx"));
+            Models.Pack dn = m.get("denoise");
+            if (Json.bool(opts, "denoise", true) && dn != null && m.ready(dn.id) && denoiser == null) {
+                try { denoiser = new Asr.Denoiser(m.file(dn, dn.param("model"))); }
+                catch (Throwable e) { Log.w("DPDFNet: " + e.getMessage()); }
+            }
             return true;
         } catch (Throwable e) {
             fail("không mở được mô hình nghe: " + (e.getMessage() == null ? e.toString() : e.getMessage()));
@@ -326,19 +344,30 @@ public final class Session {
         }
     }
 
-    private boolean usePara(String l) {
-        return Langs.PK.contains(l) && srv.models().ready("parakeet");
+    /**
+     * Mô hình chuyên cho tiếng [l] khi đã tải (theo readerPM): Parakeet cho tiếng Anh và châu Âu, Haas-ja cho tiếng
+     * Nhật, Moonshine cho Nhật/Hàn/Trung/Việt khi xem trực tiếp (PikPak, phim mạng: không kịp nghe trước).
+     */
+    private String specialistFor(String l) {
+        Models m = srv.models();
+        if (l == null || "auto".equals(l)) return null;
+        if (Langs.PK.contains(l) && m.ready("parakeet")) return "parakeet";
+        if ("ja".equals(l) && m.ready("haas-ja")) return "haas-ja";
+        if (!local && java.util.Arrays.asList("ja", "ko", "zh", "vi").contains(l) && m.ready("moon-" + l)) return "moon-" + l;
+        return null;
     }
 
-    /** Parakeet thay SenseVoice: câu SenseVoice đã nghe trước hình được nghe lại. */
-    private void toPara(String l) throws IOException {
-        Asr held = new Asr.Sherpa(srv.models(), srv.models().get("parakeet"), l);
+    /** Mô hình chuyên thay SenseVoice; Parakeet và Haas-ja nghe lại phần trước hình đã nghe bằng SenseVoice. */
+    private void toSpecialist(String id, String l) throws IOException {
+        Models.Pack p = srv.models().get(id);
+        Asr held = new Asr.Sherpa(srv.models(), p, l);
         Asr old = asr;
         asr = held;
-        para = true;
+        alt = id;
+        para = "parakeet".equals(id);
         if (old != null) old.release();
-        redoAhead();
-        cacheAsr = "parakeet";
+        if (!id.startsWith("moon-")) redoAhead();
+        cacheAsr = id;
     }
 
     /** Bỏ những gì đã nghe từ vị trí hình trở đi và đọc lại từ đó. */
@@ -377,15 +406,17 @@ public final class Session {
         int best = 0;
         for (Map.Entry<String, Integer> e : langVotes.entrySet()) if (e.getValue() > best) { best = e.getValue(); top = e.getKey(); }
         if (top == null || best * 4 < langVoteN * 3) return;
-        if (usePara(top)) {
+        String sp = specialistFor(top);
+        if (sp != null) {
             try {
                 heardLang = top;
-                toPara(top);
-                note("Phim nói " + Langs.name(top) + ", chuyển sang Parakeet");
+                toSpecialist(sp, top);
+                note("Phim nói " + Langs.name(top) + ", chuyển sang " + srv.models().get(sp).title);
                 synchronized (this) { dirty = true; }
                 return;
             } catch (Throwable e) {
                 para = false;
+                alt = null;
             }
         }
         try {
@@ -475,8 +506,10 @@ public final class Session {
             long st = vadBase + s.getStart() * 1000L / RATE;
             long en = st + smp.length * 1000L / RATE;
             try {
-                Asr.Heard h = asr.hear(padded(s.getStart(), smp));
-                String sp = para ? heardLang : h.lang;
+                float[] x = padded(s.getStart(), smp);
+                if (denoiser != null) x = denoiser.clean(x);
+                Asr.Heard h = asr.hear(x);
+                String sp = alt != null && !alt.equals("qwen3-asr") ? heardLang : h.lang;
                 addLines(h.text, sp, st, en);
                 if (asr.tellsLang()) voteLang(h.lang, smp.length, h.text);
             } catch (IOException e) {
@@ -646,6 +679,7 @@ public final class Session {
             return new OpenAi.Translator(c);
         }
         if ("gemini".equals(mtChoice)) return new Gemini(Json.str(opts, "geminiKey", ""));
+        if ("groq".equals(mtChoice)) return new Groq(Json.str(opts, "groqKey", ""), Json.str(opts, "groqModel", ""));
         Models.Pack p = srv.models().get(mtChoice);
         if (p == null || !"mt".equals(p.kind)) throw new Mt.Fatal("không có bộ dịch " + mtChoice);
         if (!srv.models().ready(p.id)) throw new Mt.Fatal("chưa tải " + p.title);
@@ -654,7 +688,7 @@ public final class Session {
         String gm = Json.str(opts, "gpuMode", Json.bool(opts, "gpu", true) ? "auto" : "off");
         Models.Pack cuda = srv.models().get("llama-cuda");
         File cudaDir = cuda != null && srv.models().ready(cuda.id) ? srv.models().dir(cuda) : null;
-        return new HyMt(srv.models().file(p, p.param("model")), gm, cudaDir);
+        return new HyMt(srv.models().file(p, p.param("model")), gm, cudaDir, Json.str(opts, "gpuCard", "auto"));
     }
 
     private void trLoop() {
@@ -695,7 +729,7 @@ public final class Session {
                 maybeSrt();
             } catch (Mt.Fatal e) {
                 if (closed) return;
-                if (!(mt instanceof HyMt) && toHyMt(e.getMessage())) continue;
+                if (toHyMt(e.getMessage())) continue;
                 trOn = false;
                 trNote = e.getMessage() + ", hiện tiếng gốc";
                 note("Không dịch được: " + e.getMessage() + " · phụ đề hiện tiếng gốc");
@@ -721,27 +755,43 @@ public final class Session {
         }
     }
 
+    /** Bộ dịch đã thử mà không dùng được trong phiên này. */
+    private final java.util.Set<String> mtTried = new java.util.HashSet<>();
+
+    private static String mtId(Mt m) {
+        return m instanceof Gemini ? "gemini" : m instanceof Groq ? "groq" : m instanceof HyMt ? "hy-mt3" : "khác";
+    }
+
     /**
-     * Bộ dịch đang chọn không dùng được (chưa có khoá Gemini, hết lượt hôm nay, máy chủ AI không chạy) mà Hy-MT3 đã
-     * tải: dịch tiếp bằng Hy-MT3 trên máy, báo cho Sơn biết.
+     * Bộ dịch đang chọn không dùng được (chưa có khoá, hết lượt hôm nay, máy chủ AI lỗi): chuyển sang bộ kế
+     * (như readerPM): Gemini ↔ Groq khi có khoá, rồi Hy-MT3 trên máy khi đã tải. Báo cho Sơn biết.
      */
     private boolean toHyMt(String why) {
-        if (mt instanceof HyMt) return false;
-        Models.Pack p = srv.models().get("hy-mt3");
-        if (p == null || !srv.models().ready(p.id)) return false;
-        try {
-            String gm = Json.str(opts, "gpuMode", Json.bool(opts, "gpu", true) ? "auto" : "off");
-            Models.Pack cuda = srv.models().get("llama-cuda");
-            File cudaDir = cuda != null && srv.models().ready(cuda.id) ? srv.models().dir(cuda) : null;
-            Mt old = mt;
-            mt = new HyMt(srv.models().file(p, p.param("model")), gm, cudaDir);
-            if (old != null) old.close();
-            trNote = "";
-            note(why + " · dịch bằng Hy-MT3 trên máy");
-            return true;
-        } catch (Exception e) {
-            return false;
+        if (mt != null) mtTried.add(mtId(mt));
+        Mt next = null;
+        String gk = Json.str(opts, "geminiKey", ""), qk = Json.str(opts, "groqKey", "");
+        if (!mtTried.contains("groq") && !qk.isEmpty() && !Groq.outToday()) next = new Groq(qk, Json.str(opts, "groqModel", ""));
+        else if (!mtTried.contains("gemini") && !gk.isEmpty()) next = new Gemini(gk);
+        else if (!mtTried.contains("hy-mt3")) {
+            Models.Pack p = srv.models().get("hy-mt3");
+            if (p != null && srv.models().ready(p.id)) {
+                try {
+                    String gm = Json.str(opts, "gpuMode", Json.bool(opts, "gpu", true) ? "auto" : "off");
+                    Models.Pack cuda = srv.models().get("llama-cuda");
+                    File cudaDir = cuda != null && srv.models().ready(cuda.id) ? srv.models().dir(cuda) : null;
+                    next = new HyMt(srv.models().file(p, p.param("model")), gm, cudaDir, Json.str(opts, "gpuCard", "auto"));
+                } catch (Exception e) {
+                    next = null;
+                }
+            }
         }
+        if (next == null) return false;
+        Mt old = mt;
+        mt = next;
+        if (old != null) old.close();
+        trNote = "";
+        note(why + " · dịch bằng " + next.name());
+        return true;
     }
 
     /** Chọn các câu dịch tiếp; rỗng khi nên chờ. Giữ khoá. */
@@ -825,7 +875,8 @@ public final class Session {
         if (SUBS.equals(mode)) sb.append("Dịch phụ đề có sẵn · ").append(n).append(" câu");
         else {
             if (!"auto".equals(heardLang)) sb.append("Nghe ").append(Langs.name(heardLang));
-            if (asr != null) sb.append(sb.length() > 0 ? " bằng " : "Nghe bằng ").append(para ? "Parakeet" : asrName());
+            if (asr != null) sb.append(sb.length() > 0 ? " bằng " : "Nghe bằng ").append(asrName());
+            if (denoiser != null) sb.append(" + lọc nhạc nền");
             if (sb.length() > 0) sb.append(" · ");
             sb.append("đã nghe ").append(clock(heard)).append(" · ").append(n).append(" câu");
         }
@@ -836,6 +887,7 @@ public final class Session {
             if (m instanceof HyMt && HyMt.secondsPerLine() > 0)
                 sb.append("\n").append(m.name()).append(String.format(Locale.ROOT, " · %.1f giây/câu", HyMt.secondsPerLine()));
             else if (m instanceof Gemini) sb.append("\n").append(((Gemini) m).usage());
+            else if (m instanceof Groq) sb.append("\n").append(m.name()).append(" · ").append(((Groq) m).usage());
             else if (m != null) sb.append("\nDịch bằng ").append(m.name());
         }
         return Json.of("id", id, "mode", mode, "text", sb.toString(), "error", error, "note", note,
@@ -846,8 +898,9 @@ public final class Session {
 
     /** Tên mô hình trong tên file .srt: sensevoice, parakeet, zipformer, server. */
     private String asrTag() {
-        if (para || "parakeet".equals(cacheAsr)) return "parakeet";
         if (asr != null) return asr.tag;
+        if ("parakeet".equals(cacheAsr)) return "parakeet";
+        if ("haas-ja".equals(cacheAsr)) return "haasja";
         if (asrChoice.startsWith("conn:")) return "server";
         String b = "auto".equals(asrChoice) ? "sensevoice" : asrChoice;
         int d = b.indexOf('-');

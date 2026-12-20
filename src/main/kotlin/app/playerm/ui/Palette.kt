@@ -84,7 +84,7 @@ private object FullWindowP : PopupPositionProvider {
     override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize) = IntOffset.Zero
 }
 
-private val ROW_H = 40.dp
+private val ROW_H = 48.dp
 private const val MAX_ROWS = 10
 
 @Composable
@@ -224,8 +224,8 @@ private fun PaletteRow(index: Int, r: PaletteItem, fq: String, onClick: () -> Un
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(highlight(r.title, fq), color = Pal.text, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (r.path.isNotEmpty()) Text(r.path, color = Pal.muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(highlight(r.title, fq), color = Pal.text, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (r.path.isNotEmpty()) Text(r.path, color = Pal.muted, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (r.hint.isNotEmpty()) Text(r.hint, color = Pal.muted, fontSize = 11.sp)
     }

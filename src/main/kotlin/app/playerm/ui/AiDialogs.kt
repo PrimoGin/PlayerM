@@ -178,7 +178,7 @@ private fun PackCard(p: PackRow, act: (String, String) -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    p.title + (when (p.kind) { "mt" -> " · dịch"; "runtime" -> " · tăng tốc"; else -> " · nghe" }) + (if (!p.builtIn) " · gói thêm" else ""),
+                    p.title + (when (p.kind) { "mt" -> " · dịch"; "runtime" -> " · tăng tốc"; "filter" -> " · lọc"; else -> " · nghe" }) + (if (!p.builtIn) " · gói thêm" else ""),
                     color = Pal.text, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                 )
                 Text(p.use, color = Pal.muted, fontSize = 11.sp)
@@ -327,36 +327,23 @@ fun AiSubPickDialog(app: AppState) {
     }
 }
 
-/** Chọn card đồ hoạ cho Hy-MT3 (3 chế độ) và hiện card SubAI thấy được. */
+/** Chọn card chạy Hy-MT3: Tự động, từng card SubAI thấy (ghi hãng), Chỉ CPU. */
 @Composable
 fun GpuChooser(app: AppState) {
     val ai = app.ai
-    var cards by remember { mutableStateOf("Đang dò card…") }
-    LaunchedEffect(Unit) {
-        cards = try {
-            val j = withContext(Dispatchers.IO) { SubAi.get("/gpu", 90) }
-            val a = j.optJSONArray("devices") ?: JSONArray()
-            val names = (0 until a.length()).map { a.getJSONObject(it).optString("name") }.distinct()
-            val run = j.optString("running")
-            (if (names.isEmpty()) "Không thấy card đồ hoạ nào (Hy-MT3 sẽ chạy bằng CPU)" else "Card: " + names.joinToString(", ")) +
-                if (run.isNotEmpty()) " · Hy-MT3 đang chạy bằng $run" else ""
-        } catch (ce: CancellationException) {
-            throw ce
-        } catch (e: Exception) {
-            "Chưa dò được card: ${e.message ?: e}"
-        }
-    }
+    LaunchedEffect(Unit) { ai.loadGpus() }
     Spacer(Modifier.height(8.dp))
-    Text("Card đồ hoạ cho Hy-MT3", color = Pal.text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        listOf("auto", "on", "off").forEach { k ->
-            RadioButton(ai.gpuMode == k, { ai.gpuMode = k; ai.changed() }, colors = RadioButtonDefaults.colors(selectedColor = Pal.accent, unselectedColor = Pal.muted))
-            Text(ai.gpuLabel(k), color = Pal.text, fontSize = 13.sp, modifier = Modifier.clickable { ai.gpuMode = k; ai.changed() }.padding(end = 12.dp))
+    Text("Card chạy Hy-MT3", color = Pal.text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+    val opts = listOf("auto" to ai.gpuLabel("auto")) + ai.gpus.map { it.name to ai.gpuChipLabel(it) } + listOf("cpu" to "Chỉ CPU")
+    opts.forEach { (k, label) ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            RadioButton(ai.gpuCard == k, { ai.gpuCard = k; ai.changed() }, colors = RadioButtonDefaults.colors(selectedColor = Pal.accent, unselectedColor = Pal.muted))
+            Text(label, color = Pal.text, fontSize = 13.sp, modifier = Modifier.clickable { ai.gpuCard = k; ai.changed() })
         }
     }
     NoteText(
-        "Tự động: có card thì dùng, lỗi thì chạy CPU. Chỉ dùng card: lỗi thì báo. Chỉ CPU: nhường card cho phim, game. " +
-            "Thứ tự thử: CUDA (gói \"Tăng tốc NVIDIA\", tải thêm) → Vulkan (có sẵn) → CPU. Nghe tiếng luôn chạy bằng CPU.",
+        "Tự động: card rời mạnh nhất (NVIDIA, AMD, Intel Arc), không có thì CPU. Card tích hợp (Intel Iris/UHD) chạy được nhưng chậm. " +
+            "Card NVIDIA chạy bằng CUDA nếu đã tải gói \"Tăng tốc NVIDIA\", không thì Vulkan. Nghe tiếng luôn chạy bằng CPU.",
     )
-    NoteText(cards, Pal.accent2)
+    if (ai.gpuRunning.isNotEmpty()) NoteText("Hy-MT3 đang chạy bằng ${ai.gpuRunning}", Pal.accent2)
 }

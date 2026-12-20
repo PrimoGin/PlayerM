@@ -33,6 +33,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -99,8 +100,16 @@ fun ContextMenuLayer(host: MenuHost, entries: () -> List<MenuEntry>) {
     if (!host.open) return
     val items = entries()
     val rects = remember(host.openedAt) { mutableStateMapOf<Int, Rect>() }
-    var openIdx by remember(host.openedAt) { mutableStateOf<Int?>(null) }
-    var rowTop by remember(host.openedAt) { mutableStateOf(0f) }
+    // menu con nhiều tầng: open[k] = hàng đang mở ở tầng k, tops[k] = toạ độ hàng đó
+    val open = remember(host.openedAt) { mutableStateListOf<Int>() }
+    val tops = remember(host.openedAt) { mutableStateListOf<Float>() }
+    // các tầng đang hiện: tầng 0 = menu chính, tầng k = menu con của hàng open[k-1]
+    val levels = ArrayList<List<MenuEntry>>()
+    levels += items
+    for (k in open.indices) {
+        val kids = levels.getOrNull(k)?.getOrNull(open[k])?.children ?: break
+        levels += kids
+    }
 
     Popup(
         popupPositionProvider = FullWindow,
@@ -127,59 +136,54 @@ fun ContextMenuLayer(host: MenuHost, entries: () -> List<MenuEntry>) {
             // Gần mép phải thì menu mở sang trái: đổi gốc phóng to cho đúng.
             val flipX = host.anchor.x > winW * 0.7f
             val px6 = with(androidx.compose.ui.platform.LocalDensity.current) { 6.dp.roundToPx() }
+            val shown = levels.size
+            SideEffect { rects.keys.filter { it >= shown }.forEach { rects.remove(it) } }
             Layout(
                 content = {
-                    key(host.openedAt) {
-                        MenuPanel(
-                            entries = items,
-                            appear = true,
-                            origin = TransformOrigin(if (flipX) 1f else 0f, 0f),
-                            slideFrom = 0f,
-                            openIdx = openIdx,
-                            onRowHover = { i, top ->
-                                if (items[i].children != null) {
-                                    openIdx = i
-                                    rowTop = top
-                                } else openIdx = null
-                            },
-                            onPick = { host.close(); it.action() },
-                            onRect = { rects[0] = it },
-                        )
-                    }
-                    val oi = openIdx
-                    val kids = oi?.let { items.getOrNull(it)?.children }
-                    if (kids != null) {
-                        key(host.openedAt, oi) {
+                    levels.forEachIndexed { level, list ->
+                        key(host.openedAt, level, if (level == 0) -1 else open.getOrNull(level - 1)) {
                             MenuPanel(
-                                entries = kids,
-                                appear = false,
-                                origin = TransformOrigin(0f, 0f),
-                                slideFrom = if (flipX) 8f else -8f,
-                                openIdx = null,
-                                onRowHover = { _, _ -> },
+                                entries = list,
+                                appear = level == 0,
+                                origin = TransformOrigin(if (flipX) 1f else 0f, 0f),
+                                slideFrom = if (level == 0) 0f else if (flipX) 8f else -8f,
+                                openIdx = open.getOrNull(level),
+                                onRowHover = { i, top ->
+                                    // bỏ các tầng sâu hơn tầng này
+                                    while (open.size > level) { open.removeAt(open.size - 1); tops.removeAt(tops.size - 1) }
+                                    if (list[i].children != null) {
+                                        open.add(i)
+                                        tops.add(top)
+                                    }
+                                },
                                 onPick = { host.close(); it.action() },
-                                onRect = { rects[1] = it },
+                                onRect = { rects[level] = it },
                             )
                         }
-                    } else SideEffect { rects.remove(1) }
+                    }
                 },
             ) { measurables, c ->
                 val loose = c.copy(minWidth = 0, minHeight = 0)
-                val main = measurables.getOrNull(0)?.measure(loose)
-                val sub = measurables.getOrNull(1)?.measure(loose)
+                val ps = measurables.map { it.measure(loose) }
                 layout(c.maxWidth, c.maxHeight) {
-                    if (main == null) return@layout
+                    if (ps.isEmpty()) return@layout
+                    val main = ps[0]
                     var mx = host.anchor.x
                     var my = host.anchor.y
                     if (mx + main.width > c.maxWidth) mx = (host.anchor.x - main.width).coerceAtLeast(0)
                     if (my + main.height > c.maxHeight) my = (c.maxHeight - main.height).coerceAtLeast(0)
                     main.place(mx, my)
-                    if (sub != null) {
-                        var sx = mx + main.width - px6
-                        if (sx + sub.width > c.maxWidth) sx = (mx - sub.width + px6).coerceAtLeast(0)
-                        var sy = rowTop.toInt() - px6
+                    var px = mx
+                    var pw = main.width
+                    for (k in 1 until ps.size) {
+                        val sub = ps[k]
+                        var sx = px + pw - px6
+                        if (sx + sub.width > c.maxWidth) sx = (px - sub.width + px6).coerceAtLeast(0)
+                        var sy = (tops.getOrNull(k - 1) ?: 0f).toInt() - px6
                         if (sy + sub.height > c.maxHeight) sy = (c.maxHeight - sub.height).coerceAtLeast(0)
                         sub.place(sx, sy)
+                        px = sx
+                        pw = sub.width
                     }
                 }
             }

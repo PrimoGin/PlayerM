@@ -35,7 +35,7 @@ kotlin {
     jvmToolchain(17)
 }
 
-// SubAI dùng API Java của sherpa-onnx v2.0.3 (Apache-2.0). CI lấy mã nguồn vào build/sherpa-java
+// SubAI dùng API Java của sherpa-onnx v2.0.4 (Apache-2.0). CI lấy mã nguồn vào build/sherpa-java
 // (git clone thưa, chỉ thư mục java-api) rồi biên dịch chung với PlayerM.
 sourceSets {
     main {

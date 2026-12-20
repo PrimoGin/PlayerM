@@ -177,6 +177,284 @@
       ]
     },
     {
+      "id": "haas-ja",
+      "title": "Haas-ja (tiếng Nhật)",
+      "kind": "asr",
+      "engine": "nemo_transducer",
+      "languages": [
+        "ja"
+      ],
+      "requires": [
+        "silero-vad"
+      ],
+      "louder": true,
+      "use": "nghe phim tiếng Nhật chính xác hơn SenseVoice; Tự chọn đổi sang khi phim là tiếng Nhật",
+      "license": "Apache-2.0 (Third Intelligence, Haas-ja-v1.0); bản int8 do sherpa-onnx chuyển",
+      "params": {
+        "encoder": "encoder.int8.onnx",
+        "decoder": "decoder.int8.onnx",
+        "joiner": "joiner.int8.onnx",
+        "tokens": "tokens.txt"
+      },
+      "files": [
+        {
+          "name": "tokens.txt",
+          "url": "https://github.com/PrimoGin/readerPM-Public-APK/releases/download/asr-models/haas-ja-tokens.txt",
+          "size": 28704,
+          "sha256": "ec78b13c5d9f156cf0d5fdbd6b5aec5785680f319c92630c11d5d11b14b83a84"
+        },
+        {
+          "name": "decoder.int8.onnx",
+          "url": "https://github.com/PrimoGin/readerPM-Public-APK/releases/download/asr-models/haas-ja-decoder.int8.onnx",
+          "size": 3999407,
+          "sha256": "908f927904f173b887df5c8b856a0111b813371f92971084ec8bc1eaff996dfa"
+        },
+        {
+          "name": "joiner.int8.onnx",
+          "url": "https://github.com/PrimoGin/readerPM-Public-APK/releases/download/asr-models/haas-ja-joiner.int8.onnx",
+          "size": 3057993,
+          "sha256": "bbd7583a0cad71cc5314d2076057cf7a36de62f9298f708211d9584a6dbbf196"
+        },
+        {
+          "name": "encoder.int8.onnx",
+          "url": "https://github.com/PrimoGin/readerPM-Public-APK/releases/download/asr-models/haas-ja-encoder.int8.onnx",
+          "size": 652283116,
+          "sha256": "3c9223f05eb8fb24901709c8b56cfe56459fa01f6702c824085ca16fd979e16f"
+        }
+      ]
+    },
+    {
+      "id": "qwen3-asr",
+      "title": "Qwen3-ASR 0.6B",
+      "kind": "asr",
+      "engine": "qwen3asr",
+      "languages": [],
+      "requires": [
+        "silero-vad"
+      ],
+      "use": "30 thứ tiếng (cả tiếng Việt) trong một mô hình, tự nhận tiếng, chịu nhạc nền · nặng, chậm hơn SenseVoice; chọn tay",
+      "license": "Apache-2.0 (Qwen, Alibaba); bản int8 do sherpa-onnx chuyển",
+      "params": {
+        "convFrontend": "conv_frontend.onnx",
+        "encoder": "encoder.int8.onnx",
+        "decoder": "decoder.int8.onnx",
+        "tokenizer": "tokenizer"
+      },
+      "files": [
+        {
+          "name": "tokenizer/merges.txt",
+          "url": "https://github.com/PrimoGin/readerPM-Public-APK/releases/download/asr-models/qwen3-asr-merges.txt",
+          "size": 1671853,
+          "sha256": "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5"
+        },
+        {
+          "name": "tokenizer/tokenizer_config.json",
+          "url": "https://github.com/PrimoGin/readerPM-Public-APK/releases/download/asr-models/qwen3-asr-tokenizer_config.json",
+          "size": 12487,
+          "sha256": "4942d005604266809309cabc9f4e9cb89ce855d59b14681fdc0e1cc62ea26c4c"
+        },
+        {
+          "name": "tokenizer/vocab.json",
+          "url": "https://github.com/PrimoGin/readerPM-Public-APK/releases/download/asr-models/qwen3-asr-vocab.json",
+          "size": 2776833,
+          "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+        },
+        {
+          "name": "conv_frontend.onnx",
+          "url": "https://github.com/PrimoGin/readerPM-Public-APK/releases/download/asr-models/qwen3-asr-conv_frontend.onnx",
+          "size": 44148281,
+          "sha256": "d22dc4423e0940e49884e903d2ea2f7e5567c14fc1aed97e4e26d6b8f208ef9e"
+        },
+        {
+          "name": "encoder.int8.onnx",
+          "url": "https://github.com/PrimoGin/readerPM-Public-APK/releases/download/asr-models/qwen3-asr-encoder.int8.onnx",
+          "size": 182491662,
+          "sha256": "60748d3e6744a57c9c91e1b17424a6c2990567e8adceb0783940c03ed98fa9d9"
+        },
+        {
+          "name": "decoder.int8.onnx",
+          "url": "https://github.com/PrimoGin/readerPM-Public-APK/releases/download/asr-models/qwen3-asr-decoder.int8.onnx",
+          "size": 755914231,
+          "sha256": "4f6885be5959ae26af3089d38ee7972c5fafbeeb1cf8d5e76eab6d8b61ca5771"
+        }
+      ]
+    },
+    {
+      "id": "moon-ja",
+      "title": "Moonshine tiếng Nhật",
+      "kind": "asr",
+      "engine": "moonshine",
+      "languages": [
+        "ja"
+      ],
+      "requires": [
+        "silero-vad"
+      ],
+      "use": "nghe nhanh tiếng Nhật khi xem trực tiếp (PikPak, phim mạng); phim trên máy và NAS vẫn nghe trước bằng mô hình chính xác hơn",
+      "license": "Moonshine Community License (Moonshine AI): dùng riêng, không thương mại",
+      "params": {
+        "encoder": "encoder_model.ort",
+        "mergedDecoder": "decoder_model_merged.ort",
+        "tokens": "tokens.txt"
+      },
+      "files": [
+        {
+          "name": "tokens.txt",
+          "url": "https://github.com/PrimoGin/readerPM-Public-APK/releases/download/asr-models/moonshine-ja-tokens.txt",
+          "size": 549350,
+          "sha256": "2870d843e14c1e187bf1913a521562a63b53933814bd7f2145120468f494a049"
+        },
+        {
+          "name": "encoder_model.ort",
+          "url": "https://github.com/PrimoGin/readerPM-Public-APK/releases/download/asr-models/moonshine-ja-encoder_model.ort",
+          "size": 13238184,
+          "sha256": "86ece73812604b9b5f1274b4d1e6eec0d783b96088ff46d49e30a53f881cad73"
+        },
+        {
+          "name": "decoder_model_merged.ort",
+          "url": "https://github.com/PrimoGin/readerPM-Public-APK/releases/download/asr-models/moonshine-ja-decoder_model_merged.ort",
+          "size": 58327272,
+          "sha256": "9fcd9b71323a496b307e20dd305c4e9a1b533c7bedd6e4f660e974967dd60bb6"
+        }
+      ]
+    },
+    {
+      "id": "moon-ko",
+      "title": "Moonshine tiếng Hàn",
+      "kind": "asr",
+      "engine": "moonshine",
+      "languages": [
+        "ko"
+      ],
+      "requires": [
+        "silero-vad"
+      ],
+      "use": "nghe nhanh tiếng Hàn khi xem trực tiếp (PikPak, phim mạng); phim trên máy và NAS vẫn nghe trước bằng mô hình chính xác hơn",
+      "license": "Moonshine Community License (Moonshine AI): dùng riêng, không thương mại",
+      "params": {
+        "encoder": "encoder_model.ort",
+        "mergedDecoder": "decoder_model_merged.ort",
+        "tokens": "tokens.txt"
+      },
+      "files": [
+        {
+          "name": "tokens.txt",
+          "url": "https://github.com/PrimoGin/readerPM-Public-APK/releases/download/asr-models/moonshine-ko-tokens.txt",
+          "size": 549350,
+          "sha256": "2870d843e14c1e187bf1913a521562a63b53933814bd7f2145120468f494a049"
+        },
+        {
+          "name": "encoder_model.ort",
+          "url": "https://github.com/PrimoGin/readerPM-Public-APK/releases/download/asr-models/moonshine-ko-encoder_model.ort",
+          "size": 13238176,
+          "sha256": "947260d46252f48eada86a34986b3f70c01d68a343959949a77375b94debd055"
+        },
+        {
+          "name": "decoder_model_merged.ort",
+          "url": "https://github.com/PrimoGin/readerPM-Public-APK/releases/download/asr-models/moonshine-ko-decoder_model_merged.ort",
+          "size": 58327336,
+          "sha256": "95aa9f2e764b80625d2889d6ec9f05c965808e540ac50c16abd10c7ea33fe44b"
+        }
+      ]
+    },
+    {
+      "id": "moon-zh",
+      "title": "Moonshine tiếng Trung",
+      "kind": "asr",
+      "engine": "moonshine",
+      "languages": [
+        "zh"
+      ],
+      "requires": [
+        "silero-vad"
+      ],
+      "use": "nghe nhanh tiếng Trung khi xem trực tiếp (PikPak, phim mạng); phim trên máy và NAS vẫn nghe trước bằng mô hình chính xác hơn",
+      "license": "Moonshine Community License (Moonshine AI): dùng riêng, không thương mại",
+      "params": {
+        "encoder": "encoder_model.ort",
+        "mergedDecoder": "decoder_model_merged.ort",
+        "tokens": "tokens.txt"
+      },
+      "files": [
+        {
+          "name": "tokens.txt",
+          "url": "https://github.com/PrimoGin/readerPM-Public-APK/releases/download/asr-models/moonshine-zh-tokens.txt",
+          "size": 549350,
+          "sha256": "2870d843e14c1e187bf1913a521562a63b53933814bd7f2145120468f494a049"
+        },
+        {
+          "name": "encoder_model.ort",
+          "url": "https://github.com/PrimoGin/readerPM-Public-APK/releases/download/asr-models/moonshine-zh-encoder_model.ort",
+          "size": 31326816,
+          "sha256": "c725a24b58595905921ea2a47e2bcf0f18c78f4d171d96136f2dcbc8c77a58a6"
+        },
+        {
+          "name": "decoder_model_merged.ort",
+          "url": "https://github.com/PrimoGin/readerPM-Public-APK/releases/download/asr-models/moonshine-zh-decoder_model_merged.ort",
+          "size": 109424520,
+          "sha256": "bf79fce626e123739ec37eceb2b2a010a93d720da266dd5d8ef9a47ef9a7dc36"
+        }
+      ]
+    },
+    {
+      "id": "moon-vi",
+      "title": "Moonshine tiếng Việt",
+      "kind": "asr",
+      "engine": "moonshine",
+      "languages": [
+        "vi"
+      ],
+      "requires": [
+        "silero-vad"
+      ],
+      "use": "nghe nhanh tiếng Việt khi xem trực tiếp (PikPak, phim mạng); phim trên máy và NAS vẫn nghe trước bằng mô hình chính xác hơn",
+      "license": "Moonshine Community License (Moonshine AI): dùng riêng, không thương mại",
+      "params": {
+        "encoder": "encoder_model.ort",
+        "mergedDecoder": "decoder_model_merged.ort",
+        "tokens": "tokens.txt"
+      },
+      "files": [
+        {
+          "name": "tokens.txt",
+          "url": "https://github.com/PrimoGin/readerPM-Public-APK/releases/download/asr-models/moonshine-vi-tokens.txt",
+          "size": 549350,
+          "sha256": "2870d843e14c1e187bf1913a521562a63b53933814bd7f2145120468f494a049"
+        },
+        {
+          "name": "encoder_model.ort",
+          "url": "https://github.com/PrimoGin/readerPM-Public-APK/releases/download/asr-models/moonshine-vi-encoder_model.ort",
+          "size": 31326816,
+          "sha256": "5a63cf0e248ef463776fbad50784813b4185eb73136f1fb062c5722e667130dc"
+        },
+        {
+          "name": "decoder_model_merged.ort",
+          "url": "https://github.com/PrimoGin/readerPM-Public-APK/releases/download/asr-models/moonshine-vi-decoder_model_merged.ort",
+          "size": 109424520,
+          "sha256": "0a4f007e9d585348d94124d8de47f7aefbc3e2d3fa44152646af7b94c639770d"
+        }
+      ]
+    },
+    {
+      "id": "denoise",
+      "title": "DPDFNet (lọc nhạc nền)",
+      "kind": "filter",
+      "engine": "dpdfnet",
+      "use": "lọc tiếng ồn, nhạc nền khỏi lời nói trước khi nghe (bật/tắt trong bảng Phụ đề AI)",
+      "license": "Apache-2.0 (Ceva, DPDFNet)",
+      "params": {
+        "model": "dpdfnet2.onnx"
+      },
+      "files": [
+        {
+          "name": "dpdfnet2.onnx",
+          "url": "https://github.com/PrimoGin/readerPM-Public-APK/releases/download/asr-models/dpdfnet2.onnx",
+          "size": 10249356,
+          "sha256": "ce35d6025fc71df0ef10d1540e1b7916837bbfe5f6896deb744508d2cad487a9"
+        }
+      ]
+    },
+    {
       "id": "hy-mt3",
       "title": "Hy-MT3 1.8B",
       "kind": "mt",

@@ -85,6 +85,19 @@ public abstract class Asr {
                             .setLanguage(this.language)
                             .setInverseTextNormalization(true).build());
                     break;
+                case "qwen3asr":
+                    // Qwen3-ASR: tokenizer là thư mục (merges.txt, vocab.json, tokenizer_config.json), không có tokens.txt
+                    mc.setQwen3Asr(com.k2fsa.sherpa.onnx.OfflineQwen3AsrModelConfig.builder()
+                            .setConvFrontend(path(models, p, "convFrontend"))
+                            .setEncoder(path(models, p, "encoder"))
+                            .setDecoder(path(models, p, "decoder"))
+                            .setTokenizer(dirPath(models, p, "tokenizer")).build());
+                    break;
+                case "moonshine":
+                    mc.setMoonshine(com.k2fsa.sherpa.onnx.OfflineMoonshineModelConfig.builder()
+                            .setEncoder(path(models, p, "encoder"))
+                            .setMergedDecoder(path(models, p, "mergedDecoder")).build());
+                    break;
                 case "transducer":
                 case "nemo_transducer":
                     mc.setTransducer(OfflineTransducerModelConfig.builder()
@@ -96,7 +109,7 @@ public abstract class Asr {
                 default:
                     throw new IOException("chưa biết kiểu mô hình \"" + eng + "\" của gói " + p.title);
             }
-            mc.setTokens(path(models, p, "tokens"));
+            mc.setTokens(p.param("tokens").isEmpty() ? "" : path(models, p, "tokens"));
             mc.setNumThreads(threads());
             mc.setDebug(false);
             mc.setProvider("cpu");
@@ -113,6 +126,9 @@ public abstract class Asr {
 
         private static String tagOf(Models.Pack p) {
             String id = p.id.toLowerCase(Locale.ROOT);
+            if (id.equals("haas-ja")) return "haasja";
+            if (id.equals("qwen3-asr")) return "qwen3asr";
+            if (id.startsWith("moon-")) return "moonshine";
             int dash = id.indexOf('-');
             return dash > 0 ? id.substring(0, dash) : id;
         }
@@ -123,6 +139,12 @@ public abstract class Asr {
             java.io.File f = models.file(p, name);
             if (!f.isFile()) throw new IOException("chưa tải xong " + p.title + " (" + name + ")");
             return f.getAbsolutePath();
+        }
+
+        private static String dirPath(Models models, Models.Pack p, String key) throws IOException {
+            java.io.File d = models.file(p, p.param(key));
+            if (!d.isDirectory()) throw new IOException("chưa tải xong " + p.title + " (" + p.param(key) + ")");
+            return d.getAbsolutePath();
         }
 
         public String language() { return language; }
@@ -177,6 +199,40 @@ public abstract class Asr {
         if (s.isEmpty()) return s;
         int cp = s.codePointAt(0);
         return new String(Character.toChars(Character.toUpperCase(cp))) + s.substring(Character.charCount(cp));
+    }
+
+    // ------------------------------------------------------------------ lọc nhạc nền
+
+    /** DPDFNet: lọc tiếng ồn, nhạc nền khỏi từng câu trước khi nghe (theo readerPM). Lỗi thì trả câu như cũ. */
+    public static final class Denoiser {
+        private final com.k2fsa.sherpa.onnx.OfflineSpeechDenoiser d;
+
+        public Denoiser(java.io.File model) throws IOException {
+            loadNative();
+            if (!model.isFile()) throw new IOException("chưa tải DPDFNet");
+            try {
+                d = new com.k2fsa.sherpa.onnx.OfflineSpeechDenoiser(com.k2fsa.sherpa.onnx.OfflineSpeechDenoiserConfig.builder()
+                        .setModel(com.k2fsa.sherpa.onnx.OfflineSpeechDenoiserModelConfig.builder()
+                                .setDpdfnet(com.k2fsa.sherpa.onnx.OfflineSpeechDenoiserDpdfNetModelConfig.builder()
+                                        .setModel(model.getAbsolutePath()).build())
+                                .setNumThreads(1).setDebug(false).setProvider("cpu").build())
+                        .build());
+            } catch (Throwable e) {
+                throw new IOException("không mở được DPDFNet: " + e.getMessage());
+            }
+        }
+
+        public float[] clean(float[] x) {
+            try {
+                com.k2fsa.sherpa.onnx.DenoisedAudio a = d.run(x, Audio.RATE);
+                float[] y = a.getSamples();
+                return y != null && y.length > 0 && a.getSampleRate() == Audio.RATE ? y : x;
+            } catch (Throwable e) {
+                return x;
+            }
+        }
+
+        public void release() { try { d.release(); } catch (Throwable ignored) { } }
     }
 
     // ------------------------------------------------------------------ máy chủ AI

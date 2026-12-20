@@ -30,6 +30,7 @@ import androidx.compose.material.Slider
 import androidx.compose.material.SliderDefaults
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -112,6 +113,14 @@ fun PlayerPane(app: AppState, player: VideoPlayer, actions: Actions, modifier: M
                             if (ev.type == PointerEventType.Move || ev.type == PointerEventType.Press || ev.type == PointerEventType.Scroll) {
                                 app.lastMove = System.currentTimeMillis()
                             }
+                            // cuộn chuột trên hình: lên = to hơn, xuống = nhỏ hơn (mỗi nấc 5%)
+                            if (ev.type == PointerEventType.Scroll && app.current != null) {
+                                val dy = ev.changes.firstOrNull()?.scrollDelta?.y ?: 0f
+                                if (dy != 0f) {
+                                    actions.volume(if (dy < 0) 5 else -5)
+                                    ev.changes.forEach { it.consume() }
+                                }
+                            }
                         }
                     }
                 },
@@ -177,7 +186,17 @@ fun PlayerPane(app: AppState, player: VideoPlayer, actions: Actions, modifier: M
                 }
             } else {
                 val comp = player.component
-                if (comp != null) SwingPanel(background = Color.Black, factory = { comp }, modifier = Modifier.fillMaxSize())
+                if (comp != null) {
+                    // cách vẽ native: cuộn chuột trên hình VLC cũng đổi âm lượng
+                    DisposableEffect(comp) {
+                        val l = java.awt.event.MouseWheelListener { e ->
+                            if (app.current != null) actions.volume(if (e.wheelRotation < 0) 5 else -5)
+                        }
+                        comp.videoSurfaceComponent().addMouseWheelListener(l)
+                        onDispose { comp.videoSurfaceComponent().removeMouseWheelListener(l) }
+                    }
+                    SwingPanel(background = Color.Black, factory = { comp }, modifier = Modifier.fillMaxSize())
+                }
             }
         }
 

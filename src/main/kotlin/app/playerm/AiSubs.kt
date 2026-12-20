@@ -42,13 +42,53 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
     /** both = gốc trên, dịch dưới · trTop = dịch trên, gốc dưới · tr = chỉ bản dịch · orig = chỉ tiếng gốc. */
     var show by mutableStateOf(Settings.string("aiShow").ifEmpty { "both" })
     var waitOnSeek by mutableStateOf(Settings.string("aiWait") == "1")
-    /** Card đồ hoạ cho Hy-MT3: auto = có thì dùng, lỗi thì CPU · on = chỉ card · off = chỉ CPU. */
-    var gpuMode by mutableStateOf(
-        when (val g = Settings.string("aiGpuMode")) {
-            "auto", "on", "off" -> g
-            else -> if (Settings.string("aiGpu") == "0") "off" else "auto"
-        },
+    /** Card chạy Hy-MT3: "auto" (card rời mạnh nhất, không có thì CPU), "cpu", hoặc tên card (llama-server báo). */
+    var gpuCard by mutableStateOf(
+        Settings.string("aiGpuCard").ifEmpty { if (Settings.string("aiGpuMode") == "off" || Settings.string("aiGpu") == "0") "cpu" else "auto" },
     )
+    /** Lọc nhạc nền bằng DPDFNet trước khi nghe (khi đã tải). */
+    var denoise by mutableStateOf(Settings.string("aiDenoise") != "0")
+
+    /** Card SubAI thấy (tải một lần khi mở bảng / trang mô hình). */
+    data class Gpu(val name: String, val vendor: String, val mib: Long, val discrete: Boolean)
+    var gpus by mutableStateOf<List<Gpu>>(emptyList())
+    var gpuAuto by mutableStateOf("")
+    var gpuRunning by mutableStateOf("")
+    var cudaReady by mutableStateOf(false)
+    private var gpusLoaded = false
+
+    /** Hỏi SubAI danh sách card (chạy nền; lần đầu mất vài giây vì llama-server dò card). */
+    suspend fun loadGpus(force: Boolean = false) {
+        if (gpusLoaded && !force) return
+        try {
+            val j = withContext(Dispatchers.IO) { SubAi.get("/gpu", 90) }
+            val a = j.optJSONArray("devices") ?: JSONArray()
+            gpus = (0 until a.length()).map { i ->
+                val o = a.getJSONObject(i)
+                Gpu(o.optString("name"), o.optString("vendor"), o.optLong("mib"), o.optBoolean("discrete"))
+            }
+            gpuAuto = j.optString("auto")
+            gpuRunning = j.optString("running")
+            cudaReady = j.optBoolean("cuda")
+            gpusLoaded = true
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            gpuRunning = ""
+        }
+    }
+
+    fun gpuLabel(id: String = gpuCard): String = when (id) {
+        "auto" -> "Tự động" + if (gpuAuto.isNotEmpty()) " ($gpuAuto)" else ""
+        "cpu" -> "Chỉ CPU"
+        else -> id
+    }
+
+    fun gpuChipLabel(g: Gpu): String {
+        val mem = if (g.discrete) " · " + (if (g.mib >= 1024) "${(g.mib + 512) / 1024} GB" else "${g.mib} MB") else ""
+        return "${g.vendor}: ${g.name.removePrefix("NVIDIA ").removePrefix("AMD ").removePrefix("Intel(R) ")}$mem"
+    }
+
     /** Nguồn phụ đề cho kiểu subs: "embedded:N" hoặc đường dẫn file. */
     var subSource = ""
 
@@ -78,7 +118,8 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
         Settings.putString("aiTranslator", translator)
         Settings.putString("aiShow", show)
         Settings.putString("aiWait", if (waitOnSeek) "1" else "0")
-        Settings.putString("aiGpuMode", gpuMode)
+        Settings.putString("aiGpuCard", gpuCard)
+        Settings.putString("aiDenoise", if (denoise) "1" else "0")
     }
 
     /** Đổi lựa chọn: lưu, và mở lại phiên nếu đang chạy. */
@@ -98,6 +139,7 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
         }
         app.aiOn = true
         restart()
+        scope.launch { loadGpus() }
     }
 
     fun off() {
@@ -177,7 +219,9 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
             .put("asr", asr)
             .put("target", target)
             .put("translator", translator)
-            .put("gpuMode", gpuMode)
+            .put("gpuMode", if (gpuCard == "cpu") "off" else "auto")
+            .put("gpuCard", gpuCard)
+            .put("denoise", denoise)
             .put("leadMinutes", 15)
         val url = src.playUrl(e)
         o.put("url", url)
@@ -189,7 +233,12 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
         }
         // file trên máy và NAS: đọc trước cả phim; PikPak: đi trước 15 phút
         o.put("localFile", e.src != "pk")
-        if (translator == "gemini" && target.isNotEmpty()) o.put("geminiKey", Settings.secret("gemini"))
+        // khoá gửi theo phiên (SubAI không lưu): bộ dịch chọn hết lượt / thiếu khoá thì SubAI chuyển sang bộ kia
+        if (target.isNotEmpty()) {
+            o.put("geminiKey", Settings.secret("gemini"))
+            o.put("groqKey", Settings.secret("groq"))
+            o.put("groqModel", Settings.string("groqModel"))
+        }
         if (mode == "subs") {
             if (subSource.isEmpty()) throw IllegalStateException("chưa chọn phụ đề để dịch")
             o.put("subSource", subSource)
@@ -353,9 +402,12 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
     // ------------------------------------------------------------------ tên để hiện
 
     fun asrLabel(id: String = asr): String = when {
-        id == "auto" -> "Tự chọn (SenseVoice, tự chuyển Parakeet)"
+        id == "auto" -> "Tự chọn (SenseVoice, rồi Parakeet / Haas-ja / Moonshine theo tiếng phim)"
         id == "parakeet" -> "Parakeet (tiếng châu Âu)"
         id == "zipformer-vi" -> "Zipformer tiếng Việt"
+        id == "haas-ja" -> "Haas-ja (tiếng Nhật)"
+        id == "qwen3-asr" -> "Qwen3-ASR (30 tiếng)"
+        id.startsWith("moon-") -> "Moonshine " + id.removePrefix("moon-")
         id == "sensevoice" -> "SenseVoice"
         id.startsWith("conn:") -> SubAi.conns().firstOrNull { "conn:" + it.id == id }?.title ?: id
         else -> id
@@ -363,6 +415,7 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
 
     fun mtLabel(id: String = translator): String = when {
         id == "gemini" -> "Gemini"
+        id == "groq" -> "Groq"
         id == "hy-mt3" -> "Hy-MT3 trên máy"
         id.startsWith("conn:") -> SubAi.conns().firstOrNull { "conn:" + it.id == id }?.title ?: id
         else -> id
@@ -388,12 +441,6 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
         "vi" -> "tiếng Việt"; "fr" -> "tiếng Pháp"; "de" -> "tiếng Đức"; "es" -> "tiếng Tây Ban Nha"; "ru" -> "tiếng Nga"
         "it" -> "tiếng Ý"; "pt" -> "tiếng Bồ Đào Nha"
         else -> l
-    }
-
-    fun gpuLabel(id: String = gpuMode): String = when (id) {
-        "on" -> "Chỉ dùng card"
-        "off" -> "Chỉ CPU"
-        else -> "Tự động"
     }
 
     fun showLabel(id: String = show): String = when (id) {

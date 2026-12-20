@@ -172,11 +172,19 @@ public final class Models {
         return true;
     }
 
-    public long onDisk(Pack p) {
+    public long onDisk(Pack p) { return size(dir(p)); }
+
+    private static long size(File d) {
         long n = 0;
-        File[] fs = dir(p).listFiles();
-        if (fs != null) for (File f : fs) n += f.length();
+        File[] fs = d.listFiles();
+        if (fs != null) for (File f : fs) n += f.isDirectory() ? size(f) : f.length();
         return n;
+    }
+
+    private static void wipe(File d) {
+        File[] fs = d.listFiles();
+        if (fs != null) for (File f : fs) { if (f.isDirectory()) wipe(f); else f.delete(); }
+        d.delete();
     }
 
     public long transferSize(Pack p) {
@@ -228,9 +236,7 @@ public final class Models {
         cancel(id);
         Pack p = get(id);
         if (p == null) return;
-        File[] fs = dir(p).listFiles();
-        if (fs != null) for (File f : fs) f.delete();
-        dir(p).delete();
+        wipe(dir(p));
         synchronized (this) { jobs.remove(id); }
     }
 
@@ -291,6 +297,9 @@ public final class Models {
 
     private void fetch(Pack p, Part f, Job job, long base) throws Exception {
         File out = file(p, f.name);
+        if (!out.getCanonicalPath().startsWith(dir(p).getCanonicalPath() + File.separator))
+            throw new IOException("tên file lạ trong gói: " + f.name);
+        out.getParentFile().mkdirs();
         File unzipped = new File(out.getPath() + ".unzipped");
         if (f.unzip && unzipped.isFile()) return;
         if (out.isFile() && (f.size >= 0 ? out.length() == f.size : new File(out.getPath() + ".ok").isFile())) return;

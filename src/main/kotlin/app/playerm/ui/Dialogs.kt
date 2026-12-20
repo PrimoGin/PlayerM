@@ -66,6 +66,7 @@ sealed class Dlg {
     object Folders : Dlg()
     object Models : Dlg()
     object Gemini : Dlg()
+    object Groq : Dlg()
     object Prefs : Dlg()
     object AiSubPick : Dlg()
     object AiPanel : Dlg()
@@ -82,6 +83,7 @@ fun AppDialogs(app: AppState) {
         Dlg.Folders -> FoldersDialog(app)
         Dlg.Models -> ModelsDialog(app)
         Dlg.Gemini -> GeminiDialog(app)
+        Dlg.Groq -> GroqDialog(app)
         Dlg.Prefs -> PrefsDialog(app)
         Dlg.AiSubPick -> AiSubPickDialog(app)
         Dlg.AiPanel -> PmDialog("Phụ đề AI", 470.dp, 700.dp, { app.dialog = null }) { AiPanel(app, app.actions) { app.dialog = null } }
@@ -542,6 +544,66 @@ private fun GeminiDialog(app: AppState) {
                 has = true
                 app.dialog = null
             }, primary = true, enabled = key.isNotBlank())
+        }
+    }
+}
+
+// ------------------------------------------------------------------ Khoá Groq
+
+@Composable
+private fun GroqDialog(app: AppState) {
+    var key by remember { mutableStateOf("") }
+    var has by remember { mutableStateOf(Settings.secret("groq").isNotEmpty()) }
+    var model by remember { mutableStateOf(Settings.string("groqModel")) }
+    var models by remember { mutableStateOf<List<String>>(emptyList()) }
+    var info by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    PmDialog("Khoá Groq", 520.dp, 560.dp, { app.dialog = null }) {
+        NoteText(if (has) "Đã có khoá. Nhập khoá mới để thay." else "Chưa có khoá.", if (has) Pal.ok else Pal.muted)
+        LabeledField("Khoá API Groq (console.groq.com)", key, { key = it }, password = true)
+        LabeledField("Mô hình", model, { model = it }, placeholder = "openai/gpt-oss-120b (mặc định)")
+        if (models.isNotEmpty()) {
+            Text("Groq cho dùng (bấm để chọn):", color = Pal.muted, fontSize = 12.sp)
+            models.take(40).forEach { m ->
+                Text(m, color = if (m == model) Pal.accent2 else Pal.text, fontSize = 12.sp,
+                    modifier = Modifier.fillMaxWidth().clickable { model = m }.padding(vertical = 3.dp, horizontal = 6.dp))
+            }
+        }
+        NoteText("Khoá chỉ lưu trên máy này, mã hoá bằng Windows (DPAPI). Groq dịch qua mạng, miễn phí theo hạn mức của khoá. " +
+            "Chọn Groq làm bộ dịch, hoặc để nó thay Gemini khi Gemini hết lượt (và ngược lại).")
+        if (info.isNotEmpty()) NoteText(info, if (info.startsWith("Lỗi")) Pal.accent else Pal.ok)
+        ButtonRow {
+            if (has) PmButton("Xoá khoá", {
+                Settings.putSecret("groq", "")
+                app.dialog = null
+            })
+            PmButton(if (busy) "Đang thử…" else "Kiểm tra", {
+                val k = key.trim().ifEmpty { Settings.secret("groq") }
+                busy = true
+                info = ""
+                scope.launch {
+                    info = try {
+                        val r = withContext(Dispatchers.IO) { SubAi.post("/groq/check", JSONObject().put("key", k), 60) }
+                        val a = r.optJSONArray("models")
+                        models = if (a == null) emptyList() else (0 until a.length()).map { a.optString(it) }
+                        "Dùng được · ${models.size} mô hình · " + r.optString("usage")
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (e: Exception) {
+                        "Lỗi: ${e.message ?: e}"
+                    }
+                    busy = false
+                }
+            }, enabled = !busy && (key.isNotBlank() || has))
+            PmButton("Đóng", { app.dialog = null })
+            PmButton("Lưu", {
+                if (key.isNotBlank()) Settings.putSecret("groq", key.trim())
+                Settings.putString("groqModel", model.trim())
+                has = has || key.isNotBlank()
+                app.dialog = null
+                app.ai.changed()
+            }, primary = true, enabled = key.isNotBlank() || has)
         }
     }
 }

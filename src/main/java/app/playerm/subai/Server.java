@@ -55,6 +55,7 @@ public final class Server {
         data.mkdirs();
         Log.init(data);
         Gemini.init(data);
+        Groq.init(data);
         models = new Models(data);
         byte[] b = new byte[18];
         new SecureRandom().nextBytes(b);
@@ -194,16 +195,22 @@ public final class Server {
                         "llamaCpu", Tools.llamaServer(false) != null, "llamaGpu", Tools.llamaServer(true) != null,
                         "device", HyMt.device());
             case "/gpu": {
-                // card đồ hoạ thấy được (bản Vulkan đi kèm, hoặc CUDA nếu đã tải): để trang mô hình hiện tên card
+                // card đồ hoạ thấy được, theo bản Vulkan đi kèm (đủ mọi hãng) và bản CUDA nếu đã tải (chỉ NVIDIA)
                 List<Object> out = new ArrayList<>();
                 Models.Pack cuda = models.get("llama-cuda");
                 File cexe = cuda != null && models.ready(cuda.id) ? new File(models.dir(cuda), Tools.exe("llama-server")) : null;
-                for (File exe : new File[]{cexe, Tools.llamaServer(true)}) {
+                java.util.Set<String> seen = new java.util.HashSet<>();
+                for (File exe : new File[]{Tools.llamaServer(true), cexe}) {
                     if (exe == null || !exe.isFile()) continue;
-                    String[] d = HyMt.bestDevice(exe);
-                    if (d != null) out.add(Json.of("id", d[0], "name", d[1]));
+                    for (HyMt.Dev d : HyMt.listDevices(exe)) {
+                        if (!seen.add(d.name)) continue;
+                        out.add(Json.of("name", d.name, "mib", d.mib, "vendor", HyMt.vendor(d.name),
+                                "discrete", HyMt.rank(d.name) >= 3, "id", d.id));
+                    }
                 }
-                return Json.of("devices", out, "running", HyMt.device());
+                String[] best = Tools.llamaServer(true) == null ? null : HyMt.pickDevice(Tools.llamaServer(true), "auto");
+                return Json.of("devices", out, "running", HyMt.device(), "auto", best == null ? "" : best[1],
+                        "cuda", cexe != null);
             }
             case "/models":
                 return Json.of("packs", models.describe(), "folder", models.root().getAbsolutePath());
@@ -226,6 +233,10 @@ public final class Server {
                 Gemini g = new Gemini(need(b, "key"));
                 String chain = g.pickModel();
                 return Json.of("ok", true, "chain", chain, "usage", g.usage());
+            }
+            case "/groq/check": {
+                List<String> ms = Groq.models(need(b, "key"));
+                return Json.of("ok", true, "models", ms, "usage", new Groq("", "").usage());
             }
             case "/gemini/usage":
                 return Json.of("usage", new Gemini(Json.str(b, "key", q.getOrDefault("key", ""))).usage());

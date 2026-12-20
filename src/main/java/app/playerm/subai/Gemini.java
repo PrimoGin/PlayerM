@@ -283,9 +283,10 @@ public final class Gemini implements Mt {
         }
     }
 
-    private static String request(List<Item> context, List<String> lines, String target) {
+    /** Lời dặn chung cho mọi mô hình dịch qua mạng (Gemini, Groq). */
+    static String system(String target) {
         String lang = "en".equals(target) ? "English" : "Vietnamese";
-        String sys = "You translate film subtitles into natural, spoken " + lang + ". "
+        return "You translate film subtitles into natural, spoken " + lang + ". "
                 + "The input is JSON: \"context\" holds earlier lines with their translations (for reference only, "
                 + "do not return them) and \"lines\" holds the lines to translate, each with an index i. "
                 + "The lines come from automatic speech recognition and may contain mistakes or cut sentences: "
@@ -294,6 +295,10 @@ public final class Gemini implements Mt {
                 + ("vi".equals(target) ? ", and pick Vietnamese pronouns that fit the speakers when the context shows them" : "")
                 + ". Return a JSON array with exactly one object {\"i\": index, \"t\": translation} for every input line, "
                 + "in the same order, and nothing else.";
+    }
+
+    /** Dữ liệu gửi đi: câu trước (ngữ cảnh) và câu cần dịch, dạng JSON. */
+    static String input(List<Item> context, List<String> lines) {
         List<Object> ctx = new ArrayList<>();
         for (Item it : context) {
             Map<String, Object> o = Json.of("text", it.text);
@@ -302,7 +307,12 @@ public final class Gemini implements Mt {
         }
         List<Object> ls = new ArrayList<>();
         for (int i = 0; i < lines.size(); i++) ls.add(Json.of("i", i, "text", lines.get(i)));
-        String in = Json.write(Json.of("context", ctx, "lines", ls));
+        return Json.write(Json.of("context", ctx, "lines", ls));
+    }
+
+    private static String request(List<Item> context, List<String> lines, String target) {
+        String sys = system(target);
+        String in = input(context, lines);
         Map<String, Object> item = Json.of("type", "OBJECT",
                 "properties", Json.of("i", Json.of("type", "INTEGER"), "t", Json.of("type", "STRING")),
                 "required", List.of("i", "t"));

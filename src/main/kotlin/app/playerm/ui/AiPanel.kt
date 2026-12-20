@@ -64,6 +64,8 @@ fun AiPanel(app: AppState, actions: Actions, onClose: () -> Unit) {
     var subAiErr by remember { mutableStateOf("") }
     var tick by remember { mutableStateOf(0) }
     val hasKey = remember(tick) { Settings.secret("gemini").isNotEmpty() }
+    val hasGroq = remember(tick) { Settings.secret("groq").isNotEmpty() }
+    LaunchedEffect(Unit) { ai.loadGpus() }
     val conns = remember(tick) { SubAi.conns() }
 
     LaunchedEffect(tick) {
@@ -125,7 +127,10 @@ fun AiPanel(app: AppState, actions: Actions, onClose: () -> Unit) {
             if (ai.mode == "hear") {
                 Section("Mô hình nghe")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("auto" to "Tự chọn", "sensevoice" to "SenseVoice", "parakeet" to "Parakeet", "zipformer-vi" to "Zipformer tiếng Việt").forEach { (id, label) ->
+                    listOf(
+                        "auto" to "Tự chọn", "sensevoice" to "SenseVoice", "parakeet" to "Parakeet", "haas-ja" to "Haas-ja (Nhật)",
+                        "qwen3-asr" to "Qwen3-ASR", "zipformer-vi" to "Zipformer tiếng Việt",
+                    ).forEach { (id, label) ->
                         val packId = if (id == "auto") "sensevoice" else id
                         Chip(label, ai.asr == id, dot = packs[packId]?.first == false) { ai.asr = id; ai.changed() }
                     }
@@ -135,7 +140,9 @@ fun AiPanel(app: AppState, actions: Actions, onClose: () -> Unit) {
                 }
                 Hint(
                     when (ai.asr) {
-                        "auto" -> "SenseVoice nghe Trung, Anh, Nhật, Hàn, Quảng Đông; phim tiếng châu Âu thì tự chuyển Parakeet (nếu đã tải)."
+                        "auto" -> "SenseVoice nhận tiếng phim, rồi tự chuyển: Parakeet (Anh, châu Âu), Haas-ja (Nhật), Moonshine (Nhật, Hàn, Trung, Việt khi xem PikPak) nếu đã tải."
+                        "haas-ja" -> "Haas-ja: chỉ tiếng Nhật, chính xác hơn SenseVoice."
+                        "qwen3-asr" -> "Qwen3-ASR: 30 thứ tiếng kể cả tiếng Việt, chịu nhạc nền, chậm hơn."
                         "parakeet" -> "Parakeet: tiếng Anh và 24 tiếng châu Âu, chính xác hơn, chậm hơn."
                         "zipformer-vi" -> "Zipformer: chỉ phim nói tiếng Việt."
                         "sensevoice" -> "SenseVoice: không tự chuyển sang Parakeet."
@@ -144,6 +151,25 @@ fun AiPanel(app: AppState, actions: Actions, onClose: () -> Unit) {
                 )
                 val need = if (ai.asr.startsWith("conn:")) null else if (ai.asr == "auto") "sensevoice" else ai.asr
                 if (need != null) NeedPack(need, packs, ::download)
+                if (ai.asr == "auto") {
+                    val extra = listOf("parakeet", "haas-ja").filter { packs[it]?.first == false }
+                    if (extra.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+                        Text("Nên tải thêm: " + extra.joinToString(", ") { ai.asrLabel(it) }, color = Pal.muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                        PmButton("Mô hình…", { onClose(); app.dialog = Dlg.Models })
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Lọc nhạc nền (DPDFNet)", color = Pal.text, fontSize = 13.sp)
+                        Text(
+                            if (packs["denoise"]?.first == false) "Chưa tải (10 MB) · lọc tiếng ồn, nhạc trước khi nghe" else "Lọc tiếng ồn, nhạc nền trước khi nghe",
+                            color = Pal.muted, fontSize = 11.sp,
+                        )
+                    }
+                    if (packs["denoise"]?.first == false) PmButton("Tải", { download("denoise") })
+                    else Toggle(ai.denoise) { ai.denoise = !ai.denoise; ai.changed() }
+                }
             }
 
             // ---- dịch
@@ -157,6 +183,7 @@ fun AiPanel(app: AppState, actions: Actions, onClose: () -> Unit) {
                 Section("Bộ dịch")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Chip("Gemini (mạng)", ai.translator == "gemini", dot = !hasKey) { ai.translator = "gemini"; ai.changed() }
+                    Chip("Groq (mạng)", ai.translator == "groq", dot = !hasGroq) { ai.translator = "groq"; ai.changed() }
                     Chip("Hy-MT3 (trên máy)", ai.translator == "hy-mt3", dot = packs["hy-mt3"]?.first == false) { ai.translator = "hy-mt3"; ai.changed() }
                     conns.filter { it.kind == "mt" }.forEach { c ->
                         Chip(c.title, ai.translator == "conn:" + c.id) { ai.translator = "conn:" + c.id; ai.changed() }
@@ -167,15 +194,24 @@ fun AiPanel(app: AppState, actions: Actions, onClose: () -> Unit) {
                         Text("Chưa có khoá Gemini", color = Pal.accent, fontSize = 11.sp, modifier = Modifier.weight(1f))
                         PmButton("Nhập khoá", { app.dialog = Dlg.Gemini; tick++ })
                     }
-                    ai.translator == "gemini" -> Hint("Gemini miễn phí theo khoá AI Studio, tự đổi mô hình khi hết lượt trong ngày.")
+                    ai.translator == "gemini" -> Hint("Gemini miễn phí theo khoá AI Studio, tự đổi mô hình khi hết lượt trong ngày; hết hẳn thì sang Groq (nếu có khoá), rồi Hy-MT3.")
+                    ai.translator == "groq" && !hasGroq -> Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+                        Text("Chưa có khoá Groq", color = Pal.accent, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                        PmButton("Nhập khoá", { app.dialog = Dlg.Groq; tick++ })
+                    }
+                    ai.translator == "groq" -> Hint("Groq dịch qua mạng (mặc định gpt-oss-120b); hết lượt thì sang Gemini (nếu có khoá), rồi Hy-MT3.")
                     ai.translator == "hy-mt3" -> {
                         Hint("Hy-MT3 dịch không cần mạng, chạy trên card đồ hoạ nếu có.")
                         NeedPack("hy-mt3", packs, ::download)
-                        Section("Card đồ hoạ cho Hy-MT3")
+                        Section("Card chạy Hy-MT3")
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf("auto", "on", "off").forEach { k -> Chip(ai.gpuLabel(k), ai.gpuMode == k) { ai.gpuMode = k; ai.changed() } }
+                            Chip(ai.gpuLabel("auto"), ai.gpuCard == "auto") { ai.gpuCard = "auto"; ai.changed() }
+                            ai.gpus.forEach { g -> Chip(ai.gpuChipLabel(g), ai.gpuCard == g.name) { ai.gpuCard = g.name; ai.changed() } }
+                            Chip("Chỉ CPU", ai.gpuCard == "cpu") { ai.gpuCard = "cpu"; ai.changed() }
                         }
-                        if (packs["llama-cuda"]?.first == false && ai.gpuMode != "off") {
+                        if (ai.gpus.isEmpty()) Hint("Đang dò card…")
+                        if (ai.gpuRunning.isNotEmpty()) Hint("Hy-MT3 đang chạy bằng ${ai.gpuRunning}")
+                        if (packs["llama-cuda"]?.first == false && ai.gpuCard != "cpu" && ai.gpus.any { it.vendor == "NVIDIA" }) {
                             val p = packs["llama-cuda"]
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
                                 Text(
@@ -215,6 +251,7 @@ fun AiPanel(app: AppState, actions: Actions, onClose: () -> Unit) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 PmButton("Mô hình và máy chủ AI…", { onClose(); app.dialog = Dlg.Models })
                 PmButton("Khoá Gemini…", { onClose(); app.dialog = Dlg.Gemini })
+                PmButton("Khoá Groq…", { onClose(); app.dialog = Dlg.Groq })
             }
             Spacer(Modifier.height(8.dp))
             Text("Phụ đề thường", color = Pal.muted, fontSize = 11.sp)

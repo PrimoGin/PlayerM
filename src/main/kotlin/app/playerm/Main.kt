@@ -447,8 +447,8 @@ private fun aiMenu(app: AppState, a: Actions): MenuEntry {
     val has = app.current != null
     val conns = SubAi.conns()
     fun set(block: () -> Unit) { block(); ai.changed() }
-    val asrIds = listOf("auto", "sensevoice", "parakeet", "zipformer-vi") + conns.filter { it.kind == "asr" }.map { "conn:" + it.id }
-    val mtIds = listOf("gemini", "hy-mt3") + conns.filter { it.kind == "mt" }.map { "conn:" + it.id }
+    val asrIds = listOf("auto", "sensevoice", "parakeet", "haas-ja", "qwen3-asr", "zipformer-vi") + conns.filter { it.kind == "asr" }.map { "conn:" + it.id }
+    val mtIds = listOf("gemini", "groq", "hy-mt3") + conns.filter { it.kind == "mt" }.map { "conn:" + it.id }
     return MenuEntry(
         "Phụ đề AI",
         children = listOf(
@@ -474,7 +474,9 @@ private fun aiMenu(app: AppState, a: Actions): MenuEntry {
             MenuEntry("Bộ dịch", children = mtIds.map { id -> MenuEntry(ai.mtLabel(id), checked = ai.translator == id) { set { ai.translator = id } } }),
             MenuEntry(
                 "Card đồ hoạ (Hy-MT3)",
-                children = listOf("auto", "on", "off").map { k -> MenuEntry(ai.gpuLabel(k), checked = ai.gpuMode == k) { set { ai.gpuMode = k } } },
+                children = (listOf("auto") + ai.gpus.map { it.name } + listOf("cpu")).map { k ->
+                    MenuEntry(ai.gpus.firstOrNull { it.name == k }?.let { ai.gpuChipLabel(it) } ?: ai.gpuLabel(k), checked = ai.gpuCard == k) { set { ai.gpuCard = k } }
+                },
             ),
             MenuEntry(
                 "Cách hiện",
@@ -485,7 +487,11 @@ private fun aiMenu(app: AppState, a: Actions): MenuEntry {
             MenuEntry("Dừng chờ phụ đề khi tua", checked = ai.waitOnSeek) { ai.waitOnSeek = !ai.waitOnSeek; ai.changed(restart = false) },
             MenuEntry(sep = true),
             MenuEntry("Mô hình và máy chủ AI…") { app.dialog = Dlg.Models },
+            MenuEntry("Lọc nhạc nền (DPDFNet)", checked = ai.denoise) { ai.denoise = !ai.denoise; ai.changed() },
+            MenuEntry(sep = true),
+            MenuEntry("Mô hình và máy chủ AI…") { app.dialog = Dlg.Models },
             MenuEntry("Khoá Gemini…") { app.dialog = Dlg.Gemini },
+            MenuEntry("Khoá Groq…") { app.dialog = Dlg.Groq },
         ),
     )
 }
