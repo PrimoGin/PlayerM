@@ -1,5 +1,11 @@
 package app.playerm.ui
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import app.playerm.data.Thumbs
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -197,14 +203,35 @@ private fun EntryRow(app: AppState, e: Entry, index: Int, onClick: () -> Unit) {
             .padding(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val thumbShape = RoundedCornerShape(4.dp)
-        val thumb = Modifier.size(width = 52.dp, height = 32.dp).clip(thumbShape)
+        // ảnh nhỏ 16:9: thư mục = hình thư mục; phim = khung hình (ffmpeg / PikPak), thời lượng góc phải, vạch xem dở
+        val thumbShape = RoundedCornerShape(5.dp)
+        var info by remember(e.key) { mutableStateOf(Thumbs.cached(e)) }
+        if (!e.dir && info == null && Thumbs.wants(e)) LaunchedEffect(e.key) {
+            info = runCatching { Thumbs.load(e) { app.source(e.src).playUrl(e) } }.getOrNull()
+        }
+        val dur = if (e.durationSec > 0) e.durationSec else info?.durationSec ?: 0L
         Box(
-            if (e.dir) thumb.background(Pal.bg)
-            else thumb.background(Brush.linearGradient(listOf(Color(0xFF3B2F6E), Pal.accent.copy(alpha = 0.45f)))),
+            Modifier.size(width = 72.dp, height = 40.dp).clip(thumbShape)
+                .background(
+                    if (e.dir) Brush.linearGradient(listOf(Pal.surface2, Pal.bg))
+                    else Brush.linearGradient(listOf(Color(0xFF3B2F6E), Pal.accent.copy(alpha = 0.45f))),
+                ),
             contentAlignment = Alignment.Center,
         ) {
-            Text(if (e.dir) "▸" else "▶", color = if (e.dir) Pal.accent2 else Pal.text, fontSize = 13.sp)
+            val img = info?.image
+            when {
+                e.dir -> FolderGlyph(Modifier.size(width = 30.dp, height = 24.dp))
+                img != null -> Image(img, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+                else -> Text("▶", color = Pal.text.copy(alpha = 0.8f), fontSize = 13.sp)
+            }
+            if (!e.dir && dur > 0) Text(
+                fmtTime(dur * 1000), color = Color.White, fontSize = 9.sp, lineHeight = 11.sp,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(2.dp).clip(RoundedCornerShape(3.dp))
+                    .background(Color.Black.copy(alpha = 0.7f)).padding(horizontal = 3.dp),
+            )
+            if (!e.dir && resume > 0 && dur > 0) Box(
+                Modifier.align(Alignment.BottomStart).fillMaxWidth((resume / 1000f / dur).coerceIn(0.03f, 1f)).height(2.dp).background(Pal.accent),
+            )
         }
         Column(Modifier.weight(1f).padding(start = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -227,15 +254,36 @@ private fun EntryRow(app: AppState, e: Entry, index: Int, onClick: () -> Unit) {
                 }
             }
             val meta = buildList {
-                if (e.dir) { if (e.note.isNotEmpty()) add(e.note) }
+                if (e.dir) add(e.note.ifEmpty { "Thư mục" })
                 else {
-                    if (e.durationSec > 0) add(fmtTime(e.durationSec * 1000))
+                    if (dur > 0) add(fmtTime(dur * 1000))
                     humanSize(e.size).takeIf { it.isNotEmpty() }?.let { add(it) }
                     if (resume > 0 && !isCur) add("xem dở ${fmtTime(resume)}")
                 }
             }.joinToString(" · ")
             if (meta.isNotEmpty()) Text(meta, color = Pal.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+    }
+}
+
+/** Hình thư mục vẽ tay: tai trên, thân bo góc, màu nhấn phụ (tím) — rõ hơn dấu ▸ cũ. */
+@Composable
+private fun FolderGlyph(modifier: Modifier) {
+    val back = Pal.accent2.copy(alpha = 0.75f)
+    val front = Pal.accent2
+    androidx.compose.foundation.Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val r = androidx.compose.ui.geometry.CornerRadius(h * 0.12f)
+        // tai thư mục
+        drawRoundRect(back, topLeft = androidx.compose.ui.geometry.Offset(0f, 0f),
+            size = androidx.compose.ui.geometry.Size(w * 0.45f, h * 0.3f), cornerRadius = r)
+        // thân sau
+        drawRoundRect(back, topLeft = androidx.compose.ui.geometry.Offset(0f, h * 0.14f),
+            size = androidx.compose.ui.geometry.Size(w, h * 0.86f), cornerRadius = r)
+        // thân trước
+        drawRoundRect(front, topLeft = androidx.compose.ui.geometry.Offset(0f, h * 0.3f),
+            size = androidx.compose.ui.geometry.Size(w, h * 0.7f), cornerRadius = r)
     }
 }
 

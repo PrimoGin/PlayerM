@@ -18,6 +18,8 @@ data class Entry(
     val note: String = "",
     /** Thời điểm sửa (ms), 0 nếu không biết. */
     val mtime: Long = 0,
+    /** Link ảnh nhỏ có sẵn (PikPak), "" nếu không có. */
+    val thumb: String = "",
 ) {
     /** Khoá ổn định, dùng để nhớ vị trí xem dở. */
     val key: String get() = "$src:$nasId:$loc"
@@ -87,7 +89,7 @@ class PikPakSource(private val api: PikPakApi) : MediaSource {
         if (!api.isLoggedIn) throw IOException("Chưa đăng nhập PikPak. Bấm Đăng nhập ở dưới, hoặc Sửa > Tài khoản PikPak…")
         return api.list(folder?.loc ?: "")
             .filter { it.isFolder || it.isVideo || it.isAudio }
-            .map { Entry(id, it.name ?: "?", it.id, it.isFolder, it.size, it.durationSec, mtime = it.mtime) }
+            .map { Entry(id, it.name ?: "?", it.id, it.isFolder, it.size, it.durationSec, mtime = it.mtime, thumb = it.thumbnail ?: "") }
     }
 
     override fun playUrl(e: Entry): String {

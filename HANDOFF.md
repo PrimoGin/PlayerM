@@ -283,3 +283,10 @@ Sơn: "VLC có phát link web, PlayerM cũng phải có". Sơn chốt: hộp **M
 **Kế hoạch tách nguồn mô hình (Sơn 20/12 23:20):** hiện giờ dùng chung release của readerPM; **khi PlayerM hoàn thành thì chuyển mô hình về GitHub riêng của PlayerM** ("nước sông không phạm nước giếng"). Cách làm khi tới lúc: tạo repo **công khai** riêng (vd. `PrimoGin/PlayerM-Models`; repo PlayerM là private nên app không tải được file release của nó nếu không có token), workflow chép nguyên các file của release `asr-models`, `mt-models` sang (giữ tên file, sha256 không đổi), rồi chỉ đổi phần URL trong `catalog.json`. Mô hình đã tải trên máy Sơn vẫn dùng được, không phải tải lại.
 
 **Dựng bản 20 (20/12/2026 23:24, Sơn nói "build"):** run 50649936023 lỗi biên dịch (lại lỗi tên `app.playerm.core.Web` bị biến `app` che → luôn dùng `import`, đừng viết đủ tên `app.playerm.…` trong hàm có biến `app`). Sửa, run 50650338924 **thành công** → **build-20** (số theo lần chạy CI; lần lỗi chiếm số 19). Gồm mục 16–18. Sơn chưa thử.
+
+## 19. 21/12/2026 sáng — ảnh nhỏ thư viện; bỏ phát file đang tải — CHƯA DỰNG
+
+- Sơn: **không làm phát phim đang tải dở trên NAS (mục 15c)** — "máy tính dễ thao tác hơn điện thoại, không cần all in one, PlayerM chỉ cần chơi được đa phương tiện".
+- **Ảnh nhỏ + thời lượng** (`data/Thumbs.kt`): phim trên máy và NAS → ffmpeg đi kèm đọc thời lượng (dòng `Duration:`) rồi lấy 1 khung ở 10% phim (tối đa giây 300), rộng 320; PikPak dùng `thumbnail_link` + thời lượng PikPak cho sẵn (không có ảnh thì thôi, không đọc phim qua mạng); link web không làm. Lưu `%LOCALAPPDATA%\PlayerM\thumbs\<sha1>.jpg/.txt`, nhớ 300 cái trong bộ nhớ, tối đa 2 việc cùng lúc. Cài đặt có ô tắt và nút xoá ảnh đã lưu.
+- Hàng thư viện: ô 72×40 dp 16:9, thời lượng góc phải dưới, vạch hồng "xem dở" ở đáy; **thư mục vẽ hình thư mục** (tai + thân, màu tím nhấn phụ) thay dấu ▸; dòng phụ "Thư mục" nếu không có ghi chú.
+- Sơn tưởng mục chọn card đã áp cho cả nghe; thực tế chỉ áp cho Hy-MT3 (dịch). Đang bàn cách nghe bằng card (xem trả lời 21/12).

@@ -1,5 +1,6 @@
 package app.playerm.ui
 
+import app.playerm.data.Thumbs
 import org.json.JSONObject
 import app.playerm.data.SubAi
 import androidx.compose.foundation.background
@@ -673,6 +674,16 @@ private fun PrefsDialog(app: AppState) {
             }
         }
         if (render != start) NoteText("Đóng rồi mở lại PlayerM để áp dụng.", Pal.accent2)
+        Spacer(Modifier.height(10.dp))
+        Text("Thư viện", color = Pal.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        var thumbs by remember { mutableStateOf(Thumbs.enabled) }
+        CheckRow(thumbs, {
+            thumbs = it
+            Settings.putString("thumbs", if (it) "1" else "0")
+        }, "Hiện ảnh nhỏ và thời lượng (ffmpeg đọc một khung hình của mỗi phim trên máy và NAS)")
+        Row {
+            PmButton("Xoá ảnh nhỏ đã lưu", { Thumbs.clear(); app.status = "Đã xoá ảnh nhỏ đã lưu" })
+        }
         ButtonRow {
             PmButton("Đóng", { app.dialog = null })
             PmButton("Lưu", {
