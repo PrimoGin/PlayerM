@@ -219,7 +219,7 @@ public final class Session {
                 @Override public void chunk(short[] pcm, int n, long pos) throws InterruptedException {
                     if (closed || g != gen) throw new InterruptedException();
                     readerAt = pos;
-                    while (!closed && g == gen && lead != Long.MAX_VALUE && pos - posMs > lead) Thread.sleep(300);
+                    while (!closed && g == gen && pos - posMs > leadNow()) Thread.sleep(300);
                     if (isDone(pos)) {
                         long end = doneEnd(pos);
                         // phần này đã nghe: nhảy qua khi còn dài
@@ -238,6 +238,15 @@ public final class Session {
         } catch (IOException e) {
             fail("không chạy được ffmpeg: " + e.getMessage());
         }
+    }
+
+    /**
+     * Đọc trước bao xa. Hy-MT3 chạy bằng CPU thì nghe chỉ đi trước 3 phút, để CPU dành cho dịch (nghe cả phim cùng
+     * lúc làm Hy-MT3 trên CPU chậm hẳn: ~2 chữ/giây).
+     */
+    private long leadNow() {
+        if (trOn && mt instanceof HyMt && HyMt.onCpu()) return Math.min(lead, 180_000);
+        return lead;
     }
 
     private void jump(long to, long g) {

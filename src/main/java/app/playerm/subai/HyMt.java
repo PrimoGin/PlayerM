@@ -52,6 +52,9 @@ public final class HyMt implements Mt {
 
     public static String device() { return device; }
 
+    /** Hy-MT3 đang chạy bằng CPU (chưa mở thì coi như không). */
+    public static boolean onCpu() { return proc != null && proc.isAlive() && !onGpu; }
+
     @Override public int batch() { return 8; }
 
     @Override public String name() { return "Hy-MT3 trên máy" + (device.isEmpty() ? "" : " · " + device); }
