@@ -137,7 +137,7 @@ fun CustomTitleBar(
         }
         ChromeButton(Glyph.Min, tip = "Thu nhỏ") { ctl.minimize() }
         ChromeButton(if (ctl.maximized) Glyph.Restore else Glyph.Max, tip = if (ctl.maximized) "Thu về" else "Phóng to") { ctl.toggleMax() }
-        ChromeButton(Glyph.Full, tip = "Toàn màn hình", hint = "F") { onFullscreen() }
+        ChromeButton(Glyph.Full, tip = "Toàn màn hình", hint = "Enter") { onFullscreen() }
         ChromeButton(Glyph.Close, danger = true, tip = "Đóng") { onClose() }
     }
 }

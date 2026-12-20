@@ -18,7 +18,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-val SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
+val SPEEDS = listOf(0.25f, 0.5f, 0.75f, 0.9f, 1f, 1.1f, 1.25f, 1.5f, 1.75f, 2f, 3f, 4f)
 
 /** Một thông báo trên video; [volume] khác null thì hiện vạch âm lượng. */
 data class IslandMsg(val id: Long, val text: String, val error: Boolean, val volume: Int? = null)
@@ -66,7 +66,12 @@ class AppState {
     var dragging by mutableStateOf(false)
     var dragFrac by mutableStateOf(0f)
     var volume by mutableStateOf(Settings.volume)
-    var speedIdx by mutableStateOf(2)
+    var speedIdx by mutableStateOf(SPEEDS.indexOf(1f))
+    /** Lệch phụ đề (ms, + = phụ đề muộn hơn) và lệch tiếng, theo phím , . / như PotPlayer; áp cả phụ đề AI. */
+    var subDelayMs by mutableStateOf(0L)
+    var audioDelayMs by mutableStateOf(0L)
+    /** Cửa sổ luôn nằm trên (Ctrl+T). */
+    var onTop by mutableStateOf(false)
     var ccOn by mutableStateOf(true)
     var aiOn by mutableStateOf(false)
     /** Phụ đề AI (Actions tạo và gán). */

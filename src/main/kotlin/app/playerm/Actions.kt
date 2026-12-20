@@ -44,6 +44,8 @@ class Actions(
                 app.length = e.durationSec * 1000
                 app.ccOn = true
                 player.open(url, opts)
+                app.subDelayMs = 0
+                app.audioDelayMs = 0
                 app.status = if (start > 0) "Xem tiếp từ ${fmtTime(start)}" else ""
                 aiSubs.onVideoChanged()
             } catch (ce: CancellationException) {
@@ -66,6 +68,10 @@ class Actions(
 
     fun seek(ms: Long) { if (app.current != null) player.seekBy(ms) }
 
+    fun seekTo(ms: Long) { if (app.current != null) player.seekTo(ms) }
+
+    fun length(): Long = player.length()
+
     fun volume(delta: Int) {
         app.volume = (app.volume + delta).coerceIn(0, 200)
         player.setVolume(app.volume)
@@ -77,6 +83,120 @@ class Actions(
         app.speedIdx = (app.speedIdx + 1) % SPEEDS.size
         player.setRate(app.speed)
     }
+
+    // ---- phím kiểu PotPlayer
+
+    /** C / X / Z: nhanh hơn / chậm hơn / về 1x. */
+    fun speedStep(d: Int) {
+        app.speedIdx = if (d == 0) SPEEDS.indexOf(1f) else (app.speedIdx + d).coerceIn(0, SPEEDS.size - 1)
+        player.setRate(app.speed)
+        app.status = "Tốc độ ${app.speed}x"
+    }
+
+    /** F: khung hình kế. */
+    fun frameStep() {
+        if (app.current == null) return
+        player.nextFrame()
+        app.status = "Khung hình kế · ${fmtTime(player.time())}"
+    }
+
+    /** Backspace / Ctrl+Backspace / Shift+Backspace: đầu phim / giữa phim / 30 giây trước khi hết. */
+    fun jumpTo(where: String) {
+        if (app.current == null) return
+        val len = player.length()
+        when (where) {
+            "start" -> player.seekTo(0)
+            "middle" -> if (len > 0) player.seekTo(len / 2)
+            "end30" -> if (len > 0) player.seekTo((len - 30_000).coerceAtLeast(0))
+        }
+    }
+
+    /** , . / : lùi, tới, đặt lại lệch phụ đề (cả phụ đề AI). */
+    fun subDelay(deltaMs: Long?) {
+        app.subDelayMs = if (deltaMs == null) 0 else app.subDelayMs + deltaMs
+        player.setSpuDelay(app.subDelayMs)
+        app.status = "Lệch phụ đề: " + fmtDelay(app.subDelayMs)
+    }
+
+    /** Shift + , . / : lệch tiếng. */
+    fun audioDelay(deltaMs: Long?) {
+        app.audioDelayMs = if (deltaMs == null) 0 else app.audioDelayMs + deltaMs
+        player.setAudioDelay(app.audioDelayMs)
+        app.status = "Lệch tiếng: " + fmtDelay(app.audioDelayMs)
+    }
+
+    private fun fmtDelay(ms: Long) = if (ms == 0L) "0 giây" else (if (ms > 0) "+" else "") + String.format(java.util.Locale.ROOT, "%.1f giây", ms / 1000.0)
+
+    /** A / Alt+A: chuyển sang bản tiếng kế. */
+    fun cycleAudio() {
+        if (app.current == null) return
+        val t = player.audioTracks().filter { it.first != -1 }
+        if (t.isEmpty()) { app.status = "Phim chỉ có một bản tiếng"; return }
+        val i = t.indexOfFirst { it.first == player.audioTrack() }
+        val n = t[(i + 1).mod(t.size)]
+        setAudioTrack(n.first, n.second)
+    }
+
+    /** Alt+L: chuyển sang phụ đề kế (gồm "tắt"). */
+    fun cycleSub() {
+        if (app.current == null) return
+        val t = player.spuTracks()
+        if (t.isEmpty()) { app.status = "Phim không có phụ đề"; return }
+        val i = t.indexOfFirst { it.first == player.spuTrack() }
+        val n = t[(i + 1).mod(t.size)]
+        setSubTrack(n.first, n.second)
+    }
+
+    /** Ctrl+E: lưu khung hình vào Ảnh\PlayerM. Ctrl+C: chép khung hình. */
+    fun screenshot(copy: Boolean) {
+        val e = app.current ?: return
+        scope.launch(Dispatchers.IO) {
+            val dir = java.io.File(System.getProperty("user.home"), "Pictures/PlayerM").apply { mkdirs() }
+            val stamp = fmtTime(player.time()).replace(':', '.')
+            val f = if (copy) java.io.File.createTempFile("playerm", ".png")
+            else java.io.File(dir, e.name.substringBeforeLast('.').replace(Regex("[\\\\/:*?\"<>|]"), "_").take(80) + " " + stamp + ".png")
+            if (!player.snapshot(f)) { app.status = "Không chụp được khung hình"; return@launch }
+            if (copy) {
+                val img = javax.imageio.ImageIO.read(f)
+                f.delete()
+                if (img == null) { app.status = "Không chụp được khung hình"; return@launch }
+                val t = object : java.awt.datatransfer.Transferable {
+                    override fun getTransferDataFlavors() = arrayOf(java.awt.datatransfer.DataFlavor.imageFlavor)
+                    override fun isDataFlavorSupported(fl: java.awt.datatransfer.DataFlavor) = fl == java.awt.datatransfer.DataFlavor.imageFlavor
+                    override fun getTransferData(fl: java.awt.datatransfer.DataFlavor): Any = img
+                }
+                java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(t, null)
+                app.status = "Đã chép khung hình"
+            } else app.status = "Đã lưu ảnh vào Ảnh\\PlayerM"
+        }
+    }
+
+    /** Ctrl+T: cửa sổ luôn nằm trên. */
+    fun toggleOnTop() {
+        app.onTop = !app.onTop
+        app.status = if (app.onTop) "Cửa sổ luôn nằm trên" else "Thôi luôn nằm trên"
+    }
+
+    /** Ctrl+F5 / Ctrl+F6: đổi tỉ lệ khung hình lần lượt. */
+    fun cycleAspect() {
+        val list = listOf("auto", "16:9", "4:3", "21:9", "fill")
+        setAspect(list[(list.indexOf(app.aspect) + 1).mod(list.size)])
+    }
+
+    /** Shift+PgUp / Shift+PgDn: chương trước / sau (phim có chương). */
+    fun chapter(next: Boolean) {
+        if (app.current == null) return
+        if (player.chapterCount() <= 1) { app.status = "Phim không có chương"; return }
+        if (next) player.chapterNext() else player.chapterPrev()
+    }
+
+    /** Ctrl+Y: mở lại phim vừa xem. */
+    fun reopenLast() {
+        val e = app.current ?: lastClosed ?: run { app.status = "Chưa có phim nào để mở lại"; return }
+        play(e)
+    }
+
+    private var lastClosed: Entry? = null
 
     fun cc() {
         app.ccOn = !app.ccOn
@@ -260,6 +380,7 @@ class Actions(
     }
 
     fun closeVideo() {
+        lastClosed = app.current ?: lastClosed
         if (app.current == null) return
         saveResume()
         aiSubs.off()

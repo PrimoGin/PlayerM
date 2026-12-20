@@ -159,6 +159,25 @@ class VideoPlayer(val direct: Boolean) {
 
     fun setMute(m: Boolean) { mp.audio().setMute(m) }
 
+    /** Tới khung hình kế (VLC tự tạm dừng). */
+    fun nextFrame() { mp.controls().nextFrame() }
+
+    fun setPosition(f: Float) { mp.controls().setPosition(f.coerceIn(0f, 1f)) }
+
+    /** Lệch phụ đề / tiếng (ms). VLC tính bằng micro giây. */
+    fun setSpuDelay(ms: Long) { mp.subpictures().setDelay(ms * 1000) }
+
+    fun setAudioDelay(ms: Long) { mp.audio().setDelay(ms * 1000) }
+
+    /** Chụp khung hình gốc ra file .png. */
+    fun snapshot(file: java.io.File): Boolean = runCatching { mp.snapshots().save(file) }.getOrDefault(false)
+
+    fun chapterPrev() { runCatching { mp.chapters().previous() } }
+
+    fun chapterNext() { runCatching { mp.chapters().next() } }
+
+    fun chapterCount(): Int = runCatching { mp.chapters().count() }.getOrDefault(0)
+
     private var overlayShown = ""
 
     /** Cách vẽ native: phụ đề AI hiện bằng chữ chạy (marquee) của VLC ở đáy hình, vì không vẽ đè lên video được. */

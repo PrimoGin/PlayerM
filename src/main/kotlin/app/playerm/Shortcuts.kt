@@ -30,27 +30,73 @@ object Shortcuts {
 
     private fun k(vk: Int, ctrl: Boolean = false, shift: Boolean = false, alt: Boolean = false) = Combo(vk, ctrl, shift, alt)
 
+    // Theo PotPlayer (Sơn chốt 21/12/2026): A = bản tiếng, Alt+I = phụ đề AI; F = khung hình kế (toàn màn hình là
+    // Enter / Alt+Enter / nhấp đúp); Ctrl+K giữ Tìm nhanh; Ctrl+, theo PotPlayer (lùi phụ đề 5 s), Cài đặt sang F5;
+    // PgUp/PgDn giữ tập trước / kế tiếp (PotPlayer dùng cho kênh TV, PlayerM không có TV).
     val all: List<Bind> = listOf(
+        // ---- phát
         Bind("Phát", "Phát / tạm dừng", listOf(k(AwtKey.VK_SPACE))) { _, a -> a.toggle(); true },
-        Bind("Phát", "Tua lùi 10 giây", listOf(k(AwtKey.VK_LEFT))) { _, a -> a.seek(-10_000); true },
-        Bind("Phát", "Tua tới 10 giây", listOf(k(AwtKey.VK_RIGHT))) { _, a -> a.seek(10_000); true },
+        Bind("Phát", "Khung hình kế", listOf(k(AwtKey.VK_F))) { _, a -> a.frameStep(); true },
+        Bind("Phát", "Tua lùi 5 giây", listOf(k(AwtKey.VK_LEFT))) { _, a -> a.seek(-5_000); true },
+        Bind("Phát", "Tua tới 5 giây", listOf(k(AwtKey.VK_RIGHT))) { _, a -> a.seek(5_000); true },
+        Bind("Phát", "Tua lùi 30 giây", listOf(k(AwtKey.VK_LEFT, ctrl = true))) { _, a -> a.seek(-30_000); true },
+        Bind("Phát", "Tua tới 30 giây", listOf(k(AwtKey.VK_RIGHT, ctrl = true))) { _, a -> a.seek(30_000); true },
+        Bind("Phát", "Tua lùi 1 phút", listOf(k(AwtKey.VK_LEFT, shift = true))) { _, a -> a.seek(-60_000); true },
+        Bind("Phát", "Tua tới 1 phút", listOf(k(AwtKey.VK_RIGHT, shift = true))) { _, a -> a.seek(60_000); true },
+        Bind("Phát", "Tua lùi 5 phút", listOf(k(AwtKey.VK_LEFT, ctrl = true, alt = true))) { _, a -> a.seek(-300_000); true },
+        Bind("Phát", "Tua tới 5 phút", listOf(k(AwtKey.VK_RIGHT, ctrl = true, alt = true))) { _, a -> a.seek(300_000); true },
+        Bind("Phát", "Về đầu phim", listOf(k(AwtKey.VK_BACK_SPACE))) { _, a -> a.jumpTo("start"); true },
+        Bind("Phát", "Tới giữa phim", listOf(k(AwtKey.VK_BACK_SPACE, ctrl = true))) { _, a -> a.jumpTo("middle"); true },
+        Bind("Phát", "Tới 30 giây trước khi hết", listOf(k(AwtKey.VK_BACK_SPACE, shift = true))) { _, a -> a.jumpTo("end30"); true },
+        Bind("Phát", "Tới thời điểm…", listOf(k(AwtKey.VK_G))) { app, _ -> if (app.current != null) app.dialog = Dlg.JumpTime; true },
+        Bind("Phát", "Nhanh hơn", listOf(k(AwtKey.VK_C))) { _, a -> a.speedStep(1); true },
+        Bind("Phát", "Chậm hơn", listOf(k(AwtKey.VK_X))) { _, a -> a.speedStep(-1); true },
+        Bind("Phát", "Tốc độ thường (1x)", listOf(k(AwtKey.VK_Z))) { _, a -> a.speedStep(0); true },
         Bind("Phát", "Tập trước", listOf(k(AwtKey.VK_PAGE_UP))) { _, a -> a.prev(); true },
         Bind("Phát", "Tập kế tiếp", listOf(k(AwtKey.VK_PAGE_DOWN))) { _, a -> a.next(); true },
+        Bind("Phát", "Chương trước", listOf(k(AwtKey.VK_PAGE_UP, shift = true))) { _, a -> a.chapter(false); true },
+        Bind("Phát", "Chương sau", listOf(k(AwtKey.VK_PAGE_DOWN, shift = true))) { _, a -> a.chapter(true); true },
+        // ---- âm thanh
         Bind("Âm thanh", "Tăng âm lượng 5%", listOf(k(AwtKey.VK_UP))) { _, a -> a.volume(5); true },
         Bind("Âm thanh", "Giảm âm lượng 5%", listOf(k(AwtKey.VK_DOWN))) { _, a -> a.volume(-5); true },
         Bind("Âm thanh", "Tắt / bật tiếng", listOf(k(AwtKey.VK_M))) { _, a -> a.mute(); true },
-        Bind("Xem", "Toàn màn hình", listOf(k(AwtKey.VK_F), k(AwtKey.VK_ENTER))) { _, a -> a.fs(); true },
+        Bind("Âm thanh", "Bản tiếng kế", listOf(k(AwtKey.VK_A), k(AwtKey.VK_A, alt = true))) { _, a -> a.cycleAudio(); true },
+        Bind("Âm thanh", "Tiếng sớm hơn 0,1 giây", listOf(k(AwtKey.VK_COMMA, shift = true))) { _, a -> a.audioDelay(-100); true },
+        Bind("Âm thanh", "Tiếng muộn hơn 0,1 giây", listOf(k(AwtKey.VK_PERIOD, shift = true))) { _, a -> a.audioDelay(100); true },
+        Bind("Âm thanh", "Đặt lại lệch tiếng", listOf(k(AwtKey.VK_SLASH, shift = true))) { _, a -> a.audioDelay(null); true },
+        // ---- phụ đề
+        Bind("Phụ đề", "Bật / tắt phụ đề AI", listOf(k(AwtKey.VK_I, alt = true))) { _, a -> a.ai(); true },
+        Bind("Phụ đề", "Hiện / ẩn phụ đề", listOf(k(AwtKey.VK_H, alt = true))) { _, a -> a.cc(); true },
+        Bind("Phụ đề", "Phụ đề kế", listOf(k(AwtKey.VK_L, alt = true))) { _, a -> a.cycleSub(); true },
+        Bind("Phụ đề", "Nạp phụ đề từ file", listOf(k(AwtKey.VK_O, alt = true), k(AwtKey.VK_L))) { _, a -> a.subtitleFile(); true },
+        Bind("Phụ đề", "Phụ đề sớm hơn 0,5 giây", listOf(k(AwtKey.VK_COMMA))) { _, a -> a.subDelay(-500); true },
+        Bind("Phụ đề", "Phụ đề muộn hơn 0,5 giây", listOf(k(AwtKey.VK_PERIOD))) { _, a -> a.subDelay(500); true },
+        Bind("Phụ đề", "Phụ đề sớm hơn 5 giây", listOf(k(AwtKey.VK_COMMA, ctrl = true))) { _, a -> a.subDelay(-5_000); true },
+        Bind("Phụ đề", "Phụ đề muộn hơn 5 giây", listOf(k(AwtKey.VK_PERIOD, ctrl = true))) { _, a -> a.subDelay(5_000); true },
+        Bind("Phụ đề", "Phụ đề sớm hơn 50 giây", listOf(k(AwtKey.VK_COMMA, alt = true))) { _, a -> a.subDelay(-50_000); true },
+        Bind("Phụ đề", "Phụ đề muộn hơn 50 giây", listOf(k(AwtKey.VK_PERIOD, alt = true))) { _, a -> a.subDelay(50_000); true },
+        Bind("Phụ đề", "Đặt lại lệch phụ đề", listOf(k(AwtKey.VK_SLASH))) { _, a -> a.subDelay(null); true },
+        // ---- xem
+        Bind("Xem", "Toàn màn hình", listOf(k(AwtKey.VK_ENTER), k(AwtKey.VK_ENTER, alt = true))) { _, a -> a.fs(); true },
         Bind("Xem", "Thoát toàn màn hình", listOf(k(AwtKey.VK_ESCAPE))) { app, a -> if (app.fullscreen) { a.fs(); true } else false },
-        Bind("Xem", "Hiện / ẩn danh sách", listOf(k(AwtKey.VK_TAB))) { _, a -> a.lib(); true },
-        Bind("Phụ đề", "Bật / tắt phụ đề AI", listOf(k(AwtKey.VK_A))) { _, a -> a.ai(); true },
-        Bind("Tệp", "Mở video", listOf(k(AwtKey.VK_O, ctrl = true)), whileTyping = true) { _, a -> a.openFile(); true },
-        Bind("Tệp", "Mở link", listOf(k(AwtKey.VK_L, ctrl = true)), whileTyping = true) { app, _ -> app.dialog = Dlg.OpenLink; true },
+        Bind("Xem", "Hiện / ẩn danh sách", listOf(k(AwtKey.VK_TAB), k(AwtKey.VK_F6))) { _, a -> a.lib(); true },
+        Bind("Xem", "Luôn nằm trên", listOf(k(AwtKey.VK_T, ctrl = true)), whileTyping = true) { _, a -> a.toggleOnTop(); true },
+        Bind("Xem", "Đổi tỉ lệ khung hình", listOf(k(AwtKey.VK_F5, ctrl = true), k(AwtKey.VK_F6, ctrl = true))) { _, a -> a.cycleAspect(); true },
+        Bind("Xem", "Lưu ảnh khung hình", listOf(k(AwtKey.VK_E, ctrl = true))) { _, a -> a.screenshot(copy = false); true },
+        Bind("Xem", "Chép khung hình", listOf(k(AwtKey.VK_C, ctrl = true))) { app, a -> if (app.current != null) { a.screenshot(copy = true); true } else false },
+        // ---- tệp
+        Bind("Tệp", "Mở video", listOf(k(AwtKey.VK_O, ctrl = true), k(AwtKey.VK_F3)), whileTyping = true) { _, a -> a.openFile(); true },
+        Bind("Tệp", "Mở thư mục", listOf(k(AwtKey.VK_F2))) { _, a -> a.openFolder(); true },
+        Bind("Tệp", "Mở link", listOf(k(AwtKey.VK_U, ctrl = true), k(AwtKey.VK_L, ctrl = true)), whileTyping = true) { app, _ -> app.dialog = Dlg.OpenLink; true },
         // Ctrl+V khi không gõ chữ: dán link để phát (ô nhập vẫn dán bình thường)
         Bind("Tệp", "Dán link để phát", listOf(k(AwtKey.VK_V, ctrl = true))) { app, a ->
             app.dialog == null && !app.paletteOpen && a.pasteLink()
         },
+        Bind("Tệp", "Mở lại phim vừa xem", listOf(k(AwtKey.VK_Y, ctrl = true))) { _, a -> a.reopenLast(); true },
+        Bind("Tệp", "Đóng video", listOf(k(AwtKey.VK_F4))) { _, a -> a.closeVideo(); true },
+        // ---- khác
         Bind("Khác", "Tìm nhanh lệnh và phim", listOf(k(AwtKey.VK_K, ctrl = true)), whileTyping = true) { _, a -> a.palette(); true },
-        Bind("Khác", "Cài đặt", listOf(k(AwtKey.VK_COMMA, ctrl = true)), whileTyping = true) { app, _ -> app.dialog = Dlg.Prefs; true },
+        Bind("Khác", "Cài đặt", listOf(k(AwtKey.VK_F5))) { app, _ -> app.dialog = Dlg.Prefs; true },
     )
 
     /** Chạy phím [vk] (mã AWT) với các phím bổ trợ; true nếu đã dùng. */
@@ -90,6 +136,7 @@ object Shortcuts {
         AwtKey.VK_TAB -> "Tab"
         AwtKey.VK_COMMA -> ","
         AwtKey.VK_PERIOD -> "."
+        AwtKey.VK_SLASH -> "/"
         AwtKey.VK_BACK_SPACE -> "Backspace"
         AwtKey.VK_DELETE -> "Delete"
         AwtKey.VK_HOME -> "Home"

@@ -306,7 +306,7 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
                 }
             }
             checkWait(pos)
-            render(pos)
+            render(pos - app.subDelayMs)
             delay(120)
         }
     }

@@ -107,7 +107,7 @@ fun AiPanel(app: AppState, actions: Actions, onClose: () -> Unit) {
                         app.aiOn && ai.statusText.isNotEmpty() -> ai.statusText
                         app.aiOn -> "Đang bật"
                         app.current == null -> "Mở một video để bật"
-                        else -> "Đang tắt · bấm Bật hoặc phím A"
+                        else -> "Đang tắt · bấm Bật hoặc Alt+I"
                     }
                     Text(st, color = if (subAiErr.isNotEmpty()) Pal.accent else Pal.muted, fontSize = 11.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 }

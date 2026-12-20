@@ -69,6 +69,7 @@ sealed class Dlg {
     object Gemini : Dlg()
     object Groq : Dlg()
     object OpenLink : Dlg()
+    object JumpTime : Dlg()
     object Prefs : Dlg()
     object AiSubPick : Dlg()
     object AiPanel : Dlg()
@@ -87,6 +88,7 @@ fun AppDialogs(app: AppState) {
         Dlg.Gemini -> GeminiDialog(app)
         Dlg.Groq -> GroqDialog(app)
         Dlg.OpenLink -> OpenLinkDialog(app)
+        Dlg.JumpTime -> JumpTimeDialog(app)
         Dlg.Prefs -> PrefsDialog(app)
         Dlg.AiSubPick -> AiSubPickDialog(app)
         Dlg.AiPanel -> PmDialog("Phụ đề AI", 470.dp, 700.dp, { app.dialog = null }) { AiPanel(app, app.actions) { app.dialog = null } }
@@ -547,6 +549,36 @@ private fun GeminiDialog(app: AppState) {
                 has = true
                 app.dialog = null
             }, primary = true, enabled = key.isNotBlank())
+        }
+    }
+}
+
+// ------------------------------------------------------------------ Tới thời điểm (phím G)
+
+@Composable
+private fun JumpTimeDialog(app: AppState) {
+    var text by remember { mutableStateOf("") }
+    var err by remember { mutableStateOf("") }
+    fun go() {
+        val t = text.trim()
+        val len = app.actions.length()
+        val ms: Long? = when {
+            t.endsWith("%") -> t.dropLast(1).trim().toDoubleOrNull()?.let { (len * it / 100).toLong() }
+            else -> t.split(":").map { it.trim().toLongOrNull() }.let { p ->
+                if (p.any { it == null } || p.isEmpty() || p.size > 3) null
+                else p.fold(0L) { acc, v -> acc * 60 + v!! } * 1000
+            }
+        }
+        if (ms == null || ms < 0 || (len > 0 && ms > len)) { err = "Gõ giờ kiểu 1:23:45, 23:45, 90 (giây) hoặc 50%"; return }
+        app.actions.seekTo(ms)
+        app.dialog = null
+    }
+    PmDialog("Tới thời điểm", 420.dp, 260.dp, { app.dialog = null }) {
+        LabeledField("Thời điểm (h:mm:ss, mm:ss, giây hoặc %)", text, { text = it; err = "" }, placeholder = "1:05:30")
+        if (err.isNotEmpty()) NoteText(err, Pal.accent)
+        ButtonRow {
+            PmButton("Huỷ", { app.dialog = null })
+            PmButton("Tới", { go() }, primary = true, enabled = text.isNotBlank())
         }
     }
 }

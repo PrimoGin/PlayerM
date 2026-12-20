@@ -155,6 +155,7 @@ fun main() {
             state = winState,
             visible = !directFs,
             undecorated = player.direct,
+            alwaysOnTop = app.onTop,
             onPreviewKeyEvent = { handleKey(it, app, actions) },
         ) {
             frameRef[0] = window
@@ -306,16 +307,16 @@ private fun buildMenu(app: AppState, a: Actions, player: VideoPlayer, quit: () -
     val curAud = if (has) runCatching { player.audioTrack() }.getOrDefault(-1) else -1
     return listOf(
         MenuEntry("Mở video…", "Ctrl+O") { a.openFile() },
-        MenuEntry("Mở thư mục…") { a.openFolder() },
-        MenuEntry("Mở link…", "Ctrl+L") { app.dialog = Dlg.OpenLink },
-        MenuEntry("Đóng video", enabled = has) { a.closeVideo() },
+        MenuEntry("Mở thư mục…", "F2") { a.openFolder() },
+        MenuEntry("Mở link…", "Ctrl+U") { app.dialog = Dlg.OpenLink },
+        MenuEntry("Đóng video", "F4", enabled = has) { a.closeVideo() },
         MenuEntry(sep = true),
         MenuEntry(
             "Phát",
             children = listOf(
                 MenuEntry(if (app.playing) "Tạm dừng" else "Phát", "Space", enabled = has) { a.toggle() },
-                MenuEntry("Tua lùi 10 giây", "←", enabled = has) { a.seek(-10_000) },
-                MenuEntry("Tua tới 10 giây", "→", enabled = has) { a.seek(10_000) },
+                MenuEntry("Tua lùi 5 giây", "←", enabled = has) { a.seek(-5_000) },
+                MenuEntry("Tua tới 5 giây", "→", enabled = has) { a.seek(5_000) },
                 MenuEntry(sep = true),
                 MenuEntry("Tập trước", "PgUp", enabled = has) { a.prev() },
                 MenuEntry("Tập kế tiếp", "PgDn", enabled = has) { a.next() },
@@ -368,7 +369,7 @@ private fun buildMenu(app: AppState, a: Actions, player: VideoPlayer, quit: () -
             else aud.filter { it.first != -1 }.map { (id, name) -> MenuEntry(name, checked = id == curAud) { a.setAudioTrack(id, name) } }),
         ),
         MenuEntry(sep = true),
-        MenuEntry("Toàn màn hình", "F", checked = app.fullscreen) { a.fs() },
+        MenuEntry("Toàn màn hình", "Enter", checked = app.fullscreen) { a.fs() },
         MenuEntry("Danh sách", "Tab", checked = app.libVisible) { a.lib() },
         MenuEntry(if (app.libDetached) "Gắn danh sách vào cửa sổ chính" else "Tách danh sách ra cửa sổ riêng") { a.toggleDetach() },
         MenuEntry("Tìm nhanh…", "Ctrl+K") { a.palette() },
@@ -377,7 +378,7 @@ private fun buildMenu(app: AppState, a: Actions, player: VideoPlayer, quit: () -
         MenuEntry("NAS (SMB / WebDAV / FTP)…") { app.dialog = Dlg.NasEdit },
         MenuEntry("Thư mục trên máy…") { app.dialog = Dlg.Folders },
         MenuEntry("Khoá Gemini…") { app.dialog = Dlg.Gemini },
-        MenuEntry("Cài đặt…", "Ctrl+,") { app.dialog = Dlg.Prefs },
+        MenuEntry("Cài đặt…", "F5") { app.dialog = Dlg.Prefs },
         MenuEntry(sep = true),
         MenuEntry("Phím tắt") { app.dialog = Dlg.Info("Phím tắt", SHORTCUTS) },
         MenuEntry("Giới thiệu PlayerM") { app.dialog = Dlg.Info("Giới thiệu PlayerM", ABOUT) },
@@ -443,7 +444,7 @@ private fun aiMenu(app: AppState, a: Actions): MenuEntry {
     return MenuEntry(
         "Phụ đề AI",
         children = listOf(
-            MenuEntry(if (app.aiOn) "Tắt phụ đề AI" else "Bật phụ đề AI", "A", enabled = has) { a.ai() },
+            MenuEntry(if (app.aiOn) "Tắt phụ đề AI" else "Bật phụ đề AI", "Alt+I", enabled = has) { a.ai() },
             MenuEntry(sep = true),
             MenuEntry("Nghe tiếng phim", checked = ai.mode == "hear") { set { ai.mode = "hear" }; if (!app.aiOn && has) ai.on() },
             MenuEntry("Dịch phụ đề có sẵn…", checked = ai.mode == "subs", enabled = has) { app.dialog = Dlg.AiSubPick },
