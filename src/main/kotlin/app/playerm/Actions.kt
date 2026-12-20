@@ -1,5 +1,6 @@
 package app.playerm
 
+import app.playerm.core.Web
 import app.playerm.data.Entry
 import app.playerm.data.Settings
 import app.playerm.data.fmtTime
@@ -120,7 +121,7 @@ class Actions(
                     app.web.remember(u, "", referer)
                     app.web.resolve(u, referer)
                 }
-                val title = r.title.ifBlank { app.playerm.core.Web.nameOf(u) }
+                val title = r.title.ifBlank { Web.nameOf(u) }
                 withContext(Dispatchers.IO) { app.web.remember(u, title, referer) }
                 if (app.tab == "web") app.refresh()
                 val e = Entry("web", title, u, false, durationSec = r.durationSec)
