@@ -1,5 +1,6 @@
 package app.playerm
 
+import app.playerm.ui.AppIcon
 import app.playerm.data.SubAi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -153,6 +154,7 @@ fun main() {
             onCloseRequest = { quit() },
             title = app.current?.let { "PlayerM — ${it.name}" } ?: "PlayerM",
             state = winState,
+            icon = AppIcon.painter,
             visible = !directFs,
             undecorated = player.direct,
             alwaysOnTop = app.onTop,
@@ -215,6 +217,7 @@ fun main() {
         if (app.libDetached) {
             val listCtl = remember { WindowCtl { dock.list } }
             Window(
+                icon = AppIcon.painter,
                 onCloseRequest = { app.libVisible = false },
                 title = "Danh sách — PlayerM",
                 undecorated = true,
@@ -268,6 +271,7 @@ fun main() {
         // ---- Toàn màn hình (cách vẽ trực tiếp): cửa sổ riêng không viền
         if (directFs) {
             Window(
+                icon = AppIcon.painter,
                 onCloseRequest = { app.fullscreen = false },
                 title = app.current?.name ?: "PlayerM",
                 undecorated = true,
@@ -493,6 +497,7 @@ private const val ABOUT =
         "Phát phim trên máy, trên NAS (SMB, WebDAV, FTP) và PikPak.\n" +
         "Phát bằng VLC (libVLC) qua thư viện vlcj.\n" +
         "Một số phần giao diện chuyển từ Lucian UX/UI Prompt (MIT).\n" +
+        "Biểu tượng app (cuộn phim): Flaticon, flaticon.com.\n" +
         "Dữ liệu và cài đặt lưu ở %LOCALAPPDATA%\\PlayerM."
 
 /** Phím tắt khi cửa sổ giao diện có tiêu điểm (bảng phím ở Shortcuts.kt). */

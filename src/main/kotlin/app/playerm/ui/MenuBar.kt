@@ -3,6 +3,7 @@
 // Chuyển sang Compose cho PlayerM: menu "PlayerM ▾" hai tầng và menu AI.
 package app.playerm.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.MutableTransitionState
@@ -175,7 +176,7 @@ fun PlayerMMenuButton() {
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(10.dp).clip(CircleShape).background(Pal.accent))
+        Image(AppIcon.painter, null, Modifier.size(16.dp))
         Spacer(Modifier.width(8.dp))
         Text("PlayerM", color = Pal.text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
         Text("  ▾", color = Pal.muted, fontSize = 11.sp)

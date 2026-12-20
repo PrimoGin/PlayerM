@@ -60,6 +60,8 @@ compose.desktop {
             windows {
                 menuGroup = "PlayerM"
                 console = false
+                // Biểu tượng PlayerM.exe (cuộn phim, Sơn chọn 21/12/2026)
+                iconFile.set(project.file("packaging/icon.ico"))
                 upgradeUuid = "6f1c2a7e-3b9d-4c55-9a7e-1d2f0c4b8e11"
             }
         }
