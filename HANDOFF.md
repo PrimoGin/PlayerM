@@ -14,7 +14,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 19/12/2026. **Ch�
 - Repo private `PrimoGin/PlayerM`, nhánh `main`. CI `build-windows.yml` **chỉ chạy khi bấm tay (workflow_dispatch)**: push không tự dựng; vẫn thêm `[skip ci]` cho commit chưa dựng theo quy ước. Bản dựng ra GitHub Release `build-N` (giữ 3 bản mới nhất).
 - Bản mới nhất đã dựng: **build-21** (21/12 08:28, run 50707276020, commit 07ba072; zip 400 MB) gồm mục 19, 20, 21. Sơn chưa thử. Release còn: build-21, build-20, build-18 (workflow tự xoá build-17).
 - **Release `sherpa-dml-v2.0.4` đã có** (21/12 07:4x, run 50702284636, mục 20f). Lần "build" kế chỉ cần chạy "Build Windows (PlayerM)"; chỉ chạy lại workflow sherpa-dml khi đổi bản sherpa-onnx.
-- **Chưa dựng (21/12):** mục 23 — làm nhẹ (llama và yt-dlp tải khi cần, VLC gọn, bộ Java gọn, ffmpeg rút gọn). Workflow "Dựng ffmpeg rút gọn (Windows)" chưa chạy lần nào.
+- **Chưa dựng (21/12):** mục 23 — làm nhẹ (llama và yt-dlp tải khi cần, VLC gọn, bộ Java gọn, ffmpeg rút gọn). Release `ffmpeg-win` đã có (mục 23e).
 - **Việc kế tiếp:** mục 23d.
 - Máy Sơn: Windows, card **NVIDIA GeForce RTX 2060 6 GB** + Intel Iris Xe tích hợp; dữ liệu app ở `%LOCALAPPDATA%\PlayerM` (Claude đọc được `subai.log`, `llama-server.log`, `cache\` khi Sơn cho quyền đọc thư mục này).
 - Mục 15 (viết từ phiên readerPM): bài học HLS đầu giả, đọc trước tiếng HLS, phát file đang tải dở — dùng khi PlayerM làm phát link web / HLS / torrent.
@@ -414,6 +414,11 @@ Sơn: "Làm 1–4 kèm ffmpeg". Ước sau khi làm: zip ~170 MB (build-21: 400 
 - Máy không có driver Vulkan: llama Vulkan vẫn chạy CPU (backend Vulkan nạp lỗi thì bị bỏ qua) — chưa thử.
 
 ### 23d. Việc kế tiếp
-1. Hỏi Sơn có chạy trước workflow **"Dựng ffmpeg rút gọn (Windows)"** không (như sherpa-dml): dễ vỡ ở lần đầu (configure, llvm-mingw), chạy riêng không đụng bản PlayerM.
+1. ~~Chạy trước workflow ffmpeg~~: đã chạy 21/12 (mục 23e).
 2. Khi Sơn nói "build": ffmpeg-win phải có trước (nếu chưa có, build PlayerM vẫn chạy nhưng dùng ffmpeg đầy đủ), rồi "Build Windows (PlayerM)" → build-22. Xem log: cỡ VLC trước/sau, `ffmpeg -version`, `SubAI --check`.
+
+### 23e. Đã dựng ffmpeg rút gọn (21/12/2026 10:23, Sơn: "Chạy ffmpeg ngay")
+- Lần 1 (run 50720793923): biên dịch xong, bước kiểm báo 2 dòng không bật được: `muxer s16le` (tên trong configure là `pcm_s16le`, tên hiện là s16le) và `protocol hls` (ffmpeg 9.1 đã bỏ; HLS đọc bằng `demuxer hls`). Sửa `7fcb057`.
+- Lần 2 (run 50721541911): **thành công**, đủ 132 thành phần, chỉ cần DLL của Windows. Release `ffmpeg-win` (pre-release) có `ffmpeg-win.zip` **5,7 MB**, giải nén **14,8 MB** (avcodec 9,9 MB, swscale 1,8, avformat 0,9, avutil 0,9, ffmpeg.exe 0,5, ffprobe.exe 0,2…) thay cho ffmpeg.exe BtbN 139 MB (60 MB trong zip).
+- Chưa chạy thử ffmpeg.exe trên Windows: workflow dựng PlayerM chạy `ffmpeg -version`; Sơn thử ảnh nhỏ, phụ đề AI, phụ đề có sẵn.
 
