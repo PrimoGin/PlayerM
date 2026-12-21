@@ -11,6 +11,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 19/12/2026. **Ch�
 **Câu mở đầu Sơn dán vào chat mới:** "Anh đang làm app PlayerM cho Windows. Repo private PrimoGin/PlayerM, nhánh main. Em đọc HANDOFF.md ở gốc repo rồi làm tiếp với anh. Nhớ: viết tiếng Việt, bàn với anh trước, chỉ dựng bản khi anh nói build; commit chưa dựng thì thêm [skip ci]. Mã lõi lấy từ repo PrimoGin/readerPM nhánh claude/project-thread-4u05yu." Nếu chat không đọc được repo thì Sơn tải `HANDOFF.md` rồi gửi kèm.
 
 **Đang ở đâu (cập nhật 21/12/2026 sáng — Sơn chuyển sang Claude Duet làm tiếp)**
+- **Khi build:** chỉ chạy lại workflow sherpa-dml / ffmpeg khi workflow hoặc phiên bản của chúng thay đổi (Sơn chốt 21/12, mục 20e); còn lại chạy thẳng "Build Windows (PlayerM)".
 - Repo private `PrimoGin/PlayerM`, nhánh `main`. CI `build-windows.yml` **chỉ chạy khi bấm tay (workflow_dispatch)**: push không tự dựng; vẫn thêm `[skip ci]` cho commit chưa dựng theo quy ước. Bản dựng ra GitHub Release `build-N` (giữ 3 bản mới nhất).
 - Bản mới nhất đã dựng: **build-22** (21/12 10:45, run 50723373629, commit 8738c38; zip **156 MB**, giải nén 333 MB) gồm mục 19–23 (build-21 + làm nhẹ). Sơn chưa thử. Release còn: build-22, build-21, build-20 (workflow tự xoá build-18), cùng `sherpa-dml-v2.0.4`, `ffmpeg-win`.
 - **Release `sherpa-dml-v2.0.4` đã có** (21/12 07:4x, run 50702284636, mục 20f). Lần "build" kế chỉ cần chạy "Build Windows (PlayerM)"; chỉ chạy lại workflow sherpa-dml khi đổi bản sherpa-onnx.
@@ -332,7 +333,8 @@ Sơn: "Thêm luôn nghe tiếng bằng card vào nhé, rồi ghi vào handoff, a
 5. Đo tốc độ nghe (card / CPU) + chú thích Qwen3-ASR, Moonshine có thể chậm hơn trên card (mục 21).
 
 ### 20e. Việc kế tiếp (cho phiên Claude Duet)
-1. Khi Sơn nói **"build"**: chạy **"Dựng sherpa-onnx DirectML (nghe tiếng bằng card)"** trước (Actions → workflow đó → Run workflow), đợi xong (dựng C++ ~20–40 phút), xem release `sherpa-dml-v2.0.4` có `sherpa-dml.zip` (trong có `sherpa-onnx-jni.dll`, `onnxruntime.dll`, `DirectML.dll`, `VERSION.txt`). Lỗi thì sửa workflow, chạy lại (chỉ tốn lần dựng này, không đụng bản PlayerM).
+0. **Quy tắc Sơn chốt 21/12/2026 10:52:** khi "build", **chỉ chạy lại workflow sherpa-dml khi có thay đổi** (sửa `build-sherpa-dml.yml` hoặc đổi bản sherpa-onnx); không thì dùng luôn release `sherpa-dml-v2.0.4` có sẵn (kiểm release còn `sherpa-dml.zip`) rồi chạy thẳng "Build Windows (PlayerM)". Tương tự release `ffmpeg-win`: chỉ dựng lại khi sửa `tools/ffmpeg` hoặc `build-ffmpeg.yml`.
+1. (Lần đầu, đã làm 21/12) Khi Sơn nói **"build"**: chạy **"Dựng sherpa-onnx DirectML (nghe tiếng bằng card)"** trước (Actions → workflow đó → Run workflow), đợi xong (dựng C++ ~20–40 phút), xem release `sherpa-dml-v2.0.4` có `sherpa-dml.zip` (trong có `sherpa-onnx-jni.dll`, `onnxruntime.dll`, `DirectML.dll`, `VERSION.txt`). Lỗi thì sửa workflow, chạy lại (chỉ tốn lần dựng này, không đụng bản PlayerM).
 2. Rồi chạy "Build Windows (PlayerM)" như thường → `build-21`. Nếu sherpa-dml còn lỗi mà Sơn muốn có bản ngay: build PlayerM vẫn được (bỏ qua nghe bằng card).
 3. Sơn thử: AI → Nghe tiếng phim, chọn card RTX 2060 → xem dòng "Đang nghe bằng card"; gửi `%LOCALAPPDATA%\PlayerM\subai.log` nếu lỗi.
 4. Commit của phiên này: `[skip ci]` (workflow chỉ chạy tay nên push không tự dựng).
