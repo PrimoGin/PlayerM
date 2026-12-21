@@ -1,6 +1,7 @@
 package app.playerm
 
 import app.playerm.ui.AppIcon
+import app.playerm.data.AppDirs
 import app.playerm.data.SubAi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -115,6 +116,7 @@ class Dock {
 }
 
 fun main() {
+    AppDirs.base // chọn thư mục dữ liệu (portable hay LOCALAPPDATA) và chép dữ liệu nếu vừa bật/tắt, trước mọi thứ khác
     VlcSetup.configure()
     // Cách vẽ native: menu Swing phải là cửa sổ nặng để không bị khung video che.
     JPopupMenu.setDefaultLightWeightPopupEnabled(false)
@@ -498,7 +500,7 @@ private const val ABOUT =
         "Phát bằng VLC (libVLC) qua thư viện vlcj.\n" +
         "Một số phần giao diện chuyển từ Lucian UX/UI Prompt (MIT).\n" +
         "Biểu tượng app (cuộn phim): Flaticon, flaticon.com.\n" +
-        "Dữ liệu và cài đặt lưu ở %LOCALAPPDATA%\\PlayerM."
+        "Dữ liệu và cài đặt lưu ở %LOCALAPPDATA%\\PlayerM, hoặc thư mục data cạnh PlayerM.exe khi bật portable (Cài đặt)."
 
 /** Phím tắt khi cửa sổ giao diện có tiêu điểm (bảng phím ở Shortcuts.kt). */
 private fun handleKey(ev: KeyEvent, app: AppState, a: Actions): Boolean {

@@ -28,7 +28,7 @@ object ModelsMove {
         } catch (e: Exception) {
             throw IOException("không hỏi được danh sách mô hình (${e.message ?: e}); chọn \"Để nguyên\" hoặc thử lại", e)
         }
-        return (0 until a.length()).map { a.getJSONObject(it).optString("id") }.filter { it.isNotEmpty() } + "packs"
+        return (0 until a.length()).map { a.getJSONObject(it).optString("id") }.filter { it.isNotEmpty() } + "packs" + "cuda-cache"
     }
 
     /**

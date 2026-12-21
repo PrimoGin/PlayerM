@@ -60,6 +60,32 @@ public final class HyMt implements Mt {
     /** Thư mục dữ liệu SubAI (cạnh subai.log): llama-server.log và bộ nhớ đệm CUDA nằm ở đây (Server đặt). */
     static File dataDir;
 
+    /** Bộ nhớ đệm CUDA: &lt;thư mục mô hình&gt;\\cuda-cache. */
+    static File cacheDir() { return new File(Tools.modelsRoot, "cuda-cache"); }
+
+    /** Bản trước để cuda-cache trong thư mục dữ liệu: chuyển sang thư mục mô hình (khác ổ thì xoá, chỉ là bộ đệm). */
+    static void moveOldCache() {
+        if (dataDir == null || Tools.modelsRoot == null) return;
+        File old = new File(dataDir, "cuda-cache");
+        File now = cacheDir();
+        try {
+            if (!old.isDirectory() || old.getCanonicalFile().equals(now.getCanonicalFile())) return;
+            if (!now.exists()) {
+                now.getParentFile().mkdirs();
+                if (old.renameTo(now)) return;
+            }
+            deleteTree(old);
+        } catch (Exception e) {
+            Log.w("không dọn được cuda-cache cũ: " + e);
+        }
+    }
+
+    private static void deleteTree(File f) {
+        File[] c = f.listFiles();
+        if (c != null) for (File x : c) deleteTree(x);
+        f.delete();
+    }
+
     /** Đang mở llama-server: chữ cho PlayerM hiện ("đang mở trên card…"), rỗng = không mở (HANDOFF mục 28). */
     private static volatile String opening = "";
 
@@ -274,11 +300,12 @@ public final class HyMt implements Mt {
         logFile = log;
         ProcessBuilder pb = new ProcessBuilder(cmd).directory(exe.getParentFile())
                 .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.to(log));
-        if ("CUDA".equals(kind) && dataDir != null) {
+        if ("CUDA".equals(kind)) {
             // Bản llama.cpp CUDA 12.4 không có mã dựng sẵn cho RTX 20 (sm_75): driver dịch lại lúc mở (~2 phút) và lưu
             // vào bộ nhớ đệm mặc định 256 MB, đầy thì xoá bớt. Cho nó 4 GB riêng trong thư mục dữ liệu PlayerM để chỉ
             // chậm lần đầu (HANDOFF mục 27a, 28). Không tự xoá.
-            File cache = new File(dataDir, "cuda-cache");
+            // trong thư mục mô hình (Sơn đổi được sang ổ khác; đổi thư mục mô hình là chuyển theo), HANDOFF mục 29
+            File cache = cacheDir();
             cache.mkdirs();
             pb.environment().put("CUDA_CACHE_PATH", cache.getAbsolutePath());
             pb.environment().put("CUDA_CACHE_MAXSIZE", "4294967296");

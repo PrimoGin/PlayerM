@@ -106,8 +106,11 @@ public class Nas implements java.io.Serializable {
     private static final List<Nas> CACHE = new ArrayList<>();
     private static boolean loaded;
 
-    /** Thay SharedPreferences của Android: lưu ở %LOCALAPPDATA%\\PlayerM\\nas.json. */
+    /** Thay SharedPreferences của Android: lưu ở &lt;thư mục dữ liệu PlayerM&gt;\\nas.json. */
     static Path storeFile() {
+        // PlayerM đặt playerm.data = thư mục dữ liệu (LOCALAPPDATA hoặc data cạnh PlayerM.exe khi portable)
+        String data = System.getProperty("playerm.data");
+        if (data != null && !data.isEmpty()) return Paths.get(data, "nas.json");
         String base = System.getenv("LOCALAPPDATA");
         if (base == null || base.isEmpty()) base = System.getProperty("user.home");
         return Paths.get(base, "PlayerM", "nas.json");

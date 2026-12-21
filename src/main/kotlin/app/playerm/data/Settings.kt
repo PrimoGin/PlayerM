@@ -6,12 +6,33 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-/** Thư mục dữ liệu: %LOCALAPPDATA%\PlayerM */
+private const val OFF = "turn-off.txt"
+
+/**
+ * Thư mục dữ liệu: %LOCALAPPDATA%\PlayerM, hoặc **portable**: thư mục `data` cạnh PlayerM.exe (có `data` và không có
+ * `data\turn-off.txt`). Bật/tắt portable trong Cài đặt (HANDOFF mục 29): chỉ ghi dấu, lần mở sau mới chép dữ liệu
+ * (lúc đó chưa có gì đang mở file).
+ */
 object AppDirs {
-    val base: File = File(
-        System.getenv("LOCALAPPDATA")?.takeIf { it.isNotBlank() } ?: System.getProperty("user.home"),
-        "PlayerM",
-    ).apply { mkdirs() }
+    /** Thư mục bản portable (chứa PlayerM.exe, app\, runtime\); null khi chạy thử từ Gradle. */
+    val appRoot: File? = System.getProperty("compose.application.resources.dir")?.let { File(it).absoluteFile.parentFile?.parentFile }
+
+    /** Thư mục `data` cạnh PlayerM.exe. */
+    val portableDir: File? = appRoot?.let { File(it, "data") }
+
+    /** %LOCALAPPDATA%\PlayerM. */
+    val localDir: File = File(System.getenv("LOCALAPPDATA")?.takeIf { it.isNotBlank() } ?: System.getProperty("user.home"), "PlayerM")
+
+    val portable: Boolean = portableDir != null && portableDir.isDirectory && !File(portableDir, OFF).exists()
+
+    val base: File = (if (portable) portableDir!! else localDir).apply { mkdirs() }
+
+    init {
+        // phần lõi Java (nas.json) đọc thư mục dữ liệu qua thuộc tính này
+        System.setProperty("playerm.data", base.absolutePath)
+        // tắt portable thì thư mục data để nguyên (có turn-off.txt): mô hình có thể vẫn nằm trong data\models
+        DataMove.importIfAsked(base)
+    }
 
     /** Thư mục mô hình mặc định: <dữ liệu>/models. */
     val defaultModels: File get() = File(base, "models")

@@ -13,6 +13,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Bắt đầu 19/12/2026, cập
 ### 0a. Đang ở đâu
 - **Bản mới nhất: build-25** (22/12/2026 05:29 giờ VN, run 50914056858, commit a384dc4, `PlayerM-portable.zip` 156 MB, giải nén ~333 MB). Gồm mọi việc tới mục 28. **Sơn đang thử**: mở Hy-MT3 hai lần (lần đầu ~2 phút vì driver NVIDIA dịch mã cho RTX 2060; lần hai phải vài giây), thư mục `%LOCALAPPDATA%\PlayerM\cuda-cache` phải có file (mục 28, 28a). Lần sau hỏi Sơn kết quả trước.
 - Bản trước: build-24 (mục 26: sherpa-dml vá đúng chỗ, nghe mặc định CPU, Job Object dọn tiến trình) và build-23 (mục 25: đo tốc độ tiến trình riêng, chọn thư mục mô hình…). Sơn đã thử build-24: card nghe đúng RTX 2060 nhưng CPU vẫn nhanh hơn; SenseVoice, Zipformer, Moonshine văng trên DirectML (tự về CPU) → nghe tiếng để CPU (mục 27).
+- **Chưa dựng (gom cho lần "build" kế):** mục 29 — thư mục dữ liệu portable (`data` cạnh PlayerM.exe) và `cuda-cache` chuyển vào thư mục mô hình.
 - **GitHub Releases của repo:** `build-25`, `build-24`, `build-23` (workflow giữ 3 bản `build-*` mới nhất, tự xoá bản cũ), `sherpa-dml-v2.0.4` (sherpa-onnx DirectML, **vá lần 3**, run 50845214646, 17,7 MB), `ffmpeg-win` (ffmpeg rút gọn, 5,7 MB). Hai release sau không bị tự xoá.
 
 ### 0b. Cách dựng (chỉ khi Sơn nói "build")
@@ -30,7 +31,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Bắt đầu 19/12/2026, cập
 
 ### 0d. Máy và tệp của Sơn
 - Windows, card **NVIDIA GeForce RTX 2060 6 GB** + **Intel Iris Xe** tích hợp (DXGI: Intel là adapter 0, RTX là 1).
-- Dữ liệu app: `%LOCALAPPDATA%\PlayerM` (thư mục ẩn): `subai.log` (nhật ký SubAI, có dòng "DirectML: …" của sherpa-dml), `llama-server.log` (Hy-MT3), `settings.json`, `card-bad.json`, `cuda-cache\`, `models\` (mặc định; Sơn đổi được trong hộp Mô hình). Sơn gửi các log này khi có lỗi.
+- Dữ liệu app: `%LOCALAPPDATA%\PlayerM` (thư mục ẩn), hoặc `data\` cạnh PlayerM.exe khi bật portable (từ mục 29): `subai.log` (nhật ký SubAI, có dòng "DirectML: …" của sherpa-dml), `llama-server.log` (Hy-MT3), `settings.json`, `card-bad.json`, `cuda-cache\`, `models\` (mặc định; Sơn đổi được trong hộp Mô hình). Sơn gửi các log này khi có lỗi.
 - App giải nén chạy tại chỗ (bản portable), ví dụ `C:\Users\Windows\Desktop\PlayerM`.
 
 ### 0e. Bản đồ mã (tóm tắt)
@@ -553,4 +554,17 @@ Tệp: `subai/HyMt.java`, `subai/Server.java`. Biên dịch thử trên Linux: t
 ### 28a. Đã dựng (22/12/2026, Sơn: "Build" 05:25 giờ VN)
 - Chỉ chạy "Build Windows (PlayerM)" (sherpa-dml, ffmpeg-win không đổi): run 50914056858, commit a384dc4, **build-25** zip 156 MB, log có "SubAI OK". Workflow tự xoá build-22.
 - Cách thử: bật phụ đề AI, dịch sang Tiếng Việt bằng Hy-MT3; lần đầu "đang mở trên card…" ~2 phút; tắt phụ đề AI, đợi hơn 2 phút (llama-server tự tắt khi rảnh 2 phút) hoặc mở lại PlayerM; bật lại: phải mở trong vài giây; `%LOCALAPPDATA%\PlayerM\cuda-cache` có file.
+
+## 29. 22/12/2026 06:21 — Dữ liệu portable, cuda-cache theo thư mục mô hình — CHƯA DỰNG, CHƯA THỬ
+
+Sơn hỏi đổi thư mục có chuyển được cả `%LOCALAPPDATA%\PlayerM` không. Trả lời: trước giờ chỉ đổi được thư mục mô hình. Em đề xuất 2 cách, Sơn: "Thêm cả 2 đi".
+1. **`cuda-cache` nằm trong thư mục mô hình** (`<mô hình>\cuda-cache`, `HyMt.cacheDir()`): đổi thư mục mô hình ("Chuyển sang") thì chuyển theo (`ModelsMove.packDirs` thêm `cuda-cache`). SubAI lúc mở (`HyMt.moveOldCache`): có `<dữ liệu>\cuda-cache` cũ thì đổi chỗ sang; khác ổ thì xoá (chỉ là bộ đệm, lần mở Hy-MT3 đầu lại chậm ~2 phút).
+2. **Portable:** có thư mục `data` cạnh PlayerM.exe (và không có `data\turn-off.txt`) thì toàn bộ dữ liệu ở đó (`AppDirs.base`; `AppDirs.appRoot` = cha của cha `compose.application.resources.dir`). Đặt thuộc tính `playerm.data` cho lõi Java (`Nas.storeFile`, nas.json). SubAI nhận `--data` như cũ nên log, card-bad.json… theo luôn.
+   - Cài đặt (F5) → "Thư mục dữ liệu": nút **"Lưu trong thư mục app (portable)"** / **"Về lại %LOCALAPPDATA%"**. Bấm chỉ ghi dấu `import-from.txt` (đường chỗ cũ) vào chỗ mới; **mở lại PlayerM** thì `DataMove.importIfAsked` (chạy trong `AppDirs.init`, trước khi đọc settings.json) chép mọi thứ trừ `models`, `cuda-cache`, `*.log`, `subai.pid`. Bản cũ để nguyên.
+   - **Mô hình không chép** (nặng): nếu `modelsDir` trống và chỗ cũ có `models` thì trỏ `modelsDir` về `models` cũ (khỏi tải lại). Muốn chuyển thì dùng "Đổi thư mục…".
+   - Tắt portable: `data` để nguyên, thêm `turn-off.txt` (mô hình có thể vẫn ở `data\models`, không đổi tên thư mục).
+   - Khoá Gemini/Groq/PikPak, mật khẩu NAS mã hoá DPAPI theo tài khoản Windows: chép app sang máy khác phải nhập lại.
+   - `main()` gọi `AppDirs.base` trước tiên.
+- Tệp: `data/Settings.kt` (AppDirs), `data/DataMove.kt` (mới), `data/ModelsMove.kt`, `ui/Dialogs.kt`, `Main.kt`, `core/Nas.java`, `subai/HyMt.java`, `subai/Server.java`. SubAI biên dịch trên Linux; Kotlin chưa biên dịch (chỉ CI).
+- Cách thử: F5 → "Lưu trong thư mục app" → đóng, mở lại → F5 phải ghi `...\PlayerM\data (portable…)`, cài đặt/NAS/PikPak còn nguyên; F5 → Thư mục mô hình: Đổi thư mục… → Chuyển sang ổ khác → `cuda-cache` đi theo.
 

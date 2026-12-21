@@ -64,6 +64,7 @@ public final class Server {
         models = new Models(data, modelsArg);
         Tools.modelsRoot = models.root();
         HyMt.dataDir = data;
+        HyMt.moveOldCache();
         HyMt.killLeftovers(models.root());
         byte[] b = new byte[18];
         new SecureRandom().nextBytes(b);

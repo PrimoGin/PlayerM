@@ -1,5 +1,6 @@
 package app.playerm.ui
 
+import app.playerm.data.DataMove
 import app.playerm.data.Thumbs
 import app.playerm.data.AppDirs
 import org.json.JSONObject
@@ -728,6 +729,30 @@ private fun PrefsDialog(app: AppState) {
         Row {
             PmButton("Đổi thư mục…", { app.dialog = Dlg.Models })
         }
+        Text(
+            "Bộ nhớ đệm CUDA (Hy-MT3 trên card NVIDIA, tối đa 4 GB) nằm trong thư mục mô hình, đổi thư mục là chuyển theo.",
+            color = Pal.muted, fontSize = 11.sp, lineHeight = 16.sp,
+        )
+        Spacer(Modifier.height(10.dp))
+        Text("Thư mục dữ liệu", color = Pal.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text(
+            AppDirs.base.absolutePath + if (AppDirs.portable) " (portable, trong thư mục app)" else "",
+            color = Pal.muted, fontSize = 11.sp, lineHeight = 16.sp,
+        )
+        var dataNote by remember { mutableStateOf("") }
+        if (AppDirs.portableDir != null) {
+            Row {
+                if (AppDirs.portable) PmButton("Về lại %LOCALAPPDATA%", { dataNote = DataMove.disablePortable() })
+                else PmButton("Lưu trong thư mục app (portable)", { dataNote = DataMove.enablePortable() })
+            }
+            Text(
+                "Portable: cài đặt, khoá, NAS, ảnh nhỏ, nhật ký nằm trong thư mục data cạnh PlayerM.exe, ổ C không còn gì. " +
+                    "Mô hình không chép (dùng Đổi thư mục… để chuyển). Khoá Gemini/Groq/PikPak mã hoá theo tài khoản Windows: " +
+                    "chép app sang máy khác phải nhập lại.",
+                color = Pal.muted, fontSize = 11.sp, lineHeight = 16.sp,
+            )
+        }
+        if (dataNote.isNotEmpty()) NoteText(dataNote, Pal.accent2)
         ButtonRow {
             PmButton("Đóng", { app.dialog = null })
             PmButton("Lưu", {
