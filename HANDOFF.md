@@ -430,3 +430,12 @@ Sơn: "Làm 1–4 kèm ffmpeg". Ước sau khi làm: zip ~170 MB (build-21: 400 
 - Bộ Java chỉ giảm 40 MB (jdk.localedata và DLL của runtime còn lớn); muốn giảm thêm có thể chỉ giữ tiếng vi/en của localedata (jlink `--include-locales`), chưa làm.
 - **Sơn cần thử:** mở phim (VLC gọn), ảnh nhỏ thư viện và phụ đề AI (ffmpeg rút gọn: thử phim MKV có DTS/AC3, phim 5.1), dịch phụ đề có sẵn, Hy-MT3 (bấm Tải trong Mô hình: tải thêm llama 38 MB), mở link YouTube lần đầu (tải yt-dlp + deno ~70 MB), chọn card nghe tiếng, Đo tốc độ nghe, kết nối PikPak/NAS (https, bộ Java gọn).
 
+## 24. 21/12/2026 — Ý tưởng chờ bàn, học từ VoiceStudio — CHƯA LÀM
+
+Sơn gửi https://github.com/debpalash/voicestudio (app lồng tiếng + nghe chữ chạy trên máy), 16:15 bảo "Ghi cả 4 ý". **VoiceStudio là AGPL-3.0** (đã xem README): chỉ học cách làm, tự viết lại, **không chép mã** vào PlayerM. Mô hình giọng mặc định OmniVoice là CC-BY-NC (phi thương mại). Phần lồng tiếng Việt cho phim: to và nặng, để sau.
+
+1. **Tách giọng khỏi nhạc trước khi nghe** — trúng lỗi 18/12 (SenseVoice nghe sai/bỏ câu khi nhạc nền to) và việc "lọc nhạc" đã hoãn bên readerPM. Hiện có DPDFNet (lọc ồn từng câu, `Asr.Denoiser`). Hướng: mô hình tách nguồn (giọng / nhạc) chạy trước VAD; cần kiểm sherpa-onnx 2.0.4 có tách nguồn (Spleeter, UVR/MDX) qua Java API không, cỡ mô hình, tốc độ CPU/card (DirectML), và cho bật/tắt như DPDFNet.
+2. **Lấy phụ đề có sẵn của link YouTube** — `yt-dlp -J` đã trả `subtitles` (người làm) và `automatic_captions` (YouTube tự tạo). Hướng: `Web.java` đọc hai trường đó; có phụ đề đúng tiếng thì tải .vtt/.srt, nạp vào VLC và/hoặc đưa vào chế độ "Dịch phụ đề có sẵn" (`SubFile`); chỉ không có mới cho AI nghe. Ra phụ đề ngay, không tốn sức máy.
+3. **Nhận biết người nói** — gắn mỗi câu với người nói (A, B…) để Hy-MT3 / Gemini / Groq dịch xưng hô (anh, em, ông, cô…) nhất quán. Hướng: sherpa-onnx có phân người nói (speaker diarization: phân đoạn pyannote + nhúng giọng 3D-Speaker); cần đo tốn bao nhiêu CPU/thời gian trên phim dài, và cách đưa nhãn người nói vào lời nhắc dịch (câu nền đã có 3 câu trước trong `HyMt`).
+4. **Bảng tên riêng khi dịch** — Sơn nhập tên nhân vật, địa danh một lần (theo phim hoặc theo thư mục bộ phim), bản dịch giữ đúng cách viết suốt phim. Hướng: lưu theo khoá phim/thư mục trong `%LOCALAPPDATA%\PlayerM`, đưa vào lời nhắc Gemini/Groq; với Hy-MT3 cần kiểm kiểu lời nhắc "can thiệp thuật ngữ" của Tencent Hy-MT. Có thể thêm nút "Lưu tên này" ngay trên câu phụ đề.
+
