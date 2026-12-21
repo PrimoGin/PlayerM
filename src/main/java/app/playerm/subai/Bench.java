@@ -45,6 +45,8 @@ final class Bench {
     private static volatile long clipMs, speechMs, measuredMs;
     private static volatile int segments;
     private static volatile boolean card, done;
+    /** Card đo (tên card PlayerM chọn, "auto"); rỗng = chỉ đo CPU. Không phụ thuộc SubAI đang nghe bằng gì. */
+    private static volatile String cardName = "";
     private static final List<Row> rows = new ArrayList<>();
 
     static synchronized void start(Server srv, Map<String, Object> o) {
@@ -68,7 +70,8 @@ final class Bench {
         step = "Đang đọc tiếng phim…";
         clipMs = speechMs = measuredMs = 0;
         segments = 0;
-        card = "directml".equals(Tools.asrProvider());
+        cardName = Tools.hasSherpaDml() ? Json.str(o, "benchCard", "") : "";
+        card = !cardName.isEmpty();
         synchronized (rows) { rows.clear(); }
         thread = new Thread(() -> {
             try {
@@ -107,7 +110,7 @@ final class Bench {
         Thread t = thread;
         return Json.of("running", t != null && t.isAlive(), "done", done, "step", step, "error", error,
                 "clipMs", clipMs, "speechMs", speechMs, "measuredMs", measuredMs, "segments", segments, "card", card,
-                "cardName", card ? String.valueOf(System.getenv("PLAYERM_DML_ADAPTER")) : "",
+                "cardName", cardName,
                 "sherpaDml", Tools.hasSherpaDml(), "rows", out);
     }
 
@@ -145,9 +148,9 @@ final class Bench {
                 x.how = how;
                 synchronized (rows) { r.runs.add(x); }
                 Log.i("đo tốc độ nghe · " + p.title + " · " + how + ": bắt đầu (tiến trình riêng"
-                        + ("card".equals(how) ? ", card chọn \"" + System.getenv("PLAYERM_DML_ADAPTER") + "\"" : "") + ")");
+                        + ("card".equals(how) ? ", card chọn \"" + cardName + "\"" : "") + ")");
                 inWorker(srv, m, p, how, segFile, x);
-                if ("card".equals(how) && x.error.isEmpty() && !x.fellBack && x.hearMs >= 0) CardGuard.clear(p.id);
+                if ("card".equals(how) && x.error.isEmpty() && !x.fellBack && x.hearMs >= 0) CardGuard.clear(p.id, cardName);
                 Log.i("đo tốc độ nghe · " + p.title + " · " + how + (x.fellBack ? " (về CPU)" : "") + " · mở " + x.openMs
                         + " ms · lần đầu " + x.firstMs + " ms · nghe " + x.hearMs + " ms / " + measuredMs + " ms tiếng"
                         + (x.error.isEmpty() ? "" : " · lỗi: " + x.error));
@@ -173,21 +176,40 @@ final class Bench {
                 "-cp", System.getProperty("java.class.path"),
                 "app.playerm.subai.Bench", "--data", srv.dataDir().getAbsolutePath(), "--models", m.root().getAbsolutePath(),
                 "--home", Tools.home.getAbsolutePath(), "--pack", p.id, "--how", how, "--segs", segFile.getAbsolutePath()));
-        if (Tools.asrGpu) cmd.add("--asr-gpu");
+        boolean onCard = "card".equals(how);
+        if (onCard) cmd.add("--asr-gpu");
         long limit = "card".equals(how) ? CARD_LIMIT_MS : CPU_LIMIT_MS;
         Process pr;
         try {
-            pr = new ProcessBuilder(cmd).redirectErrorStream(true).start();
+            ProcessBuilder pb = new ProcessBuilder(cmd).redirectErrorStream(true);
+            // lượt card: bản sherpa-dml + card đã chọn; lượt CPU: bản sherpa thường. Không theo SubAI (SubAI có thể
+            // đang nghe bằng CPU trong khi Sơn muốn đo card).
+            Map<String, String> env = pb.environment();
+            String pathKey = env.keySet().stream().filter(k -> k.equalsIgnoreCase("PATH")).findFirst().orElse("PATH");
+            File dir = new File(Tools.home, onCard ? "sherpa-dml" : "sherpa");
+            env.put(pathKey, dir.getAbsolutePath() + File.pathSeparator + env.getOrDefault(pathKey, ""));
+            if (onCard) env.put("PLAYERM_DML_ADAPTER", cardName); else env.remove("PLAYERM_DML_ADAPTER");
+            env.put("PLAYERM_DML_LOG", new File(srv.dataDir(), "subai.log").getAbsolutePath());
+            pr = pb.start();
         } catch (IOException e) {
             x.error = "không chạy được tiến trình đo: " + e.getMessage();
             return;
         }
         worker = pr;
         String[] result = {null};
+        // các dòng khác (lỗi của sherpa-onnx / onnxruntime / Java) giữ 20 dòng cuối để ghi vào subai.log khi văng
+        java.util.ArrayDeque<String> tail = new java.util.ArrayDeque<>();
         Thread rd = new Thread(() -> {
             try (java.io.BufferedReader in = new java.io.BufferedReader(new java.io.InputStreamReader(pr.getInputStream(), java.nio.charset.StandardCharsets.UTF_8))) {
                 String line;
-                while ((line = in.readLine()) != null) if (line.startsWith("BENCH ")) result[0] = line.substring(6);
+                while ((line = in.readLine()) != null) {
+                    if (line.startsWith("BENCH ")) { result[0] = line.substring(6); continue; }
+                    if (line.isBlank()) continue;
+                    synchronized (tail) {
+                        tail.addLast(line.length() > 400 ? line.substring(0, 400) + "…" : line);
+                        if (tail.size() > 20) tail.removeFirst();
+                    }
+                }
             } catch (IOException ignored) { }
         }, "subai-do-doc");
         rd.setDaemon(true);
@@ -212,15 +234,18 @@ final class Bench {
             return;
         }
         if (cancel) { x.error = "đã dừng"; return; }
+        synchronized (tail) {
+            if (!tail.isEmpty()) Log.w("đo tốc độ nghe · " + p.title + " · " + how + ": tiến trình đo báo:\n    " + String.join("\n    ", tail));
+        }
         if (!ended) {
             x.error = "quá lâu (hơn " + limit / 60_000 + " phút), đã bỏ lượt này";
-            if ("card".equals(how)) CardGuard.markBad(p.id);
+            if ("card".equals(how)) CardGuard.markBad(p.id, cardName);
             return;
         }
         int code = pr.exitValue();
         if ("card".equals(how)) {
             x.error = "card làm văng (mã thoát " + code + "): mô hình này sẽ nghe bằng CPU";
-            CardGuard.markBad(p.id);
+            CardGuard.markBad(p.id, cardName);
         } else {
             x.error = "văng (mã thoát " + code + ")";
         }

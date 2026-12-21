@@ -284,6 +284,28 @@ public final class HyMt implements Mt {
 
     private static String base() { return "http://127.0.0.1:" + port; }
 
+    /**
+     * Lúc SubAI mở: tắt llama-server còn sót (exe nằm trong thư mục mô hình) từ SubAI trước đã văng mà không kịp tắt
+     * nó (HANDOFF mục 26). Chỉ có một SubAI chạy, nên llama-server nào trong thư mục này lúc đó cũng là đồ sót.
+     */
+    static void killLeftovers(File modelsRoot) {
+        try {
+            String root = modelsRoot.getCanonicalPath().toLowerCase() + File.separator;
+            ProcessHandle.allProcesses().forEach(h -> {
+                String exe = h.info().command().orElse("");
+                String name = new File(exe).getName().toLowerCase();
+                if (!name.equals("llama-server.exe") && !name.equals("llama-server")) return;
+                try {
+                    if (!new File(exe).getCanonicalPath().toLowerCase().startsWith(root)) return;
+                } catch (IOException e) {
+                    return;
+                }
+                Log.w("tắt llama-server còn sót từ lần trước (pid " + h.pid() + ")");
+                h.destroyForcibly();
+            });
+        } catch (Exception ignored) { }
+    }
+
     public static void stopServer() {
         synchronized (LOCK) {
             if (proc != null) {

@@ -19,8 +19,10 @@ final class CardGuard {
     private static File data;
 
     /** Card đã chọn + bản sherpa-dml: một mục "văng" chỉ đúng với đúng cặp này. */
-    static String key() {
-        String card = System.getenv("PLAYERM_DML_ADAPTER");
+    static String key() { return key(System.getenv("PLAYERM_DML_ADAPTER")); }
+
+    /** Như {@link #key()} nhưng với card nêu rõ (đo tốc độ chọn card riêng, SubAI có thể đang nghe bằng CPU). */
+    static String key(String card) {
         String ver = "";
         try {
             File v = new File(new File(Tools.home, "sherpa-dml"), "VERSION.txt");
@@ -75,14 +77,14 @@ final class CardGuard {
         return data != null && list().contains(pack + " || " + key());
     }
 
-    /** Đo tốc độ: card làm văng tiến trình đo. */
-    static void markBad(String pack) { add(pack, key()); }
+    /** Đo tốc độ: card [card] làm văng tiến trình đo. */
+    static void markBad(String pack, String card) { add(pack, key(card)); }
 
     /** Đo tốc độ: card chạy được, bỏ mục "văng" (nếu có). */
-    static synchronized void clear(String pack) {
+    static synchronized void clear(String pack, String card) {
         if (data == null) return;
         List<Object> l = list();
-        if (l.remove(pack + " || " + key())) save(l);
+        if (l.remove(pack + " || " + key(card))) save(l);
     }
 
     /** Sắp mở [pack] trên card (phiên phụ đề thật): ghi file đánh dấu. */

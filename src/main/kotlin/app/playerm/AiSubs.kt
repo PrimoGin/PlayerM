@@ -44,8 +44,16 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
     var waitOnSeek by mutableStateOf(Settings.string("aiWait") == "1")
     /** Card chạy Hy-MT3: "auto" (card rời mạnh nhất, không có thì CPU), "cpu", hoặc tên card (llama-server báo). */
     var gpuCard by mutableStateOf(
-        Settings.string("aiGpuCard").ifEmpty { if (Settings.string("aiGpuMode") == "off" || Settings.string("aiGpu") == "0") "cpu" else "auto" },
+        Settings.string("aiGpuCard").ifEmpty { if (Settings.string("aiGpuMode") == "off" || Settings.string("aiGpu") == "0") "cpu" else "auto" }
+            // trước mục 26 "Chỉ CPU" dùng chung cho nghe và Hy-MT3 (Sơn chọn để tránh card Intel làm văng phần nghe).
+            // Giờ nghe mặc định CPU riêng, nên lần đầu chạy bản mới đưa Hy-MT3 về "Tự động" (card NVIDIA)
+            .let { if (it == "cpu" && Settings.string("aiAsrCard").isEmpty()) "auto" else it },
     )
+    /**
+     * Nghe tiếng bằng card (DirectML, card [gpuCard]). Mặc định tắt: CPU máy Sơn nghe đã nhanh (SenseVoice 0,3 giây
+     * cho 6 giây tiếng); card để cho Hy-MT3 (HANDOFF mục 26).
+     */
+    var asrOnCard by mutableStateOf(Settings.string("aiAsrCard") == "1")
     /** Lọc nhạc nền bằng DPDFNet trước khi nghe (khi đã tải). */
     var denoise by mutableStateOf(Settings.string("aiDenoise") != "0")
 
@@ -124,6 +132,7 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
         Settings.putString("aiShow", show)
         Settings.putString("aiWait", if (waitOnSeek) "1" else "0")
         Settings.putString("aiGpuCard", gpuCard)
+        Settings.putString("aiAsrCard", if (asrOnCard) "1" else "0")
         Settings.putString("aiDenoise", if (denoise) "1" else "0")
     }
 
@@ -217,7 +226,9 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
     /** Thân yêu cầu /bench/start: cùng nguồn phim, track tiếng và vị trí như phiên, không gửi khoá. */
     fun benchBody(seconds: Int = 30): JSONObject? {
         val e = app.current ?: return null
+        // đo card khi đã chọn một card (dù đang nghe bằng CPU), để biết bật "Nghe tiếng bằng card" có đáng không
         return sessionBody(e, bench = true).put("mode", "hear").put("seconds", seconds)
+            .put("benchCard", if (gpuCard == "cpu") "" else gpuCard)
     }
 
     private fun sessionBody(e: Entry, bench: Boolean = false): JSONObject {

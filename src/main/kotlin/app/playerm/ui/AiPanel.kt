@@ -176,21 +176,28 @@ fun AiPanel(app: AppState, actions: Actions, onClose: () -> Unit) {
                     if (packs["denoise"]?.first == false) PmButton("Tải", { download("denoise") })
                     else Toggle(ai.denoise) { ai.denoise = !ai.denoise; ai.changed() }
                 }
-                // nghe bằng card (DirectML, mọi hãng): dùng chung lựa chọn card với Hy-MT3
+                // nghe tiếng mặc định bằng CPU; bằng card (DirectML, card chọn ở mục Card đồ hoạ) chỉ khi bật
                 if (!ai.asr.startsWith("conn:")) {
-                    Section(if (ai.translator == "hy-mt3") "Card đồ hoạ (nghe + Hy-MT3)" else "Card đồ hoạ nghe tiếng")
                     if (ai.asrDml) {
-                        GpuChips(ai)
-                        Hint(
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Nghe tiếng bằng card (thử)", color = Pal.text, fontSize = 13.sp)
+                                Text("Tắt: nghe bằng CPU, đủ nhanh và chắc. Bật: dùng card chọn ở dưới", color = Pal.muted, fontSize = 11.sp)
+                            }
+                            Toggle(ai.asrOnCard) { ai.asrOnCard = !ai.asrOnCard; ai.changed() }
+                        }
+                        if (ai.asrOnCard) {
+                            Section(if (ai.translator == "hy-mt3") "Card đồ hoạ (nghe + Hy-MT3)" else "Card đồ hoạ nghe tiếng")
+                            GpuChips(ai)
+                        }
+                        if (ai.asrOnCard) Hint(
                             when {
-                                ai.gpuCard == "cpu" -> "Đang chọn nghe bằng CPU."
+                                ai.gpuCard == "cpu" -> "Card đồ hoạ đang để Chỉ CPU nên vẫn nghe bằng CPU."
                                 ai.asrRunning == "card" -> "Đang nghe bằng card (DirectML). Mô hình nào không chạy được trên card thì tự về CPU."
                                 ai.asrRunning == "cpu" -> "Mô hình này đang nghe bằng CPU (không chạy được trên card)."
                                 else -> "Nghe bằng card (DirectML) khi bắt đầu nghe; đổi card thì SubAI mở lại."
                             },
                         )
-                    } else {
-                        Hint("Bản này chưa có gói nghe bằng card (sherpa-dml): đang nghe bằng CPU.")
                     }
                 }
             }
@@ -227,7 +234,7 @@ fun AiPanel(app: AppState, actions: Actions, onClose: () -> Unit) {
                         Hint("Hy-MT3 dịch không cần mạng, chạy trên card đồ hoạ nếu có.")
                         NeedPack("hy-mt3", packs, ::download)
                         // chọn card đã hiện ở mục nghe khi đang nghe bằng card; không thì hiện ở đây
-                        val shared = ai.mode == "hear" && !ai.asr.startsWith("conn:") && ai.asrDml
+                        val shared = ai.mode == "hear" && !ai.asr.startsWith("conn:") && ai.asrDml && ai.asrOnCard
                         if (!shared) {
                             Section("Card chạy Hy-MT3")
                             GpuChips(ai)

@@ -34,6 +34,8 @@ object SubAi {
 
     /** Card chọn trong PlayerM nếu nghe được bằng card (có bản sherpa-dml và không chọn "Chỉ CPU"), không thì "". */
     private fun wantedAsrCard(): String {
+        // nghe bằng card chỉ khi Sơn bật "Nghe tiếng bằng card"; mặc định CPU, card để cho Hy-MT3 (HANDOFF mục 26)
+        if (Settings.string("aiAsrCard") != "1") return ""
         val card = Settings.string("aiGpuCard").ifEmpty { "auto" }
         if (card == "cpu") return ""
         return if (File(File(home(), "sherpa-dml"), "sherpa-onnx-jni.dll").isFile) card else ""
@@ -76,9 +78,13 @@ object SubAi {
         start()
     }
 
+    private var cleaned = false
+
     @Synchronized
     private fun start() {
         proc?.destroy()
+        // lần đầu: tắt SubAI / llama-server cũ còn sót từ lần trước (HANDOFF mục 26)
+        if (!cleaned) { cleaned = true; ProcGuard.cleanLeftovers() }
         val asrCard = wantedAsrCard()
         val cmd = mutableListOf(
             javaExe(), "-Xmx2g", "-Dfile.encoding=UTF-8", "-cp", classPath(), "app.playerm.subai.Server",
@@ -97,6 +103,8 @@ object SubAi {
         val key = env.keys.firstOrNull { it.equals("PATH", ignoreCase = true) } ?: "PATH"
         env[key] = sherpa + File.pathSeparator + (env[key] ?: "")
         val p = pb.start()
+        // vào Job Object: PlayerM thoát kiểu gì thì Windows cũng tắt SubAI và mọi thứ SubAI mở (llama-server, lượt đo)
+        ProcGuard.adopt(p)
         val r = BufferedReader(InputStreamReader(p.inputStream, StandardCharsets.UTF_8))
         val line = runCatching { r.readLine() }.getOrNull()
         if (line == null || !line.startsWith("SUBAI ")) {
@@ -108,6 +116,7 @@ object SubAi {
         port = parts[1].toInt()
         token = parts[2]
         proc = p
+        ProcGuard.remember(p)
         runningAsrCard = asrCard
         runningModels = AppDirs.models().absolutePath
         // đọc hết stdout còn lại để SubAI không bị nghẽn
@@ -117,8 +126,16 @@ object SubAi {
     }
 
     fun stop() {
-        proc?.let { runCatching { it.outputStream.close() }; if (!it.waitFor(3, TimeUnit.SECONDS)) it.destroy() }
+        proc?.let {
+            runCatching { it.outputStream.close() }
+            if (!it.waitFor(3, TimeUnit.SECONDS)) {
+                // SubAI không tự tắt kịp: tắt cả cây (llama-server, lượt đo) để không còn sót
+                it.toHandle().descendants().forEach { d -> runCatching { d.destroyForcibly() } }
+                it.destroyForcibly()
+            }
+        }
         proc = null
+        ProcGuard.forget()
     }
 
     private fun call(timeoutSec: Long, make: () -> HttpRequest.Builder): JSONObject {

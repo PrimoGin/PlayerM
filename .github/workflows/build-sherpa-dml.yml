@@ -80,7 +80,7 @@ jobs:
           #include <ctime>
           #include <string>
           #pragma comment(lib, "dxgi.lib")
-          // PlayerM (patch 2): pick the DirectML adapter by PLAYERM_DML_ADAPTER (part of the adapter name, any case)
+          // PlayerM (patch 3): pick the DirectML adapter by PLAYERM_DML_ADAPTER (part of the adapter name, any case)
           // or, when it is "auto" or matches nothing, the adapter with most dedicated VRAM. Every adapter and the
           // choice are appended to the file PLAYERM_DML_LOG (PlayerM's subai.log), so the log shows the real card.
           static bool PlayerMHas(const char *hay, const char *needle) {
@@ -144,8 +144,15 @@ jobs:
           '''.replace("\n          ", "\n")
           assert '#include "dml_provider_factory.h"  // NOLINT' in s
           s = s.replace('#include "dml_provider_factory.h"  // NOLINT', helper.strip(), 1)
-          assert "int32_t device_id = 0;" in s
-          s = s.replace("int32_t device_id = 0;", "int32_t device_id = PlayerMDmlDevice();", 1)
+          # session.cc has "int32_t device_id = 0;" twice: in the CUDA case and in the DirectML case. Patch 1-2 replaced
+          # the first one (CUDA), so DirectML always used adapter 0 (Intel on Son's PC). Patch 3: replace it only inside
+          # "case Provider::kDirectML:" and check that exactly that line changed.
+          i = s.index("case Provider::kDirectML:")
+          j = s.index("OrtSessionOptionsAppendExecutionProvider_DML(sess_opts, device_id)", i)
+          block = s[i:j]
+          assert block.count("int32_t device_id = 0;") == 1, block
+          s = s[:i] + block.replace("int32_t device_id = 0;", "int32_t device_id = PlayerMDmlDevice();") + s[j:]
+          assert s.count("PlayerMDmlDevice()") == 2  # definition + the DirectML call
           open(p, "w", encoding="utf-8", newline="\n").write(s)
           print("patched")
           EOF
@@ -181,11 +188,13 @@ jobs:
           python -c "import zipfile; z=zipfile.ZipFile('directml.nupkg'); [z.extract(n,'tmpdml') for n in ('bin/x64-win/DirectML.dll','LICENSE.txt')]"
           cp tmpdml/bin/x64-win/DirectML.dll out/sherpa-dml/
           cp tmpdml/LICENSE.txt out/sherpa-dml/DirectML-LICENSE.txt
-          echo "sherpa-onnx $SHERPA_VERSION · onnxruntime DirectML ${{ steps.ver.outputs.ort }} · DirectML ${{ steps.ver.outputs.dml }} · PlayerM patch 2" > out/sherpa-dml/VERSION.txt
+          echo "sherpa-onnx $SHERPA_VERSION · onnxruntime DirectML ${{ steps.ver.outputs.ort }} · DirectML ${{ steps.ver.outputs.dml }} · PlayerM patch 3" > out/sherpa-dml/VERSION.txt
           ls -la out/sherpa-dml
           test -f out/sherpa-dml/sherpa-onnx-jni.dll
           test -f out/sherpa-dml/onnxruntime.dll
           test -f out/sherpa-dml/DirectML.dll
+          # the patched card choice must really be in the built DLLs (its log text "most dedicated VRAM")
+          python -c "import glob,sys; sys.exit(0 if any(b'most dedicated VRAM' in open(f,'rb').read() for f in glob.glob('out/sherpa-dml/*.dll')) else 'patch not found in DLLs')"
           cd out && 7z a ../sherpa-dml.zip sherpa-dml > /dev/null
 
       - name: Đăng release sherpa-dml-v2.0.4

@@ -408,7 +408,7 @@ fun GpuChooser(app: AppState) {
     val ai = app.ai
     LaunchedEffect(Unit) { ai.loadGpus() }
     Spacer(Modifier.height(8.dp))
-    Text(if (ai.asrDml) "Card đồ hoạ (nghe tiếng + Hy-MT3)" else "Card chạy Hy-MT3", color = Pal.text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+    Text("Card chạy Hy-MT3" + if (ai.asrDml) " (và nghe tiếng khi bật)" else "", color = Pal.text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
     val opts = listOf("auto" to ai.gpuLabel("auto")) + ai.gpus.map { it.name to ai.gpuChipLabel(it) } + listOf("cpu" to "Chỉ CPU")
     opts.forEach { (k, label) ->
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -419,8 +419,9 @@ fun GpuChooser(app: AppState) {
     NoteText(
         "Tự động: card rời mạnh nhất (NVIDIA, AMD, Intel Arc), không có thì CPU. Card tích hợp (Intel Iris/UHD) chạy được nhưng chậm. " +
             "Hy-MT3: card NVIDIA chạy bằng CUDA nếu đã tải gói \"Tăng tốc NVIDIA\", không thì Vulkan. " +
-            if (ai.asrDml) "Nghe tiếng: DirectML trên card đã chọn; mô hình nào không chạy được trên card thì tự về CPU." else "Nghe tiếng: bản này chạy bằng CPU.",
+            if (ai.asrDml) "Nghe tiếng: mặc định bằng CPU; bật ô dưới thì dùng DirectML trên card đã chọn, mô hình nào không chạy được trên card thì tự về CPU." else "Nghe tiếng: bản này chạy bằng CPU.",
     )
+    if (ai.asrDml) CheckRow(ai.asrOnCard, { ai.asrOnCard = it; ai.changed() }, "Nghe tiếng bằng card (thử)")
     if (ai.gpuRunning.isNotEmpty()) NoteText("Hy-MT3 đang chạy bằng ${ai.gpuRunning}", Pal.accent2)
     if (ai.asrRunning.isNotEmpty()) NoteText("Nghe tiếng đang chạy bằng " + (if (ai.asrRunning == "card") "card (DirectML)" else "CPU"), Pal.accent2)
 }

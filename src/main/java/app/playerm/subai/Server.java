@@ -63,6 +63,7 @@ public final class Server {
         Groq.init(data);
         models = new Models(data, modelsArg);
         Tools.modelsRoot = models.root();
+        HyMt.killLeftovers(models.root());
         byte[] b = new byte[18];
         new SecureRandom().nextBytes(b);
         StringBuilder t = new StringBuilder();
