@@ -509,3 +509,8 @@ Tệp: `build-sherpa-dml.yml`, `subai/Bench.java`, `subai/CardGuard.java`, `suba
 - Mô hình int8 hiện dùng: phép lượng tử động (DynamicQuantizeLinear / MatMulInteger) chạy CUDA kém, một phần về CPU; muốn nhanh thật thường phải tải bản float32 (nặng gấp ~4). Chưa đo được tốc độ thật (không có máy Windows + NVIDIA ở đây).
 - Ý kiến: mô hình nhỏ (SenseVoice, Parakeet, Zipformer, Moonshine) trên CPU đã nhanh hơn thời gian thật nhiều lần, CUDA chỉ bớt vài trăm mili giây. Chỉ Qwen3-ASR (CPU ≈ thời gian thật) có thể được lợi rõ. Đề nghị để nghe tiếng bằng CPU; CUDA làm sau nếu Sơn cần Qwen3 nhanh.
 
+### 27a. Việc chờ gom vào đợt sửa sau (chưa làm, Sơn chưa duyệt)
+- **Hy-MT3 mở chậm mà không báo gì:** build-24 lần mở 23:53:58 → "sẵn sàng (CUDA CUDA0)" 23:56:06 (2 phút 8 giây), trong khi build-23 lúc 22:55 chỉ ~13 giây. Lúc đó bảng Phụ đề AI ghi "dịch 0/18 · Dịch bằng Hy-MT3 trên máy" (chưa có tên card) nên Sơn tưởng kẹt. Sửa: hiện "Đang mở Hy-MT3 trên card…" khi `ensureServer` đang chạy, báo ngay khi một cách (CUDA / Vulkan) hỏng; cân nhắc giới hạn chờ mỗi cách (đang 3 phút).
+- **Tìm vì sao lần đó CUDA mất 2 phút:** đoán là đọc nguội ~2,7 GB (mô hình 1,35 GB + `ggml-cuda.dll` 809 MB + cublas) lần đầu sau bản mới / khởi động máy, cùng lúc phần nghe và lọc nhạc đang dùng CPU và ổ; cũng có thể driver NVIDIA dịch lại mã CUDA cho RTX 2060 (bộ nhớ đệm ComputeCache). Cần llama-server.log của lần chậm để biết.
+- **Đường dẫn `llama-server.log`:** đang ghi vào thư mục cha của thư mục mô hình (`HyMt.start`), nên khi Sơn đổi thư mục mô hình (mục 25) file này nằm ngoài thư mục dữ liệu. Sửa: ghi vào thư mục dữ liệu SubAI (cạnh subai.log).
+
