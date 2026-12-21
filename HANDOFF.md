@@ -14,7 +14,8 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 19/12/2026. **Ch�
 - Repo private `PrimoGin/PlayerM`, nhánh `main`. CI `build-windows.yml` **chỉ chạy khi bấm tay (workflow_dispatch)**: push không tự dựng; vẫn thêm `[skip ci]` cho commit chưa dựng theo quy ước. Bản dựng ra GitHub Release `build-N` (giữ 3 bản mới nhất).
 - Bản mới nhất đã dựng: **build-20** (20/12 23:24; có chọn card cho Hy-MT3, Groq, Haas-ja/Qwen3-ASR/Moonshine/DPDFNet, mở link web). Sơn thử build-20 tối 21/12.
 - **Chưa dựng** (gom cho lần "build" kế): mục 19 (ảnh nhỏ + thời lượng, hình thư mục, phím PotPlayer, biểu tượng app) và **mục 20 (nghe tiếng bằng card, DirectML)**. Bản kế liệt kê đủ ở mục 20d.
-- **Việc kế tiếp:** xem mục 20e (thứ tự dựng: chạy workflow sherpa-dml TRƯỚC, rồi mới build PlayerM).
+- **Release `sherpa-dml-v2.0.4` đã có** (21/12 07:4x, run 50702284636, mục 20f). Lần "build" kế chỉ cần chạy "Build Windows (PlayerM)"; chỉ chạy lại workflow sherpa-dml khi đổi bản sherpa-onnx.
+- **Việc kế tiếp:** xem mục 20e, 20f.
 - Máy Sơn: Windows, card **NVIDIA GeForce RTX 2060 6 GB** + Intel Iris Xe tích hợp; dữ liệu app ở `%LOCALAPPDATA%\PlayerM` (Claude đọc được `subai.log`, `llama-server.log`, `cache\` khi Sơn cho quyền đọc thư mục này).
 - Mục 15 (viết từ phiên readerPM): bài học HLS đầu giả, đọc trước tiếng HLS, phát file đang tải dở — dùng khi PlayerM làm phát link web / HLS / torrent.
 
@@ -335,4 +336,12 @@ Sơn: "Thêm luôn nghe tiếng bằng card vào nhé, rồi ghi vào handoff, a
 2. Rồi chạy "Build Windows (PlayerM)" như thường → `build-21`. Nếu sherpa-dml còn lỗi mà Sơn muốn có bản ngay: build PlayerM vẫn được (bỏ qua nghe bằng card).
 3. Sơn thử: AI → Nghe tiếng phim, chọn card RTX 2060 → xem dòng "Đang nghe bằng card"; gửi `%LOCALAPPDATA%\PlayerM\subai.log` nếu lỗi.
 4. Commit của phiên này: `[skip ci]` (workflow chỉ chạy tay nên push không tự dựng).
+
+### 20f. Đã dựng sherpa-onnx DirectML (21/12/2026, Claude Duet; Sơn: "Chạy sherpa-dml ngay")
+- Lần 1 (run 50700090956): hỏng ở bước vá mã: Python trên runner Windows ghi tệp bằng cp1252, gặp chữ tiếng Việt trong chú thích C++. Sửa `f291836`: đọc/ghi UTF-8, chú thích C++ viết ASCII, gói onnxruntime chép thành `ort-dml.zip` cho CMake chắc chắn giải nén.
+- Lần 2 (run 50700631566): biên dịch sherpa-onnx DirectML **thành công** (~20 phút), hỏng ở bước gói: Git Bash trên runner không có `unzip`. Sửa `5112a6a`: lấy `DirectML.dll` + `LICENSE.txt` bằng Python, bỏ `DirectML.Debug.dll`.
+- Lần 3 (run 50702284636): **thành công**. Release `sherpa-dml-v2.0.4` (pre-release) có `sherpa-dml.zip` 17,7 MB: `sherpa-onnx-jni.dll` (5,99 MB, có vá chọn card `PLAYERM_DML_ADAPTER`, chỉ cần `onnxruntime.dll` + `dxgi.dll`), `onnxruntime.dll` (DirectML), `DirectML.dll`, `DirectML-LICENSE.txt`, `VERSION.txt`.
+- **Khác dự tính:** NuGet chưa có `Microsoft.ML.OnnxRuntime.DirectML` 1.28.2 nên lấy bản mới nhất **1.24.4**; DirectML theo .nuspec là **1.15.4**. sherpa-onnx 2.0.4 biên dịch được với 1.24.4. Mô hình nào dùng phép mà onnxruntime 1.24 DirectML chưa có (có thể Qwen3-ASR, Moonshine) sẽ tự về CPU (mục 20a) — cần xem `subai.log` khi Sơn thử.
+- `onnxruntime.dll` cần MSVCP140/VCRUNTIME140 (như bản CPU). Nếu máy báo thiếu DLL thì SubAI tự về CPU; ghi nhận ở đây để biết khi đọc log.
+- Chưa dựng PlayerM: build-21 chờ Sơn nói "build" (chỉ chạy "Build Windows (PlayerM)", bước "Lấy sherpa-onnx DirectML" sẽ tải release trên).
 
