@@ -45,7 +45,7 @@ demuxer ass               # subs
 demuxer webvtt            # subs
 
 # Định dạng ghi
-muxer s16le               # asr (tiếng PCM 16 kHz một kênh ra pipe)
+muxer pcm_s16le           # asr (tiếng PCM 16 kHz một kênh ra pipe: -f s16le; tên trong configure là pcm_s16le)
 muxer image2              # thumb (.jpg)
 muxer srt                 # subs
 muxer null                # kiểm tra (-f null)
@@ -162,4 +162,3 @@ protocol tls              # asr probe
 protocol tcp              # asr probe
 protocol httpproxy        # asr probe
 protocol crypto           # hls (đoạn AES-128)
-protocol hls              # probe
