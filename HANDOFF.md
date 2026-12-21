@@ -14,7 +14,8 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 19/12/2026. **Ch�
 - Repo private `PrimoGin/PlayerM`, nhánh `main`. CI `build-windows.yml` **chỉ chạy khi bấm tay (workflow_dispatch)**: push không tự dựng; vẫn thêm `[skip ci]` cho commit chưa dựng theo quy ước. Bản dựng ra GitHub Release `build-N` (giữ 3 bản mới nhất).
 - Bản mới nhất đã dựng: **build-21** (21/12 08:28, run 50707276020, commit 07ba072; zip 400 MB) gồm mục 19, 20, 21. Sơn chưa thử. Release còn: build-21, build-20, build-18 (workflow tự xoá build-17).
 - **Release `sherpa-dml-v2.0.4` đã có** (21/12 07:4x, run 50702284636, mục 20f). Lần "build" kế chỉ cần chạy "Build Windows (PlayerM)"; chỉ chạy lại workflow sherpa-dml khi đổi bản sherpa-onnx.
-- **Việc kế tiếp:** xem mục 20e, 20f, 21.
+- **Chưa dựng (21/12):** mục 23 — làm nhẹ (llama và yt-dlp tải khi cần, VLC gọn, bộ Java gọn, ffmpeg rút gọn). Workflow "Dựng ffmpeg rút gọn (Windows)" chưa chạy lần nào.
+- **Việc kế tiếp:** mục 23d.
 - Máy Sơn: Windows, card **NVIDIA GeForce RTX 2060 6 GB** + Intel Iris Xe tích hợp; dữ liệu app ở `%LOCALAPPDATA%\PlayerM` (Claude đọc được `subai.log`, `llama-server.log`, `cache\` khi Sơn cho quyền đọc thư mục này).
 - Mục 15 (viết từ phiên readerPM): bài học HLS đầu giả, đọc trước tiếng HLS, phát file đang tải dở — dùng khi PlayerM làm phát link web / HLS / torrent.
 
@@ -363,7 +364,7 @@ Sơn chốt (21/12 08:01): viết **"Đo tốc độ nghe"**, và thêm dòng ch
 
 **Dựng build-21 (21/12/2026 08:24, Sơn nói "build"):** run 50707276020 (commit 07ba072) **thành công lần đầu**, không lỗi biên dịch Kotlin. Bước "Lấy sherpa-onnx DirectML" tải được release `sherpa-dml-v2.0.4` (zip có `sherpa-onnx-jni.dll`, `onnxruntime.dll`, `DirectML.dll`). `PlayerM-portable.zip` 400 MB (build-20: 382 MB). Bước dọn tự xoá build-17. Gồm mục 19, 20, 21. **Chưa thử trên máy Sơn.**
 
-## 22. 21/12/2026 — Kế hoạch làm PlayerM nhẹ bớt — CHƯA LÀM, Sơn chưa chọn
+## 22. 21/12/2026 — Kế hoạch làm PlayerM nhẹ bớt — Sơn chọn 1–4 + ffmpeg (10:07), đã viết mã ở mục 23
 
 Sơn: "tham vấn cho anh cách tinh chỉnh cho app nhẹ bớt", rồi "Note vào handoff nhé". Chưa sửa mã.
 
@@ -388,4 +389,31 @@ Sơn: "tham vấn cho anh cách tinh chỉnh cho app nhẹ bớt", rồi "Note v
 **ffmpeg rút gọn của readerPM (Sơn hỏi 21/12 08:53):** readerPM nhánh `ffmpeg-build` chép công thức MDM (`tools/ffmpeg/build.sh` + `components.txt`, MDM commit ghi trong `MDM-COMMIT.txt`; ffmpeg 9.1, `--disable-everything` rồi bật từng phần). Release `ffmpeg` của readerPM chỉ có **bản Android arm64** (`ffmpeg-android.zip`, các `.so` cộng lại 18 MB) → không dùng thẳng cho Windows được. Nhưng `build.sh` **có sẵn đích `win64`** (llvm-mingw, TLS bằng Schannel của Windows, LGPL 2.1, ffmpeg.exe + DLL dùng chung, có cả ffprobe). Ước bản win64 ~15–20 MB thay cho 139 MB.
 - Danh sách của MDM làm cho trình tải video, **thiếu những thứ PlayerM cần**: muxer `s16le` (SubAI xuất `-f s16le` qua pipe), filter `pan` (giọng kênh giữa phim 5.1), giải mã tiếng `dca` (DTS), `truehd`/`mlp`, `pcm_s24le`/`pcm_bluray`/`pcm_dvd`, `alac`, `wmav2`/`wmapro`; giải mã hình cho ảnh nhỏ `mpeg2video`/`mpeg1video`, `vc1`/`wmv3`, `msmpeg4`; demuxer `avi`, `asf`, `mpegps`, `dts`, `truehd`, `w64`. Mấy bộ mã hoá của MDM (openh264, vpx, lame, opus) PlayerM không cần → bỏ được (nhẹ thêm, dựng nhanh hơn).
 - Cách làm khi Sơn chọn: chép `build.sh` của MDM sang PlayerM (giữ ghi công, GPL 3 của script MDM chỉ là công thức dựng, ffmpeg ra vẫn LGPL), viết `components.txt` riêng cho PlayerM (đọc tiếng cho SubAI, ảnh nhỏ, phụ đề có sẵn, HLS/http), workflow chạy tay một lần như `build-sherpa-dml.yml`, đăng release `ffmpeg-win` của repo PlayerM; `build-windows.yml` tải bản đó thay BtbN. Thử trên CI: đọc tiếng 5.1 DTS/AC3/AAC, ảnh nhỏ H.264/HEVC/MPEG-2/VC-1/AV1, xuất srt từ phụ đề MKV.
+
+## 23. 21/12/2026 10:07 — Làm nhẹ: cách 1–4 + ffmpeg rút gọn — CHƯA DỰNG
+
+Sơn: "Làm 1–4 kèm ffmpeg". Ước sau khi làm: zip ~170 MB (build-21: 400 MB), giải nén ~350 MB (903 MB). Chưa dựng, chưa thử.
+
+### 23a. Đã làm
+1. **llama-server tải kèm Hy-MT3:** `catalog.json` thêm gói ẩn `llama-vulkan` (zip b12939 Vulkan, 38 115 951 byte, sha256 c12b1deb…, giải nén vào `<dữ liệu>/models/llama-vulkan`); `hy-mt3` thêm `"requires": ["llama-vulkan"]` → máy đã có Hy-MT3 sẽ thấy Hy-MT3 "chưa tải" và bấm Tải chỉ tải thêm 38 MB. `Tools.llamaServer()` tìm bản đi kèm cũ trước, rồi gói `llama-vulkan` (có file `.unzipped`), dùng cho cả card lẫn CPU (HyMt chạy CPU bằng `--device none -ngl 0`; bản Vulkan có sẵn `ggml-cpu-*.dll`). `Models.transferSize()` giờ tính phần còn thiếu, kể cả gói bắt buộc. `/gpu` khi chưa có llama: lấy card theo Windows (`HyMt.windowsCards()`: PowerShell đọc registry lớp màn hình `{4d36e968…}`, `DriverDesc` + `HardwareInformation.qwMemorySize`) để vẫn chọn được card nghe tiếng (DirectML).
+2. **yt-dlp + deno tải khi cần:** gói ẩn `ytdlp` (yt-dlp.exe và deno zip bản mới nhất, không ghim sha vì luôn lấy bản mới). `Web.resolve` ném `Web.NeedYtdlp` khi link là trang web mà chưa có yt-dlp; `WebSource.resolve` gọi SubAI tải gói (báo % ở thanh trạng thái) rồi thử lại. Đã thử tải gói qua SubAI trên Linux: 69 MB, `yt-dlp.exe.ok` + `deno…zip.unzipped`. Bản cũ có `subai/ytdlp` vẫn dùng.
+3. **VLC gọn** (bước "Chuẩn bị VLC" trong `build-windows.yml`): xoá `locale`, `skins`, `lua/http`, `plugins/{gui,access_output,stream_out,mux,visualization,services_discovery}`, plugin x264/x265/schroedinger, SRT/VNC/DCP/DirectShow/thẻ TV, nhạc game (sid/gme/mod), `axvlc.dll`, `npvlc.dll`; chạy `vlc-cache-gen.exe` dựng lại `plugins.dat` (lỗi thì xoá để libvlc tự dò), rồi xoá `vlc-cache-gen.exe`, `vlc.exe`; in cỡ trước/sau; kiểm còn libvlc, avcodec, mkv, direct3d11, mmdevice.
+4. **Bộ Java gọn:** `build.gradle.kts` bỏ `includeAllModules`, khai `modules(...)` (jdeps trên jar build-21 + module chạy ngầm: crypto.ec, crypto.mscapi, localedata, charsets, zipfs, accessibility, management, net, security.auth). `SubAI --check` (CI) kiểm có đủ module chạy ngầm.
+5. **ffmpeg rút gọn:** `tools/ffmpeg/build.sh` (phỏng công thức MDM, chỉ đích win64 + `native` để thử), `tools/ffmpeg/components.txt` (133 dòng, mỗi dòng ghi việc cần: asr/hls/probe/thumb/subs; có `muxer s16le`, `filter pan`, DTS/TrueHD/WMA/PCM 24-bit, MPEG-2/VC-1…), `tools/ffmpeg/README.md`, workflow `.github/workflows/build-ffmpeg.yml` (chạy tay, Ubuntu, đăng release `ffmpeg-win` / `ffmpeg-win.zip`). `build-windows.yml` tải release đó vào `subai/ffmpeg` (ffmpeg.exe + DLL dùng chung), chưa có thì dùng BtbN như cũ; chạy `ffmpeg -version`.
+- `build-windows.yml` bỏ tải llama-cpu, llama-vulkan, yt-dlp, deno.
+
+### 23b. Đã kiểm / chưa kiểm
+- Java (SubAI + core) biên dịch được (javac, java-api sherpa 2.0.4, jar build-21). Tải gói `ytdlp` qua SubAI chạy được.
+- Tên thành phần ffmpeg: đối chiếu với ffmpeg 6.1 trong sandbox, chỉ khác tên hiện (mpegps = "mpeg", msmpeg4v3 = "msmpeg4", movtext = "mov_text"), tên trong configure đúng. Sandbox không vào được ffmpeg.org nên **chưa dựng thử ffmpeg**; `build.sh` tự báo dòng nào không bật được.
+- **Kotlin chưa biên dịch** (WebSource, Actions). **Chưa chạy workflow nào.**
+
+### 23c. Rủi ro cần xem khi Sơn thử
+- Phim lạ không có ảnh nhỏ / không nghe được tiếng → thiếu một dòng trong `components.txt` (xem `subai.log` hoặc chạy `ffmpeg -i` của bản đi kèm), thêm dòng rồi chạy lại workflow ffmpeg.
+- VLC không mở được một định dạng hiếm → plugin vừa xoá; trả lại bằng cách bỏ tên khỏi danh sách xoá.
+- Lỗi "thiếu module" khi dùng một tính năng → thêm module vào `modules(...)`.
+- Máy không có driver Vulkan: llama Vulkan vẫn chạy CPU (backend Vulkan nạp lỗi thì bị bỏ qua) — chưa thử.
+
+### 23d. Việc kế tiếp
+1. Hỏi Sơn có chạy trước workflow **"Dựng ffmpeg rút gọn (Windows)"** không (như sherpa-dml): dễ vỡ ở lần đầu (configure, llvm-mingw), chạy riêng không đụng bản PlayerM.
+2. Khi Sơn nói "build": ffmpeg-win phải có trước (nếu chưa có, build PlayerM vẫn chạy nhưng dùng ffmpeg đầy đủ), rồi "Build Windows (PlayerM)" → build-22. Xem log: cỡ VLC trước/sau, `ffmpeg -version`, `SubAI --check`.
 

@@ -63,7 +63,12 @@ public final class Web {
         }
     }
 
-    /** Link [url] → link phát được. [ytdlp]: đường dẫn yt-dlp.exe (null nếu bản này không có). */
+    /** Link là trang web cần yt-dlp mà chưa có yt-dlp (PlayerM tải gói "ytdlp" rồi gọi lại). */
+    public static final class NeedYtdlp extends IOException {
+        public NeedYtdlp() { super("link này là trang web, không phải link video; chưa có yt-dlp"); }
+    }
+
+    /** Link [url] → link phát được. [ytdlp]: đường dẫn yt-dlp.exe (null nếu chưa có). */
     public static Resolved resolve(String url, Map<String, String> headers, File ytdlp) throws IOException {
         Resolved r = new Resolved();
         if (headers != null) r.headers.putAll(headers);
@@ -74,7 +79,7 @@ public final class Web {
             r.hls = Hls.isHls(u, r.headers);
             return r;
         }
-        if (ytdlp == null || !ytdlp.isFile()) throw new IOException("link này là trang web, không phải link video; bản này chưa có yt-dlp");
+        if (ytdlp == null || !ytdlp.isFile()) throw new NeedYtdlp();
         return ytdlp(u, ytdlp, r);
     }
 

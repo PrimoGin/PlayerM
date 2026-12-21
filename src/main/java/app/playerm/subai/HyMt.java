@@ -116,7 +116,7 @@ public final class HyMt implements Mt {
         if ("on".equals(gpuMode))
             throw new Fatal("không chạy được Hy-MT3 trên card đồ hoạ" + (last == null ? "" : ": " + last.getMessage())
                     + " (chọn \"Tự động\" hoặc \"Chỉ CPU\")");
-        throw new Fatal(last == null ? "bản này chưa có llama-server" : "không mở được Hy-MT3: " + last.getMessage());
+        throw new Fatal(last == null ? "chưa tải llama-server (mở Mô hình, bấm Tải ở Hy-MT3)" : "không mở được Hy-MT3: " + last.getMessage());
     }
 
     private static File logFile;
@@ -162,6 +162,45 @@ public final class HyMt implements Mt {
         } catch (Exception e) {
             Log.w("không liệt kê được card: " + e.getMessage());
         }
+        return out;
+    }
+
+    private static volatile List<Dev> windowsCards;
+
+    /**
+     * Card theo Windows (khi chưa tải llama-server, ví dụ chưa dùng Hy-MT3 mà muốn nghe tiếng bằng card): tên và bộ nhớ
+     * riêng trong registry của trình điều khiển màn hình (HardwareInformation.qwMemorySize, không bị giới hạn 4 GB như
+     * Win32_VideoController). Tên giống tên DirectML/llama-server báo ("NVIDIA GeForce RTX 2060").
+     */
+    static List<Dev> windowsCards() {
+        List<Dev> cached = windowsCards;
+        if (cached != null) return cached;
+        List<Dev> out = new ArrayList<>();
+        if (!Tools.WIN) return out;
+        try {
+            String ps = "Get-ItemProperty 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0*' "
+                    + "-ErrorAction SilentlyContinue | Where-Object { $_.DriverDesc } | ForEach-Object { "
+                    + "$_.DriverDesc + '|' + $_.'HardwareInformation.qwMemorySize' }";
+            Process p = new ProcessBuilder("powershell", "-NoProfile", "-NonInteractive", "-Command", ps)
+                    .redirectErrorStream(true).start();
+            String txt = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            p.waitFor(20, java.util.concurrent.TimeUnit.SECONDS);
+            java.util.Set<String> seen = new java.util.HashSet<>();
+            int i = 0;
+            for (String line : txt.split("\\r?\\n")) {
+                int bar = line.lastIndexOf('|');
+                if (bar <= 0) continue;
+                String name = line.substring(0, bar).trim();
+                if (name.isEmpty() || rank(name) == 0 || !seen.add(name)) continue;
+                long mib = 0;
+                try { mib = Long.parseLong(line.substring(bar + 1).trim()) / (1024 * 1024); } catch (NumberFormatException ignored) { }
+                out.add(new Dev("Win" + (i++), name, mib));
+            }
+            Log.i("card theo Windows: " + txt.replace('\n', ' ').trim());
+        } catch (Exception e) {
+            Log.w("không đọc được danh sách card của Windows: " + e.getMessage());
+        }
+        windowsCards = out;
         return out;
     }
 

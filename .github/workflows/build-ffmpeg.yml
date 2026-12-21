@@ -1,0 +1,41 @@
+name: Dựng ffmpeg rút gọn (Windows)
+
+# Chạy tay một lần (và khi đổi tools/ffmpeg). Dựng ffmpeg 9.1 chỉ gồm những gì PlayerM dùng (tools/ffmpeg/components.txt)
+# cho Windows x64 bằng llvm-mingw trên Linux, đăng vào release "ffmpeg-win" của repo này (ffmpeg-win.zip). Workflow dựng
+# PlayerM tải file đó vào app/resources/subai/ffmpeg; chưa có release thì nó dùng ffmpeg BtbN đầy đủ như trước.
+# Bước xoá bản cũ của workflow dựng PlayerM chỉ xoá tag build-N nên release này được giữ. HANDOFF mục 22.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  ffmpeg:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Công cụ dựng
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends nasm meson ninja-build pkg-config zip
+
+      - name: Dựng ffmpeg (win64)
+        run: WORK="$RUNNER_TEMP/ffmpeg-build" bash tools/ffmpeg/build.sh win64 out
+
+      - name: Gói lại
+        run: |
+          cp out/playerm-ffmpeg-*-win64.zip ffmpeg-win.zip
+          unzip -l ffmpeg-win.zip
+          unzip -p ffmpeg-win.zip '*/bin/README.txt' | tr -d '\r' > notes.txt
+          # thử ffmpeg.exe đọc được: trên Linux không chạy được .exe; workflow dựng PlayerM chạy "ffmpeg -version" trên Windows
+
+      - name: Đăng release ffmpeg-win
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete ffmpeg-win --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes 2>/dev/null || true
+          gh release create ffmpeg-win --repo "$GITHUB_REPOSITORY" --title "ffmpeg rút gọn cho PlayerM (Windows x64)" \
+            --notes-file notes.txt --prerelease ffmpeg-win.zip

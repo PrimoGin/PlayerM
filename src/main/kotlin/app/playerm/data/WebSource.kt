@@ -16,10 +16,38 @@ class WebSource : MediaSource {
 
     private val resolved = ConcurrentHashMap<String, Web.Resolved>()
 
-    /** yt-dlp.exe đi kèm (app/resources/subai/ytdlp). */
+    /**
+     * yt-dlp.exe: gói "ytdlp" SubAI tải về <dữ liệu>/models/ytdlp lần đầu mở link trang web (từ build-22); bản cũ có
+     * yt-dlp đi kèm (app/resources/subai/ytdlp) thì vẫn dùng.
+     */
     private fun ytdlp(): File? {
+        val pack = File(AppDirs.base, "models/ytdlp")
+        val exe = File(pack, "yt-dlp.exe")
+        if (exe.isFile && File(pack, "yt-dlp.exe.ok").isFile && File(pack, "deno-x86_64-pc-windows-msvc.zip.unzipped").isFile) return exe
         val res = System.getProperty("compose.application.resources.dir") ?: return null
         return File(res, "subai/ytdlp/yt-dlp.exe").takeIf { it.isFile }
+    }
+
+    /** Tải gói yt-dlp + deno qua SubAI (lần đầu, khoảng 70 MB), báo tiến độ qua [status]; đợi tới khi xong hoặc lỗi. */
+    private fun fetchYtdlp(status: (String) -> Unit) {
+        status("Lần đầu mở link trang web: đang tải yt-dlp và deno (khoảng 70 MB)…")
+        SubAi.post("/models/download", JSONObject().put("id", "ytdlp"))
+        val until = System.currentTimeMillis() + 15 * 60_000L
+        while (System.currentTimeMillis() < until) {
+            Thread.sleep(1000)
+            val a = SubAi.get("/models", 30).optJSONArray("packs") ?: JSONArray()
+            val p = (0 until a.length()).map { a.getJSONObject(it) }.firstOrNull { it.optString("id") == "ytdlp" }
+                ?: throw java.io.IOException("bản này không có gói yt-dlp")
+            if (p.optBoolean("ready")) return
+            if (p.optBoolean("running")) {
+                val got = p.optLong("got")
+                val total = p.optLong("total")
+                if (total > 0) status("Đang tải yt-dlp và deno: ${got * 100 / total}%")
+            } else if (p.optString("error").isNotEmpty()) {
+                throw java.io.IOException("không tải được yt-dlp: " + p.optString("error"))
+            }
+        }
+        throw java.io.IOException("tải yt-dlp quá lâu")
     }
 
     override fun list(folder: Entry?): List<Entry> = recent().map { (url, title, at) ->
@@ -29,11 +57,17 @@ class WebSource : MediaSource {
     private fun hostOf(url: String) = runCatching { java.net.URI(url).host ?: "" }.getOrDefault("")
 
     /** Lấy link phát (yt-dlp với trang web). Nhớ 1 giờ: link YouTube hết hạn sau vài giờ. */
-    fun resolve(url: String, referer: String = ""): Web.Resolved {
+    fun resolve(url: String, referer: String = "", status: (String) -> Unit = {}): Web.Resolved {
         resolved[url]?.let { if (System.currentTimeMillis() - it.at < 3_600_000) return it }
         val h = LinkedHashMap<String, String>()
         if (referer.isNotBlank()) h["Referer"] = referer.trim()
-        val r = Web.resolve(url, h, ytdlp())
+        val r = try {
+            Web.resolve(url, h, ytdlp())
+        } catch (e: Web.NeedYtdlp) {
+            fetchYtdlp(status)
+            status("Đang lấy link…")
+            Web.resolve(url, h, ytdlp())
+        }
         resolved[url] = r
         return r
     }

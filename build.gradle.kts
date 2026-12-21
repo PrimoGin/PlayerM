@@ -53,8 +53,17 @@ compose.desktop {
         mainClass = "app.playerm.MainKt"
         nativeDistributions {
             targetFormats(TargetFormat.Exe, TargetFormat.Msi)
-            // Đóng gói đủ module JDK, tránh thiếu module lúc chạy (JNA, vlcj).
-            includeAllModules = true
+            // Chỉ các module JDK cần (HANDOFF mục 22, cách 4; trước đây includeAllModules = true, 105 MB).
+            // jdeps trên các jar của build-21: java.base, java.desktop, java.instrument, java.naming, java.net.http,
+            // java.security.jgss, java.sql, jdk.httpserver, jdk.unsupported. Thêm phần chỉ dùng lúc chạy: jdk.crypto.ec
+            // (TLS https), jdk.crypto.mscapi (kho chứng chỉ Windows), jdk.localedata (tên tiếng bằng tiếng Việt trong
+            // Langs), jdk.charsets, jdk.zipfs, jdk.accessibility, java.management, jdk.net, jdk.security.auth.
+            // SubAI --check (CI) kiểm các module này có trong bản đóng gói.
+            modules(
+                "java.base", "java.desktop", "java.instrument", "java.naming", "java.net.http", "java.security.jgss",
+                "java.sql", "jdk.httpserver", "jdk.unsupported", "jdk.crypto.ec", "jdk.crypto.mscapi", "jdk.localedata",
+                "jdk.charsets", "jdk.zipfs", "jdk.accessibility", "java.management", "jdk.net", "jdk.security.auth",
+            )
             packageName = "PlayerM"
             packageVersion = "1.0.0"
             windows {
@@ -76,7 +85,8 @@ val bundleVlc by tasks.registering(Copy::class) {
     onlyIf { layout.buildDirectory.dir("vlc-staging/vlc").get().asFile.exists() }
 }
 
-// Chương trình đi kèm của SubAI (CI tải vào build/subai-staging): ffmpeg, sherpa (DLL), llama-cpu, llama-vulkan.
+// Chương trình đi kèm của SubAI (CI tải vào build/subai-staging): ffmpeg, sherpa (DLL), sherpa-dml. llama-server và
+// yt-dlp không còn đóng kèm: app tải khi cần.
 // Vào app image: <app>/app/resources/subai.
 val bundleSubAi by tasks.registering(Copy::class) {
     from(layout.buildDirectory.dir("subai-staging"))

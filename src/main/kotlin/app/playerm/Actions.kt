@@ -239,7 +239,7 @@ class Actions(
             try {
                 val r = withContext(Dispatchers.IO) {
                     app.web.remember(u, "", referer)
-                    app.web.resolve(u, referer)
+                    app.web.resolve(u, referer) { app.status = it }
                 }
                 val title = r.title.ifBlank { Web.nameOf(u) }
                 withContext(Dispatchers.IO) { app.web.remember(u, title, referer) }

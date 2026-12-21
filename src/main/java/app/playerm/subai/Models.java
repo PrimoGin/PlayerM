@@ -152,25 +152,21 @@ public final class Models {
     }
 
     private boolean partsReady(Pack p) {
-        for (Part f : p.files) {
-            File local = file(p, f.name);
-            if (f.unzip) {
-                if (!new File(local.getPath() + ".unzipped").isFile()) return false;
-                continue;
-            }
-            if (!local.isFile()) return false;
-            if (f.size >= 0) {
-                if (local.length() != f.size) return false;
-            } else {
-                File ok = new File(local.getPath() + ".ok");
-                try {
-                    if (!ok.isFile() || Long.parseLong(Files.readString(ok.toPath()).trim()) != local.length()) return false;
-                } catch (Exception e) {
-                    return false;
-                }
-            }
-        }
+        for (Part f : p.files) if (!partReady(p, f)) return false;
         return true;
+    }
+
+    private boolean partReady(Pack p, Part f) {
+        File local = file(p, f.name);
+        if (f.unzip) return new File(local.getPath() + ".unzipped").isFile();
+        if (!local.isFile()) return false;
+        if (f.size >= 0) return local.length() == f.size;
+        File ok = new File(local.getPath() + ".ok");
+        try {
+            return ok.isFile() && Long.parseLong(Files.readString(ok.toPath()).trim()) == local.length();
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     public long onDisk(Pack p) { return size(dir(p)); }
@@ -188,9 +184,16 @@ public final class Models {
         d.delete();
     }
 
+    /** Cỡ còn phải tải: file chưa có của gói và của các gói bắt buộc đi kèm (Hy-MT3 đã có, chỉ thiếu llama-server). */
     public long transferSize(Pack p) {
         long n = 0;
-        for (Part f : p.files) n += Math.max(0, f.transfer);
+        for (String r : p.requires) {
+            Pack rp = get(r);
+            if (rp != null && rp != p) for (Part f : rp.files) if (!partReady(rp, f)) n += Math.max(0, f.transfer);
+        }
+        boolean any = false;
+        for (Part f : p.files) if (!partReady(p, f)) { n += Math.max(0, f.transfer); any = true; }
+        if (!any && n == 0) for (Part f : p.files) n += Math.max(0, f.transfer);
         return n;
     }
 

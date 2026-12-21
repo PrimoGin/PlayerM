@@ -1,0 +1,165 @@
+# ffmpeg rút gọn cho PlayerM (tools/ffmpeg/build.sh): ffmpeg dựng với --disable-everything rồi chỉ bật từng
+# dòng dưới đây. Cách làm và kiểu danh sách theo công thức ffmpeg của Mister Download Manager (MDM), mà readerPM
+# đã chép (nhánh ffmpeg-build); danh sách này là của PlayerM: chỉ đọc và giải mã, không cần bộ mã hoá nào ngoài
+# PCM (tiếng cho SubAI), JPEG (ảnh nhỏ) và SRT (phụ đề có sẵn).
+#
+# PlayerM dùng ffmpeg vào bốn việc (dòng nào cũng ghi việc cần nó):
+#   asr     SubAI đọc tiếng phim để nghe (Audio.java): ffmpeg -ss … -i <phim> -map 0:a:N
+#           [-af pan=mono|c0=0.7*FC+0.15*FL+0.15*FR | -ac 1] -ar 16000 -f s16le -acodec pcm_s16le pipe:1
+#   hls     tiếng của luồng HLS (mục 15b): các đoạn đã giải mã đưa vào ffmpeg qua pipe:0
+#   probe   đọc thời lượng, các bản tiếng và phụ đề trong phim (ffmpeg -i <phim>)
+#   thumb   ảnh nhỏ thư viện (Thumbs.kt): ffmpeg -ss … -i <phim> -frames:v 1 -vf scale=320:-2 -q:v 5 <ảnh>.jpg
+#   subs    dịch phụ đề có sẵn (SubFile.java): ffmpeg -i <phim> -map 0:s:N -f srt pipe:1
+# Phim đọc từ file trên máy, máy chủ nội bộ của PlayerM (NAS, PikPak qua 127.0.0.1) hoặc link http/https.
+# configure tự thêm phần phụ thuộc (bộ tách khung, bsf của bộ giải mã…). build.sh kiểm mọi dòng đã được bật.
+
+# Định dạng đọc
+demuxer mov               # asr thumb subs probe (MP4, M4V, MOV, 3GP, fMP4 của HLS)
+demuxer matroska          # asr thumb subs probe (MKV, WebM)
+demuxer mpegts            # asr hls thumb probe (TS, M2TS)
+demuxer mpegps            # asr thumb probe (MPG, VOB)
+demuxer mpegvideo         # thumb (MPEG-1/2 trần)
+demuxer avi               # asr thumb probe
+demuxer asf               # asr thumb probe (WMV, WMA)
+demuxer flv               # asr thumb probe
+demuxer live_flv          # asr probe
+demuxer hls               # asr probe (link .m3u8 đọc thẳng)
+demuxer ogg               # asr probe (OGG, OGV, Opus)
+demuxer aac               # asr hls probe (ADTS)
+demuxer ac3               # asr
+demuxer eac3              # asr
+demuxer dts               # asr (DTS trần)
+demuxer dtshd             # asr
+demuxer truehd            # asr
+demuxer mlp               # asr
+demuxer mp3               # asr probe
+demuxer flac              # asr probe
+demuxer wav               # asr probe
+demuxer w64               # asr
+demuxer aiff              # asr
+demuxer h264              # thumb (H.264 trần)
+demuxer hevc              # thumb
+demuxer m4v               # thumb
+demuxer srt               # subs (file .srt cạnh phim)
+demuxer ass               # subs
+demuxer webvtt            # subs
+
+# Định dạng ghi
+muxer s16le               # asr (tiếng PCM 16 kHz một kênh ra pipe)
+muxer image2              # thumb (.jpg)
+muxer srt                 # subs
+muxer null                # kiểm tra (-f null)
+
+# Giải mã tiếng
+decoder aac               # asr
+decoder aac_latm          # asr (LATM trong TS)
+decoder ac3               # asr
+decoder eac3              # asr
+decoder dca               # asr (DTS, hay gặp trong MKV)
+decoder truehd            # asr (Dolby TrueHD trong MKV/M2TS)
+decoder mlp               # asr
+decoder mp1               # asr
+decoder mp2               # asr (MPEG audio trong TS, VOB)
+decoder mp3               # asr
+decoder mp3float          # asr
+decoder opus              # asr
+decoder vorbis            # asr
+decoder flac              # asr
+decoder alac              # asr
+decoder wmav1             # asr
+decoder wmav2             # asr
+decoder wmapro            # asr
+decoder amrnb             # asr (3GP quay điện thoại)
+decoder amrwb             # asr
+decoder pcm_s16le         # asr (WAV)
+decoder pcm_s16be         # asr (MOV, AIFF)
+decoder pcm_s24le         # asr
+decoder pcm_s24be         # asr
+decoder pcm_s32le         # asr
+decoder pcm_f32le         # asr
+decoder pcm_u8            # asr
+decoder pcm_alaw          # asr
+decoder pcm_mulaw         # asr
+decoder pcm_bluray        # asr (M2TS)
+decoder pcm_dvd           # asr (VOB)
+
+# Giải mã hình (chỉ để lấy một khung làm ảnh nhỏ)
+decoder h264              # thumb
+decoder hevc              # thumb
+decoder vp8               # thumb
+decoder vp9               # thumb
+decoder libdav1d          # thumb (AV1)
+decoder mpeg4             # thumb (DivX, Xvid)
+decoder msmpeg4v1         # thumb
+decoder msmpeg4v2         # thumb
+decoder msmpeg4v3         # thumb (DivX 3)
+decoder mpeg1video        # thumb
+decoder mpeg2video        # thumb (DVD, TS truyền hình)
+decoder vc1               # thumb (VC-1 trong M2TS, WMV9)
+decoder wmv1              # thumb
+decoder wmv2              # thumb
+decoder wmv3              # thumb
+decoder h263              # thumb (3GP)
+decoder flv               # thumb (Sorenson trong FLV)
+decoder mjpeg             # thumb (MJPEG, ảnh bìa trong MKV)
+decoder png               # thumb (ảnh bìa)
+
+# Giải mã phụ đề chữ
+decoder subrip            # subs
+decoder ass               # subs
+decoder ssa               # subs
+decoder webvtt            # subs
+decoder movtext           # subs (phụ đề của MP4)
+decoder text              # subs
+
+# Mã hoá
+encoder pcm_s16le         # asr
+encoder mjpeg             # thumb
+encoder subrip            # subs
+encoder srt               # subs
+
+# Bộ tách khung (đọc luồng trần và TS)
+parser h264               # thumb
+parser hevc               # thumb
+parser av1                # thumb
+parser vp8                # thumb
+parser vp9                # thumb
+parser mpeg4video         # thumb
+parser mpegvideo          # thumb
+parser vc1                # thumb
+parser h263               # thumb
+parser mjpeg              # thumb
+parser png                # thumb
+parser aac                # asr hls
+parser aac_latm           # asr
+parser ac3                # asr
+parser dca                # asr
+parser mlp                # asr
+parser mpegaudio          # asr
+parser opus               # asr
+parser vorbis             # asr
+parser flac               # asr
+
+# Bộ lọc
+filter pan                # asr (giọng ở kênh giữa của phim 5.1)
+filter aresample          # asr (-ar 16000, -ac 1)
+filter aformat            # asr
+filter anull              # asr
+filter scale              # thumb
+filter format             # thumb
+filter null               # thumb
+filter crop               # thumb (cắt viền của bộ giải mã)
+filter transpose          # thumb (phim quay dọc)
+filter hflip              # thumb
+filter vflip              # thumb
+
+# Giao thức
+protocol file             # tất cả
+protocol pipe             # asr hls subs
+protocol http             # asr probe thumb (máy chủ nội bộ 127.0.0.1, link web)
+protocol https            # asr probe (link web; TLS bằng Schannel của Windows)
+protocol tls              # asr probe
+protocol tcp              # asr probe
+protocol httpproxy        # asr probe
+protocol crypto           # hls (đoạn AES-128)
+protocol hls              # probe

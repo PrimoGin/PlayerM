@@ -58,6 +58,7 @@ public final class Server {
         Gemini.init(data);
         Groq.init(data);
         models = new Models(data);
+        Tools.modelsRoot = models.root();
         byte[] b = new byte[18];
         new SecureRandom().nextBytes(b);
         StringBuilder t = new StringBuilder();
@@ -105,6 +106,10 @@ public final class Server {
             // CI thử bản đóng gói: lớp có đủ, HttpServer có, DLL sherpa-onnx nạp được, có ffmpeg và llama-server
             HttpServer.class.getName();
             if (Server.class.getResource("/subai/catalog.json") == null) throw new IllegalStateException("thiếu catalog.json");
+            // bộ Java rút gọn (build.gradle.kts modules): thiếu module chạy ngầm thì báo ngay ở CI
+            for (String mod : new String[]{"java.desktop", "java.net.http", "java.naming", "java.sql", "jdk.httpserver",
+                    "jdk.unsupported", "jdk.crypto.ec", "jdk.localedata", "jdk.charsets"})
+                if (ModuleLayer.boot().findModule(mod).isEmpty()) throw new IllegalStateException("bộ Java thiếu module " + mod);
             Asr.loadNative();
             System.out.println("SubAI OK · ffmpeg " + Tools.ffmpeg() + " · llama " + Tools.llamaServer(false) + " / " + Tools.llamaServer(true));
             return;
@@ -210,6 +215,12 @@ public final class Server {
                         out.add(Json.of("name", d.name, "mib", d.mib, "vendor", HyMt.vendor(d.name),
                                 "discrete", HyMt.rank(d.name) >= 3, "id", d.id));
                     }
+                }
+                if (out.isEmpty()) {
+                    // chưa tải llama-server (chưa dùng Hy-MT3): card theo Windows, để chọn card nghe tiếng (DirectML)
+                    for (HyMt.Dev d : HyMt.windowsCards())
+                        out.add(Json.of("name", d.name, "mib", d.mib, "vendor", HyMt.vendor(d.name),
+                                "discrete", HyMt.rank(d.name) >= 3, "id", d.id));
                 }
                 String[] best = Tools.llamaServer(true) == null ? null : HyMt.pickDevice(Tools.llamaServer(true), "auto");
                 return Json.of("devices", out, "running", HyMt.device(), "auto", best == null ? "" : best[1],

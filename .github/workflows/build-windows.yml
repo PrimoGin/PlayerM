@@ -32,37 +32,64 @@ jobs:
           $dir = Get-ChildItem vlc-tmp -Directory | Select-Object -First 1
           Move-Item $dir.FullName build/vlc-staging/vlc
           Test-Path build/vlc-staging/vlc/libvlc.dll
+          # Làm nhẹ (HANDOFF mục 22, cách 3): PlayerM chỉ dùng libvlc để phát. Bỏ bản dịch giao diện VLC, giao diện
+          # Qt/skins, phát sóng/ghi luồng, hiệu ứng nhạc, dò mạng, bộ mã hoá x264/x265, vài nguồn hiếm (SRT, VNC, DCP,
+          # DirectShow, thẻ TV), nhạc game; giữ mọi bộ giải mã, đọc định dạng, đường vào, xuất hình/tiếng, phụ đề.
+          $v = "build/vlc-staging/vlc"
+          $before = (Get-ChildItem $v -Recurse -File | Measure-Object Length -Sum).Sum
+          foreach ($d in "locale","skins","lua/http","plugins/gui","plugins/access_output","plugins/stream_out","plugins/mux","plugins/visualization","plugins/services_discovery") {
+            if (Test-Path "$v/$d") { Remove-Item -Recurse -Force "$v/$d" }
+          }
+          foreach ($f in "plugins/codec/libx265_plugin.dll","plugins/codec/libx264_plugin.dll","plugins/codec/libx26410b_plugin.dll","plugins/codec/libschroedinger_plugin.dll","plugins/access/libaccess_srt_plugin.dll","plugins/access/libvnc_plugin.dll","plugins/access/libdcp_plugin.dll","plugins/access/libdshow_plugin.dll","plugins/access/libdtv_plugin.dll","plugins/demux/libsid_plugin.dll","plugins/demux/libgme_plugin.dll","plugins/demux/libmod_plugin.dll","axvlc.dll","npvlc.dll") {
+            if (Test-Path "$v/$f") { Remove-Item -Force "$v/$f" }
+          }
+          # Dựng lại danh mục plugin (plugins.dat) cho đúng các plugin còn lại; không được thì xoá để libvlc tự dò.
+          & "$v/vlc-cache-gen.exe" "$v/plugins"
+          if ($LASTEXITCODE -ne 0) { Write-Host "vlc-cache-gen lỗi $($LASTEXITCODE), xoá plugins.dat"; Remove-Item -Force "$v/plugins/plugins.dat" -ErrorAction SilentlyContinue }
+          Remove-Item -Force "$v/vlc-cache-gen.exe","$v/vlc.exe" -ErrorAction SilentlyContinue
+          $after = (Get-ChildItem $v -Recurse -File | Measure-Object Length -Sum).Sum
+          Write-Host ("VLC: {0:N1} MB -> {1:N1} MB" -f ($before/1MB), ($after/1MB))
+          foreach ($f in "libvlc.dll","libvlccore.dll","plugins/codec/libavcodec_plugin.dll","plugins/demux/libmkv_plugin.dll","plugins/video_output/libdirect3d11_plugin.dll","plugins/audio_output/libmmdevice_plugin.dll") {
+            if (-not (Test-Path "$v/$f")) { throw "VLC thiếu $f" }
+          }
 
       # SubAI: mã nguồn API Java của sherpa-onnx (biên dịch chung) và các chương trình đi kèm.
-      - name: Chuẩn bị SubAI (sherpa-onnx, llama-server, ffmpeg)
+      # llama-server (Hy-MT3) và yt-dlp + deno không còn đóng kèm: app tải khi cần (HANDOFF mục 22, cách 1–2).
+      # ffmpeg: bản rút gọn của PlayerM (release ffmpeg-win, workflow "Dựng ffmpeg rút gọn"); chưa có thì bản BtbN.
+      - name: Chuẩn bị SubAI (sherpa-onnx, ffmpeg)
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = 'Stop'
           git clone --depth 1 --branch v2.0.4 --filter=blob:none --sparse https://github.com/k2-fsa/sherpa-onnx build/sherpa-java
           git -C build/sherpa-java sparse-checkout set sherpa-onnx/java-api
           Test-Path build/sherpa-java/sherpa-onnx/java-api/src/main/java/com/k2fsa/sherpa/onnx/Vad.java
           $st = "build/subai-staging"
-          New-Item -ItemType Directory -Force "$st/sherpa","$st/llama-cpu","$st/llama-vulkan","$st/ffmpeg" | Out-Null
+          New-Item -ItemType Directory -Force "$st/sherpa","$st/ffmpeg" | Out-Null
           Invoke-WebRequest -Uri https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-v2.0.4-win-x64-jni.tar.bz2 -OutFile sherpa.tar.bz2
           New-Item -ItemType Directory -Force sherpa-tmp | Out-Null
           tar -xjf sherpa.tar.bz2 -C sherpa-tmp
           Get-ChildItem sherpa-tmp -Recurse -Filter *.dll | Copy-Item -Destination "$st/sherpa"
-          Invoke-WebRequest -Uri https://github.com/ggml-org/llama.cpp/releases/download/b12939/llama-b12939-bin-win-cpu-x64.zip -OutFile llama-cpu.zip
-          Expand-Archive llama-cpu.zip -DestinationPath "$st/llama-cpu" -Force
-          Invoke-WebRequest -Uri https://github.com/ggml-org/llama.cpp/releases/download/b12939/llama-b12939-bin-win-vulkan-x64.zip -OutFile llama-vk.zip
-          Expand-Archive llama-vk.zip -DestinationPath "$st/llama-vulkan" -Force
-          Invoke-WebRequest -Uri https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-lgpl.zip -OutFile ffmpeg.zip
-          Expand-Archive ffmpeg.zip -DestinationPath ffmpeg-tmp -Force
-          Get-ChildItem ffmpeg-tmp -Recurse -Filter ffmpeg.exe | Select-Object -First 1 | Copy-Item -Destination "$st/ffmpeg"
-          Get-ChildItem ffmpeg-tmp -Recurse -Filter LICENSE.txt | Select-Object -First 1 | Copy-Item -Destination "$st/ffmpeg/LICENSE.txt"
-          # Mở link trang web (YouTube…): yt-dlp + deno (yt-dlp cần JavaScript runtime để giải đố của YouTube)
-          New-Item -ItemType Directory -Force "$st/ytdlp" | Out-Null
-          Invoke-WebRequest -Uri https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe -OutFile "$st/ytdlp/yt-dlp.exe"
-          Invoke-WebRequest -Uri https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip -OutFile deno.zip
-          Expand-Archive deno.zip -DestinationPath "$st/ytdlp" -Force
-          & "$st/ytdlp/yt-dlp.exe" --version
-          & "$st/ytdlp/deno.exe" --version
-          foreach ($f in "$st/ytdlp/yt-dlp.exe","$st/ytdlp/deno.exe","$st/sherpa/sherpa-onnx-jni.dll","$st/sherpa/onnxruntime.dll","$st/llama-cpu/llama-server.exe","$st/llama-vulkan/llama-server.exe","$st/ffmpeg/ffmpeg.exe") {
+          $ErrorActionPreference = 'Continue'
+          gh release download ffmpeg-win --repo "$env:GITHUB_REPOSITORY" -p ffmpeg-win.zip -D ffmpeg-dl
+          $slim = ($LASTEXITCODE -eq 0) -and (Test-Path ffmpeg-dl/ffmpeg-win.zip)
+          $ErrorActionPreference = 'Stop'
+          if ($slim) {
+            Expand-Archive ffmpeg-dl/ffmpeg-win.zip -DestinationPath ffmpeg-tmp -Force
+            $bin = Get-ChildItem ffmpeg-tmp -Recurse -Filter ffmpeg.exe | Select-Object -First 1
+            Copy-Item "$($bin.DirectoryName)/*" -Destination "$st/ffmpeg" -Recurse
+            Write-Host "ffmpeg rút gọn (release ffmpeg-win)"
+          } else {
+            Write-Host "Chưa có release ffmpeg-win: dùng ffmpeg BtbN đầy đủ"
+            Invoke-WebRequest -Uri https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-lgpl.zip -OutFile ffmpeg.zip
+            Expand-Archive ffmpeg.zip -DestinationPath ffmpeg-tmp -Force
+            Get-ChildItem ffmpeg-tmp -Recurse -Filter ffmpeg.exe | Select-Object -First 1 | Copy-Item -Destination "$st/ffmpeg"
+            Get-ChildItem ffmpeg-tmp -Recurse -Filter LICENSE.txt | Select-Object -First 1 | Copy-Item -Destination "$st/ffmpeg/LICENSE.txt"
+          }
+          & "$st/ffmpeg/ffmpeg.exe" -hide_banner -version
+          if ($LASTEXITCODE -ne 0) { throw "ffmpeg không chạy" }
+          foreach ($f in "$st/sherpa/sherpa-onnx-jni.dll","$st/sherpa/onnxruntime.dll","$st/ffmpeg/ffmpeg.exe") {
             if (-not (Test-Path $f)) { throw "Thiếu $f" }
           }
 
@@ -111,7 +138,7 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "PlayerM build ${{ github.run_number }}" \
-            --notes "Bản portable: giải nén rồi chạy PlayerM.exe. Đã có sẵn VLC, SubAI (ffmpeg, sherpa-onnx, llama-server) và yt-dlp + deno; mô hình tải trong app." \
+            --notes "Bản portable: giải nén rồi chạy PlayerM.exe. Đã có sẵn VLC, SubAI (ffmpeg, sherpa-onnx); mô hình, llama-server (kèm Hy-MT3) và yt-dlp + deno (lần đầu mở link trang web) tải trong app." \
             --prerelease \
             PlayerM-portable.zip
 

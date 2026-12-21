@@ -2,7 +2,7 @@ package app.playerm.subai;
 
 import java.io.File;
 
-/** Nơi để các chương trình đi kèm: &lt;home&gt;/ffmpeg, &lt;home&gt;/sherpa, &lt;home&gt;/llama-cpu, &lt;home&gt;/llama-vulkan. */
+/** Nơi để các chương trình đi kèm: &lt;home&gt;/ffmpeg, &lt;home&gt;/sherpa, &lt;home&gt;/sherpa-dml; llama-server và yt-dlp tải về &lt;models&gt;. */
 public final class Tools {
     private Tools() { }
 
@@ -17,10 +17,21 @@ public final class Tools {
         return f.isFile() ? f.getAbsolutePath() : "ffmpeg";
     }
 
-    /** llama-server: bản card đồ hoạ (Vulkan) hoặc bản CPU; null nếu không có. */
+    /** Thư mục mô hình (&lt;dữ liệu&gt;/models): SubAI đặt khi mở. */
+    static File modelsRoot;
+
+    /**
+     * llama-server cho Hy-MT3; null nếu chưa có. Từ build-22: gói "llama-vulkan" tải kèm Hy-MT3 (&lt;models&gt;/llama-vulkan),
+     * dùng cho cả card ([gpu]) lẫn CPU (chạy với --device none; bản Vulkan có sẵn phần chạy CPU). Bản cũ còn thư mục
+     * llama-vulkan / llama-cpu đi kèm thì vẫn dùng.
+     */
     public static File llamaServer(boolean gpu) {
         File f = new File(new File(home, gpu ? "llama-vulkan" : "llama-cpu"), exe("llama-server"));
         if (f.isFile()) return f;
+        if (modelsRoot != null) {
+            File p = new File(new File(modelsRoot, "llama-vulkan"), exe("llama-server"));
+            if (p.isFile() && new File(new File(modelsRoot, "llama-vulkan"), "llama-b12939-bin-win-vulkan-x64.zip.unzipped").isFile()) return p;
+        }
         String env = System.getenv("PLAYERM_LLAMA_SERVER");
         if (env != null && new File(env).isFile()) return new File(env);
         return null;
