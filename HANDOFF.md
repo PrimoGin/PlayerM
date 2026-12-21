@@ -13,9 +13,9 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 19/12/2026. **Ch�
 **Đang ở đâu (cập nhật 21/12/2026 sáng — Sơn chuyển sang Claude Duet làm tiếp)**
 - **Khi build:** chỉ chạy lại workflow sherpa-dml / ffmpeg khi workflow hoặc phiên bản của chúng thay đổi (Sơn chốt 21/12, mục 20e); còn lại chạy thẳng "Build Windows (PlayerM)".
 - Repo private `PrimoGin/PlayerM`, nhánh `main`. CI `build-windows.yml` **chỉ chạy khi bấm tay (workflow_dispatch)**: push không tự dựng; vẫn thêm `[skip ci]` cho commit chưa dựng theo quy ước. Bản dựng ra GitHub Release `build-N` (giữ 3 bản mới nhất).
-- Bản mới nhất đã dựng: **build-23** (21/12 22:30 giờ VN, run 50834091475, commit 2086e0b; zip 156 MB) gồm mục 25 + sherpa-dml vá lần 2. Sơn chưa thử. Release còn: build-23, build-22, build-21 (workflow tự xoá build-20), cùng `sherpa-dml-v2.0.4` (vá lần 2, run 50831785925), `ffmpeg-win`.
-- **Release `sherpa-dml-v2.0.4` là bản vá lần 2** (21/12 22:1x giờ VN, run 50831785925, mục 25d). Lần "build" kế chỉ cần chạy "Build Windows (PlayerM)", trừ khi đổi workflow sherpa-dml hoặc bản sherpa-onnx.
-- **Việc kế tiếp:** mục 26 (3 việc sửa sau lần thử build-23, CHƯA DỰNG). **Lần "build" kế phải chạy lại workflow sherpa-dml trước** (vá lần 3), rồi mới "Build Windows (PlayerM)"; ffmpeg-win không đổi. Sau đó bàn mục 24.
+- Bản mới nhất đã dựng: **build-24** (21/12 23:38 giờ VN, run 50847633011, commit 93efc56; zip 156 MB) gồm mục 26 + sherpa-dml vá lần 3. Sơn chưa thử. Release còn: build-24, build-23, build-22 (workflow tự xoá build-21), cùng `sherpa-dml-v2.0.4` (vá lần 3, run 50845214646), `ffmpeg-win`.
+- **Release `sherpa-dml-v2.0.4` là bản vá lần 3** (21/12 23:34 giờ VN, run 50845214646, mục 26d). Lần "build" kế chỉ cần chạy "Build Windows (PlayerM)", trừ khi đổi workflow sherpa-dml hoặc bản sherpa-onnx.
+- **Việc kế tiếp:** đợi Sơn thử build-24 (mục 26c bước 3), đọc `subai.log` dòng "DirectML: …"; sau đó bàn mục 24.
 - Máy Sơn: Windows, card **NVIDIA GeForce RTX 2060 6 GB** + Intel Iris Xe tích hợp; dữ liệu app ở `%LOCALAPPDATA%\PlayerM` (Claude đọc được `subai.log`, `llama-server.log`, `cache\` khi Sơn cho quyền đọc thư mục này).
 - Mục 15 (viết từ phiên readerPM): bài học HLS đầu giả, đọc trước tiếng HLS, phát file đang tải dở — dùng khi PlayerM làm phát link web / HLS / torrent.
 
@@ -469,7 +469,7 @@ Tệp: `build-sherpa-dml.yml`, `subai/CardGuard.java` (mới), `Asr.java`, `Benc
 - PlayerM **build-23**: run 50834091475, commit 2086e0b, zip 156 MB; log có tải sherpa-dml (VERSION.txt, onnxruntime.dll, sherpa-onnx-jni.dll) và "SubAI OK". Workflow tự xoá build-20.
 - Chưa thử trên máy Sơn. Cần thử: danh sách card có cả Intel và RTX 2060; chọn RTX 2060 rồi "Đo tốc độ nghe" (xem có văng không, có báo "card làm văng" thay vì SubAI chết); `subai.log` có các dòng "DirectML: adapter …" và "DirectML: chọn …"; nút Dừng; đổi thư mục mô hình (Chuyển sang / Để nguyên / Về mặc định); log Hy-MT3 ghi CUDA.
 
-## 26. 21/12/2026 23:17 — Sửa sau lần thử build-23: vá sherpa-dml đúng chỗ, tách nghe / dịch, dọn tiến trình sót — CHƯA DỰNG
+## 26. 21/12/2026 23:17 — Sửa sau lần thử build-23: vá sherpa-dml đúng chỗ, tách nghe / dịch, dọn tiến trình sót — ĐÃ DỰNG build-24
 
 Sơn thử build-23 (22:55–22:59, `subai.log` + ảnh Task Manager): log ghi "card chọn RTX 2060" nhưng **không có dòng "DirectML: …" nào**; Task Manager lúc đo: NVIDIA 0 %, Intel Iris Xe 40 %. Trên "card": SenseVoice, Zipformer và 4 Moonshine văng (mã thoát 1), Parakeet 4,3 giây, Haas-ja 3,7 giây, Qwen3 56 giây; trên CPU: 0,3–3,5 giây cho 6,2 giây tiếng. Sơn cũng không xoá được thư mục bản cũ (còn tiến trình chạy).
 
@@ -491,4 +491,9 @@ Tệp: `build-sherpa-dml.yml`, `subai/Bench.java`, `subai/CardGuard.java`, `suba
 1. Chạy workflow "Dựng sherpa-onnx DirectML (nghe tiếng bằng card)" (vá lần 3, ~20 phút), kiểm release ghi "PlayerM patch 3".
 2. Rồi "Build Windows (PlayerM)". ffmpeg-win không đổi.
 3. Sơn thử: bật thử "Nghe tiếng bằng card", đo tốc độ, xem `subai.log` có dòng "DirectML: adapter …" / "DirectML: … using adapter N NVIDIA…" và Task Manager NVIDIA có chạy; tắt PlayerM rồi xem còn java.exe / llama-server.exe không.
+
+### 26d. Đã dựng (21/12/2026, Sơn: "Build" 23:22 giờ VN)
+- sherpa-dml vá lần 3: run 50845214646, thành công (bước vá và bước kiểm DLL qua); release ghi "… · PlayerM patch 3", 17,7 MB.
+- PlayerM **build-24**: run **50847633011**, commit 93efc56, zip 156 MB; log có "SubAI OK". Workflow tự xoá build-21.
+- Chưa thử trên máy Sơn.
 
