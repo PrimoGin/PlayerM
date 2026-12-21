@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.playerm.AppState
@@ -51,6 +52,7 @@ private data class PackRow(
     val id: String, val title: String, val kind: String, val use: String, val license: String,
     val languages: List<String>, val ready: Boolean, val running: Boolean, val got: Long, val total: Long,
     val onDisk: Long, val download: Long, val error: String, val builtIn: Boolean, val hidden: Boolean, val folder: String,
+    val gpuNote: String = "",
 )
 
 private fun packs(j: JSONObject): List<PackRow> {
@@ -62,7 +64,7 @@ private fun packs(j: JSONObject): List<PackRow> {
             o.optString("id"), o.optString("title"), o.optString("kind"), o.optString("use"), o.optString("license"),
             (0 until langs.length()).map { langs.optString(it) }, o.optBoolean("ready"), o.optBoolean("running"),
             o.optLong("got"), o.optLong("total"), o.optLong("onDisk"), o.optLong("download"), o.optString("error"),
-            o.optBoolean("builtIn"), o.optBoolean("hidden"), o.optString("folder"),
+            o.optBoolean("builtIn"), o.optBoolean("hidden"), o.optString("folder"), o.optString("gpuNote"),
         )
     }
 }
@@ -182,6 +184,7 @@ private fun PackCard(p: PackRow, act: (String, String) -> Unit) {
                     color = Pal.text, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                 )
                 Text(p.use, color = Pal.muted, fontSize = 11.sp)
+                if (p.gpuNote.isNotEmpty()) Text(p.gpuNote, color = Pal.accent, fontSize = 11.sp)
             }
             when {
                 p.running -> PmButton("Dừng", { act("/models/cancel", p.id) })
@@ -349,3 +352,121 @@ fun GpuChooser(app: AppState) {
     if (ai.gpuRunning.isNotEmpty()) NoteText("Hy-MT3 đang chạy bằng ${ai.gpuRunning}", Pal.accent2)
     if (ai.asrRunning.isNotEmpty()) NoteText("Nghe tiếng đang chạy bằng " + (if (ai.asrRunning == "card") "card (DirectML)" else "CPU"), Pal.accent2)
 }
+
+// ------------------------------------------------------------------ Đo tốc độ nghe (card / CPU)
+
+private fun secs(ms: Long): String = String.format(java.util.Locale("vi"), "%.1f giây", ms / 1000.0)
+
+/**
+ * Đo tốc độ nghe: SubAI đọc 30 giây tiếng từ chỗ đang xem, mỗi mô hình nghe đã tải nghe cùng các câu đó bằng card
+ * (DirectML) rồi bằng CPU, hiện thời gian và cách nên dùng. Số đo cũng ghi vào subai.log.
+ */
+@Composable
+fun AsrBenchDialog(app: AppState) {
+    val ai = app.ai
+    val scope = rememberCoroutineScope()
+    var st by remember { mutableStateOf<JSONObject?>(null) }
+    var err by remember { mutableStateOf("") }
+    var tick by remember { mutableStateOf(0) }
+
+    LaunchedEffect(Unit) {
+        // bản này có gói nghe bằng card không (bảng AI có thể chưa mở nên ai.asrDml chưa cập nhật)
+        runCatching { withContext(Dispatchers.IO) { SubAi.get("/health", 15) } }.getOrNull()?.let { ai.asrDml = it.optBoolean("sherpaDml") }
+    }
+    LaunchedEffect(tick) {
+        while (true) {
+            try {
+                st = withContext(Dispatchers.IO) { SubAi.get("/bench", 15) }
+                err = ""
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                err = e.message ?: e.toString()
+            }
+            if (st?.optBoolean("running") != true) break
+            delay(1000)
+        }
+    }
+
+    val running = st?.optBoolean("running") == true
+    PmDialog("Đo tốc độ nghe", 600.dp, 640.dp, { app.dialog = null }) {
+        NoteText(
+            "Đọc 30 giây tiếng từ chỗ đang xem, rồi cho từng mô hình nghe đã tải nghe cùng đoạn đó" +
+                (if (ai.asrDml && ai.gpuCard != "cpu") ", một lần bằng card (DirectML) và một lần bằng CPU." else " bằng CPU.") +
+                " Nên tắt phụ đề AI trong lúc đo để số đúng hơn. Mô hình lớn (Qwen3-ASR) đo mất vài phút.",
+        )
+        when {
+            !ai.asrDml -> NoteText("Bản này chưa có gói nghe bằng card (sherpa-dml): chỉ đo được CPU.", Pal.accent)
+            ai.gpuCard == "cpu" -> NoteText("Đang chọn Chỉ CPU: chọn một card trong mục Card đồ hoạ để đo cả card.", Pal.accent)
+        }
+        if (err.isNotEmpty()) NoteText("SubAI chưa trả lời: $err", Pal.accent)
+        val s = st
+        if (s != null) {
+            val step = s.optString("step")
+            if (step.isNotEmpty()) NoteText(step + (if (s.optString("error").isNotEmpty()) ": " + s.optString("error") else ""), if (s.optString("error").isNotEmpty()) Pal.accent else Pal.accent2)
+            val measured = s.optLong("measuredMs")
+            if (s.optInt("segments") > 0) NoteText(
+                "Đoạn đo: ${secs(s.optLong("clipMs"))}, ${s.optInt("segments")} câu, ${secs(s.optLong("speechMs"))} tiếng nói" +
+                    (if (s.optBoolean("card")) " · card: " + s.optString("cardName").ifEmpty { "tự chọn" } else ""),
+            )
+            val rows = s.optJSONArray("rows") ?: JSONArray()
+            for (i in 0 until rows.length()) {
+                val r = rows.getJSONObject(i)
+                val runs = r.optJSONArray("runs") ?: JSONArray()
+                val shape = RoundedCornerShape(6.dp)
+                Column(Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(shape).background(Pal.bg).border(1.dp, Pal.line, shape).padding(10.dp)) {
+                    Text(r.optString("title"), color = Pal.text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    if (r.optString("gpuNote").isNotEmpty()) Text(r.optString("gpuNote"), color = Pal.accent, fontSize = 11.sp)
+                    var cardMs = -1L
+                    var cpuMs = -1L
+                    var cardOk = false
+                    for (k in 0 until runs.length()) {
+                        val x = runs.getJSONObject(k)
+                        val card = x.optString("how") == "card"
+                        val who = if (card) "Card" else "CPU"
+                        val hear = x.optLong("hearMs", -1)
+                        val line = when {
+                            x.optString("error").isNotEmpty() -> "$who: lỗi · ${x.optString("error")}"
+                            hear < 0 -> "$who: đang đo…"
+                            card && x.optBoolean("fellBack") -> "$who: không chạy được trên card, đã về CPU · nghe mất ${secs(hear)}"
+                            else -> "$who: nghe ${secs(measured)} tiếng mất ${secs(hear)}" +
+                                (if (hear > 0 && measured > 0) String.format(java.util.Locale("vi"), " (nhanh gấp %.1f lần)", measured.toDouble() / hear) else "") +
+                                " · mở ${secs(x.optLong("openMs"))} · lần đầu ${secs(x.optLong("firstMs"))}"
+                        }
+                        Text(line, color = Pal.text, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                        if (x.optString("text").isNotEmpty()) Text(
+                            "Nghe được: " + x.optString("text"), color = Pal.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                        if (x.optString("error").isEmpty() && hear >= 0) {
+                            if (card) { cardMs = hear; cardOk = !x.optBoolean("fellBack") } else cpuMs = hear
+                        }
+                    }
+                    if (cardMs >= 0 && cpuMs >= 0) Text(
+                        if (cardOk && cardMs < cpuMs) "Nên dùng card cho mô hình này" else "Nên dùng CPU cho mô hình này",
+                        color = Pal.ok, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+            }
+        }
+        ButtonRow {
+            if (running) PmButton("Dừng", {
+                scope.launch { runCatching { withContext(Dispatchers.IO) { SubAi.post("/bench/cancel") } } }
+            })
+            else PmButton("Bắt đầu đo", {
+                scope.launch {
+                    try {
+                        val body = withContext(Dispatchers.IO) { ai.benchBody() } ?: throw IllegalStateException("mở một video trước")
+                        withContext(Dispatchers.IO) { SubAi.post("/bench/start", body, 60) }
+                        tick++
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (e: Exception) {
+                        err = e.message ?: e.toString()
+                    }
+                }
+            }, primary = true, enabled = app.current != null)
+            PmButton("Đóng", { app.dialog = null })
+        }
+    }
+}
+

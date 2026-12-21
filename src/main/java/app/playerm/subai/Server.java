@@ -36,7 +36,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  * GET /health · GET /models · POST /models/{download,cancel,delete,addPack,removePack} ·
  * POST /connections (PlayerM gửi danh sách kết nối máy chủ AI) · POST /connections/test ·
  * POST /gemini/check · GET /probe?url= ·
- * POST /session · POST /session/position · GET /session/cues?id=&amp;from=&amp;to= · POST /session/close
+ * POST /session · POST /session/position · GET /session/cues?id=&amp;from=&amp;to= · POST /session/close ·
+ * POST /bench/start · GET /bench · POST /bench/cancel (đo tốc độ nghe card / CPU)
  */
 public final class Server {
 
@@ -215,6 +216,9 @@ public final class Server {
                         "cuda", cexe != null, "asrGpu", Tools.asrGpu, "sherpaDml", Tools.hasSherpaDml(),
                         "asrRunning", Asr.running);
             }
+            case "/bench/start": Bench.start(this, b); return ok();
+            case "/bench": return Bench.status();
+            case "/bench/cancel": Bench.cancel(); return ok();
             case "/models":
                 return Json.of("packs", models.describe(), "folder", models.root().getAbsolutePath());
             case "/models/download": models.download(need(b, "id")); return ok();

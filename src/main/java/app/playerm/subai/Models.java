@@ -50,7 +50,7 @@ public final class Models {
     }
 
     public static final class Pack {
-        public final String id, title, kind, engine, use, license, fix;
+        public final String id, title, kind, engine, use, license, fix, gpuNote;
         public final boolean hidden, louder, builtIn;
         public final List<String> languages = new ArrayList<>(), requires = new ArrayList<>();
         public final List<Part> files = new ArrayList<>();
@@ -67,6 +67,7 @@ public final class Models {
             use = Json.str(m, "use", "");
             license = Json.str(m, "license", "");
             fix = Json.str(m, "fix", "");
+            gpuNote = Json.str(m, "gpuNote", "");
             hidden = Json.bool(m, "hidden", false);
             louder = Json.bool(m, "louder", false);
             for (Object o : Json.list(m, "languages")) languages.add(String.valueOf(o));
@@ -199,7 +200,7 @@ public final class Models {
         for (Pack p : packs.values()) {
             Job j = jobs.get(p.id);
             Map<String, Object> m = Json.of(
-                    "id", p.id, "title", p.title, "kind", p.kind, "engine", p.engine, "use", p.use,
+                    "id", p.id, "title", p.title, "kind", p.kind, "engine", p.engine, "use", p.use, "gpuNote", p.gpuNote,
                     "license", p.license, "hidden", p.hidden, "builtIn", p.builtIn, "languages", p.languages,
                     "requires", p.requires, "ready", ready(p.id), "onDisk", onDisk(p), "download", transferSize(p),
                     "folder", dir(p).getAbsolutePath(),

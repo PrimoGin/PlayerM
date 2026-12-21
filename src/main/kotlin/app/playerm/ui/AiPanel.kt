@@ -146,9 +146,9 @@ fun AiPanel(app: AppState, actions: Actions, onClose: () -> Unit) {
                 }
                 Hint(
                     when (ai.asr) {
-                        "auto" -> "SenseVoice nhận tiếng phim, rồi tự chuyển: Parakeet (Anh, châu Âu), Haas-ja (Nhật), Moonshine (Nhật, Hàn, Trung, Việt khi xem PikPak) nếu đã tải."
+                        "auto" -> "SenseVoice nhận tiếng phim, rồi tự chuyển: Parakeet (Anh, châu Âu), Haas-ja (Nhật), Moonshine (Nhật, Hàn, Trung, Việt khi xem PikPak) nếu đã tải.\nMoonshine có thể chậm hơn nếu nghe bằng card (GPU)."
                         "haas-ja" -> "Haas-ja: chỉ tiếng Nhật, chính xác hơn SenseVoice."
-                        "qwen3-asr" -> "Qwen3-ASR: 30 thứ tiếng kể cả tiếng Việt, chịu nhạc nền, chậm hơn."
+                        "qwen3-asr" -> "Qwen3-ASR: 30 thứ tiếng kể cả tiếng Việt, chịu nhạc nền, chậm hơn.\nCó thể chậm hơn nếu nghe bằng card (GPU)."
                         "parakeet" -> "Parakeet: tiếng Anh và 24 tiếng châu Âu, chính xác hơn, chậm hơn."
                         "zipformer-vi" -> "Zipformer: chỉ phim nói tiếng Việt."
                         "sensevoice" -> "SenseVoice: không tự chuyển sang Parakeet."
@@ -272,6 +272,7 @@ fun AiPanel(app: AppState, actions: Actions, onClose: () -> Unit) {
             HLine()
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 PmButton("Mô hình và máy chủ AI…", { onClose(); app.dialog = Dlg.Models })
+                PmButton("Đo tốc độ nghe…", { onClose(); app.dialog = Dlg.AsrBench }, enabled = app.current != null)
                 PmButton("Khoá Gemini…", { onClose(); app.dialog = Dlg.Gemini })
                 PmButton("Khoá Groq…", { onClose(); app.dialog = Dlg.Groq })
             }

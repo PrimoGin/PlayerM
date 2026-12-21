@@ -482,7 +482,7 @@ private fun aiMenu(app: AppState, a: Actions): MenuEntry {
             ),
             MenuEntry("Dừng chờ phụ đề khi tua", checked = ai.waitOnSeek) { ai.waitOnSeek = !ai.waitOnSeek; ai.changed(restart = false) },
             MenuEntry(sep = true),
-            MenuEntry("Mô hình và máy chủ AI…") { app.dialog = Dlg.Models },
+            MenuEntry("Đo tốc độ nghe (card / CPU)…", enabled = has) { app.dialog = Dlg.AsrBench },
             MenuEntry("Lọc nhạc nền (DPDFNet)", checked = ai.denoise) { ai.denoise = !ai.denoise; ai.changed() },
             MenuEntry(sep = true),
             MenuEntry("Mô hình và máy chủ AI…") { app.dialog = Dlg.Models },

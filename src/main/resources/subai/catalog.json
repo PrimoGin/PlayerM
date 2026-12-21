@@ -225,6 +225,7 @@
     },
     {
       "id": "qwen3-asr",
+      "gpuNote": "Có thể chậm hơn nếu nghe bằng card (GPU)",
       "title": "Qwen3-ASR 0.6B",
       "kind": "asr",
       "engine": "qwen3asr",
@@ -281,6 +282,7 @@
     },
     {
       "id": "moon-ja",
+      "gpuNote": "Có thể chậm hơn nếu nghe bằng card (GPU)",
       "title": "Moonshine tiếng Nhật",
       "kind": "asr",
       "engine": "moonshine",
@@ -320,6 +322,7 @@
     },
     {
       "id": "moon-ko",
+      "gpuNote": "Có thể chậm hơn nếu nghe bằng card (GPU)",
       "title": "Moonshine tiếng Hàn",
       "kind": "asr",
       "engine": "moonshine",
@@ -359,6 +362,7 @@
     },
     {
       "id": "moon-zh",
+      "gpuNote": "Có thể chậm hơn nếu nghe bằng card (GPU)",
       "title": "Moonshine tiếng Trung",
       "kind": "asr",
       "engine": "moonshine",
@@ -398,6 +402,7 @@
     },
     {
       "id": "moon-vi",
+      "gpuNote": "Có thể chậm hơn nếu nghe bằng card (GPU)",
       "title": "Moonshine tiếng Việt",
       "kind": "asr",
       "engine": "moonshine",

@@ -15,7 +15,8 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 19/12/2026. **Ch�
 - Bản mới nhất đã dựng: **build-20** (20/12 23:24; có chọn card cho Hy-MT3, Groq, Haas-ja/Qwen3-ASR/Moonshine/DPDFNet, mở link web). Sơn thử build-20 tối 21/12.
 - **Chưa dựng** (gom cho lần "build" kế): mục 19 (ảnh nhỏ + thời lượng, hình thư mục, phím PotPlayer, biểu tượng app) và **mục 20 (nghe tiếng bằng card, DirectML)**. Bản kế liệt kê đủ ở mục 20d.
 - **Release `sherpa-dml-v2.0.4` đã có** (21/12 07:4x, run 50702284636, mục 20f). Lần "build" kế chỉ cần chạy "Build Windows (PlayerM)"; chỉ chạy lại workflow sherpa-dml khi đổi bản sherpa-onnx.
-- **Việc kế tiếp:** xem mục 20e, 20f.
+- **Chưa dựng thêm (21/12, Claude Duet):** mục 21 — "Đo tốc độ nghe (card / CPU)" và chú thích "Có thể chậm hơn nếu nghe bằng card (GPU)" dưới Qwen3-ASR, Moonshine.
+- **Việc kế tiếp:** xem mục 20e, 20f, 21.
 - Máy Sơn: Windows, card **NVIDIA GeForce RTX 2060 6 GB** + Intel Iris Xe tích hợp; dữ liệu app ở `%LOCALAPPDATA%\PlayerM` (Claude đọc được `subai.log`, `llama-server.log`, `cache\` khi Sơn cho quyền đọc thư mục này).
 - Mục 15 (viết từ phiên readerPM): bài học HLS đầu giả, đọc trước tiếng HLS, phát file đang tải dở — dùng khi PlayerM làm phát link web / HLS / torrent.
 
@@ -329,7 +330,8 @@ Sơn: "Thêm luôn nghe tiếng bằng card vào nhé, rồi ghi vào handoff, a
 1. Biểu tượng app mới (cuộn phim): PlayerM.exe, cửa sổ, thanh tác vụ, logo menu. Vẫn portable zip.
 2. Phím tắt theo PotPlayer (mục 19), một bảng dùng chung cho cửa sổ và ô video, trang Phím tắt tự sinh; Cài đặt sang F5, AI sang Alt+I.
 3. Thư viện: ảnh nhỏ + thời lượng (máy, NAS, PikPak), vạch xem dở, hình thư mục mới; Cài đặt có ô tắt ảnh nhỏ và nút xoá ảnh đã lưu.
-4. Nghe tiếng bằng card (DirectML) — chỉ có nếu đã chạy workflow sherpa-dml trước.
+4. Nghe tiếng bằng card (DirectML) — chỉ có nếu đã chạy workflow sherpa-dml trước (đã chạy 21/12, mục 20f).
+5. Đo tốc độ nghe (card / CPU) + chú thích Qwen3-ASR, Moonshine có thể chậm hơn trên card (mục 21).
 
 ### 20e. Việc kế tiếp (cho phiên Claude Duet)
 1. Khi Sơn nói **"build"**: chạy **"Dựng sherpa-onnx DirectML (nghe tiếng bằng card)"** trước (Actions → workflow đó → Run workflow), đợi xong (dựng C++ ~20–40 phút), xem release `sherpa-dml-v2.0.4` có `sherpa-dml.zip` (trong có `sherpa-onnx-jni.dll`, `onnxruntime.dll`, `DirectML.dll`, `VERSION.txt`). Lỗi thì sửa workflow, chạy lại (chỉ tốn lần dựng này, không đụng bản PlayerM).
@@ -344,4 +346,20 @@ Sơn: "Thêm luôn nghe tiếng bằng card vào nhé, rồi ghi vào handoff, a
 - **Khác dự tính:** NuGet chưa có `Microsoft.ML.OnnxRuntime.DirectML` 1.28.2 nên lấy bản mới nhất **1.24.4**; DirectML theo .nuspec là **1.15.4**. sherpa-onnx 2.0.4 biên dịch được với 1.24.4. Mô hình nào dùng phép mà onnxruntime 1.24 DirectML chưa có (có thể Qwen3-ASR, Moonshine) sẽ tự về CPU (mục 20a) — cần xem `subai.log` khi Sơn thử.
 - `onnxruntime.dll` cần MSVCP140/VCRUNTIME140 (như bản CPU). Nếu máy báo thiếu DLL thì SubAI tự về CPU; ghi nhận ở đây để biết khi đọc log.
 - Chưa dựng PlayerM: build-21 chờ Sơn nói "build" (chỉ chạy "Build Windows (PlayerM)", bước "Lấy sherpa-onnx DirectML" sẽ tải release trên).
+
+## 21. 21/12/2026 — Đo tốc độ nghe (card / CPU), chú thích Qwen3-ASR và Moonshine — CHƯA DỰNG
+
+Sơn hỏi vì sao Qwen3-ASR và Moonshine có thể không chạy được trên onnxruntime DirectML 1.24.4. Đã kiểm tra trong sandbox (onnxruntime 1.24.4 bản CPU): **cả hai nạp được**, nên bản 1.24.4 không phải lý do.
+- Qwen3-ASR (3 tệp): opset 17, toàn phép ONNX chuẩn; encoder/decoder là int8 (MatMulInteger + DynamicQuantizeLinear, ~300 chỗ ở decoder), decoder có bộ đệm KV 28 lớp (`cache_key_N`/`cache_value_N`, cỡ max_total_len), mỗi chữ phải chép qua lại RAM ↔ card. Đoán: chạy được nhưng có thể chậm hơn CPU.
+- Moonshine (.ort, định dạng ORT v6, opset 18): đã tối ưu sẵn cho CPU, có phép gộp com.microsoft (DynamicQuantizeMatMul, MatMulIntegerToFloat, FusedMatMul, FusedConv, Gelu); decoder gộp là một nút `If` (hai nhánh có/không bộ đệm). Đoán: DirectML không nhận hết, onnxruntime đẩy phần đó về CPU, dữ liệu đi lại nhiều → chậm. Nếu sau này cần: dùng bản .onnx chưa tối ưu của Moonshine để DirectML tự gộp.
+- Lỗi thật trên card thì SubAI tự về CPU (mục 20a), nên rủi ro là chậm, không hỏng.
+
+Sơn chốt (21/12 08:01): viết **"Đo tốc độ nghe"**, và thêm dòng chú thích dưới Qwen3-ASR và Moonshine: "Có thể chậm hơn nếu nghe bằng card (GPU)".
+- SubAI `Bench.java` (mới): `POST /bench/start` (cùng nguồn phim với phiên: url, headers, hls, audioIndex/audioLang, position; `seconds` mặc định 30), `GET /bench`, `POST /bench/cancel`. Đọc đoạn tiếng bằng ffmpeg, cắt câu bằng Silero VAD (cùng thông số), rồi mỗi gói nghe đã tải (kiểu sensevoice, transducer, nemo_transducer, qwen3asr, moonshine; không đo máy chủ AI) nghe cùng các câu: bằng card (nếu tiến trình chạy sherpa-dml) rồi bằng CPU. Ghi: thời gian mở, lần nghe đầu (card dựng phép tính, tính riêng), thời gian nghe các câu còn lại (`measuredMs` = tiếng nói của các câu đó), có về CPU không, lỗi, 120 chữ đầu nghe được. Mỗi lần đo ghi một dòng vào `subai.log`.
+- Một tiến trình chỉ có một onnxruntime: bản sherpa-dml vẫn có CPU EP, nên cùng một tiến trình đo được cả card lẫn CPU. Chọn "Chỉ CPU" hoặc bản không có sherpa-dml thì chỉ đo CPU.
+- `Asr.Sherpa` thêm hàm dựng `(models, pack, language, force, report)`: `force` = "directml"/"cpu", `report=false` để đo không làm sai dòng "đang nghe bằng card/CPU" của phiên thật.
+- PlayerM: menu Phụ đề AI → **"Đo tốc độ nghe (card / CPU)…"** (thay mục "Mô hình và máy chủ AI…" bị lặp hai lần trong menu), nút "Đo tốc độ nghe…" cuối bảng AI, hộp thoại `AsrBenchDialog` (AiDialogs.kt): mỗi mô hình một thẻ, dòng Card / CPU ("nghe X giây tiếng mất Y giây (nhanh gấp N lần) · mở · lần đầu"), "Nên dùng card/CPU cho mô hình này". `AiSubs.benchBody()` dùng chung `sessionBody(e, bench = true)` (không gửi khoá).
+- Chú thích: `catalog.json` thêm `gpuNote` cho `qwen3-asr`, `moon-ja/ko/zh/vi`; `Models.describe()` trả `gpuNote`; hộp Mô hình (PackCard) hiện dòng hồng dưới mô tả; bảng AI: gợi ý Qwen3-ASR và Tự chọn (nhắc Moonshine) thêm dòng đó; hộp đo cũng hiện.
+- Kiểm tra: SubAI biên dịch (javac + java-api sherpa 2.0.4); chạy thử `/bench` trên Linux (JNI 2.0.4 CPU) với Obama.wav, 30 s từ giây 60: 4 câu, Qwen3-ASR CPU mở 3,8 s, lần đầu 3,2 s, nghe 16,2 s tiếng mất 6,0 s; Moonshine-ja chạy (nghe tiếng Anh ra chữ Nhật, đúng là sai mô hình). **Kotlin chưa biên dịch** (chỉ CI). **Chưa đo card thật.**
+- Tệp đổi: `subai/Bench.java` (mới), `subai/Asr.java`, `subai/Models.java`, `subai/Server.java`, `resources/subai/catalog.json`, `AiSubs.kt`, `Main.kt`, `ui/Dialogs.kt`, `ui/AiDialogs.kt`, `ui/AiPanel.kt`.
 

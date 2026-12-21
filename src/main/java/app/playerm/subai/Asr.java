@@ -76,9 +76,17 @@ public abstract class Asr {
         private String provider;
         private final Models.Pack pack;
         private final String language;
+        /** Báo PlayerM đang nghe bằng card hay CPU ({@link #running}); bản đo tốc độ thì không. */
+        private final boolean report;
 
         public Sherpa(Models models, Models.Pack p, String language) throws IOException {
+            this(models, p, language, null, true);
+        }
+
+        /** [force]: "directml" / "cpu" (đo tốc độ), null = theo tiến trình ({@link Tools#asrProvider()}). */
+        public Sherpa(Models models, Models.Pack p, String language, String force, boolean report) throws IOException {
             super(p.id, tagOf(p));
+            this.report = report;
             loadNative();
             this.pack = p;
             this.language = language == null || language.isEmpty() ? "auto" : language;
@@ -118,7 +126,7 @@ public abstract class Asr {
             mc.setTokens(p.param("tokens").isEmpty() ? "" : path(models, p, "tokens"));
             mc.setNumThreads(threads());
             mc.setDebug(false);
-            provider = Tools.asrProvider();
+            provider = force != null ? force : Tools.asrProvider();
             try {
                 rec = open(provider);
             } catch (Throwable e) {
@@ -134,8 +142,8 @@ public abstract class Asr {
                     throw new IOException("không mở được " + p.title + ": " + msg(e));
                 }
             }
-            Log.i(p.title + " nghe bằng " + ("cpu".equals(provider) ? "CPU" : "card (DirectML)"));
-            running = runsOn();
+            Log.i(p.title + " nghe bằng " + ("cpu".equals(provider) ? "CPU" : "card (DirectML)") + (report ? "" : " (đo tốc độ)"));
+            if (report) running = runsOn();
         }
 
         private OfflineRecognizer open(String prov) {
@@ -195,7 +203,7 @@ public abstract class Asr {
                 Log.w(pack.title + " lỗi khi nghe trên card (" + msg(e) + "), chuyển sang CPU");
                 try { rec.release(); } catch (Throwable ignored) { }
                 provider = "cpu";
-                running = "cpu";
+                if (report) running = "cpu";
                 try {
                     rec = open(provider);
                 } catch (Throwable e2) {

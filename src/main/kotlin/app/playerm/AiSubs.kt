@@ -214,7 +214,13 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
         }
     }
 
-    private fun sessionBody(e: Entry): JSONObject {
+    /** Thân yêu cầu /bench/start: cùng nguồn phim, track tiếng và vị trí như phiên, không gửi khoá. */
+    fun benchBody(seconds: Int = 30): JSONObject? {
+        val e = app.current ?: return null
+        return sessionBody(e, bench = true).put("mode", "hear").put("seconds", seconds)
+    }
+
+    private fun sessionBody(e: Entry, bench: Boolean = false): JSONObject {
         val src = app.source(e.src)
         val o = JSONObject()
             .put("mode", mode)
@@ -248,6 +254,7 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
         // file trên máy và NAS: đọc trước cả phim; PikPak: đi trước 15 phút
         o.put("localFile", e.src == "local" || e.src == "nas")
         // khoá gửi theo phiên (SubAI không lưu): bộ dịch chọn hết lượt / thiếu khoá thì SubAI chuyển sang bộ kia
+        if (bench) return o
         if (target.isNotEmpty()) {
             o.put("geminiKey", Settings.secret("gemini"))
             o.put("groqKey", Settings.secret("groq"))
