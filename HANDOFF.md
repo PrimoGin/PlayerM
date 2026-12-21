@@ -13,9 +13,9 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 19/12/2026. **Ch�
 **Đang ở đâu (cập nhật 21/12/2026 sáng — Sơn chuyển sang Claude Duet làm tiếp)**
 - **Khi build:** chỉ chạy lại workflow sherpa-dml / ffmpeg khi workflow hoặc phiên bản của chúng thay đổi (Sơn chốt 21/12, mục 20e); còn lại chạy thẳng "Build Windows (PlayerM)".
 - Repo private `PrimoGin/PlayerM`, nhánh `main`. CI `build-windows.yml` **chỉ chạy khi bấm tay (workflow_dispatch)**: push không tự dựng; vẫn thêm `[skip ci]` cho commit chưa dựng theo quy ước. Bản dựng ra GitHub Release `build-N` (giữ 3 bản mới nhất).
-- Bản mới nhất đã dựng: **build-24** (21/12 23:38 giờ VN, run 50847633011, commit 93efc56; zip 156 MB) gồm mục 26 + sherpa-dml vá lần 3. Sơn chưa thử. Release còn: build-24, build-23, build-22 (workflow tự xoá build-21), cùng `sherpa-dml-v2.0.4` (vá lần 3, run 50845214646), `ffmpeg-win`.
+- Bản mới nhất đã dựng: **build-25** (22/12 05:3x giờ VN, run 50914056858, commit a384dc4; zip 156 MB) gồm mục 28. Sơn chưa thử. Release còn: build-25, build-24, build-23 (workflow tự xoá build-22), cùng `sherpa-dml-v2.0.4` (vá lần 3), `ffmpeg-win`.
 - **Release `sherpa-dml-v2.0.4` là bản vá lần 3** (21/12 23:34 giờ VN, run 50845214646, mục 26d). Lần "build" kế chỉ cần chạy "Build Windows (PlayerM)", trừ khi đổi workflow sherpa-dml hoặc bản sherpa-onnx.
-- **Việc kế tiếp:** mục 28 đã viết mã, CHƯA DỰNG. Lần "build" kế chỉ cần "Build Windows (PlayerM)" (sherpa-dml, ffmpeg-win không đổi). Sau đó bàn mục 24 và việc nghe tiếng bằng CUDA (mục 27).
+- **Việc kế tiếp:** đợi Sơn thử build-25 (mục 28: mở Hy-MT3 hai lần, lần hai phải nhanh). Sau đó bàn mục 24 và việc nghe tiếng bằng CUDA (mục 27).
 - Máy Sơn: Windows, card **NVIDIA GeForce RTX 2060 6 GB** + Intel Iris Xe tích hợp; dữ liệu app ở `%LOCALAPPDATA%\PlayerM` (Claude đọc được `subai.log`, `llama-server.log`, `cache\` khi Sơn cho quyền đọc thư mục này).
 - Mục 15 (viết từ phiên readerPM): bài học HLS đầu giả, đọc trước tiếng HLS, phát file đang tải dở — dùng khi PlayerM làm phát link web / HLS / torrent.
 
@@ -514,7 +514,7 @@ Tệp: `build-sherpa-dml.yml`, `subai/Bench.java`, `subai/CardGuard.java`, `suba
 - **Vì sao lần đó CUDA mất 2 phút (đã tìm, Sơn gửi llama-server.log):** đọc mô hình xong ở 0:04; khoảng chờ 2:04 nằm giữa "threadpool init" và "initializing, n_slots" (bước chạy thử, không phải đọc ổ); việc dịch đầu tiên chạy từ 2:08 và bị huỷ ở 3:52 chưa xong (huỷ từ phía PlayerM: phiên đóng / tua; giới hạn chờ của HyMt là 5 phút nên không phải hết giờ). Nguyên nhân: bản `llama-b12939-bin-win-cuda-12.4-x64` dựng không đặt `CMAKE_CUDA_ARCHITECTURES`, nên ggml dùng bộ mặc định `50-virtual 61-virtual 70-virtual 75-virtual 80-virtual 86-real 89-real 90-virtual` (CUDA 12.4): **RTX 2060 (sm_75) chỉ có PTX**, driver NVIDIA phải dịch lại mã CUDA lúc chạy (JIT) cho bước chạy thử và cho từng kiểu phép tính mới. Kết quả JIT nằm trong bộ nhớ đệm ComputeCache của driver, mặc định chỉ 256 MB, đầy thì bị xoá bớt nên có lần nhanh (13 giây, build-23) có lần chậm. Hướng sửa: (a) khi mở llama-server đặt `CUDA_CACHE_MAXSIZE=4294967296` và `CUDA_CACHE_PATH=<dữ liệu>\cuda-cache` (chỉ chậm lần đầu tiên); (b) nếu vẫn chậm: tự dựng `ggml-cuda.dll` b12939 với `CMAKE_CUDA_ARCHITECTURES` có `75-real` (đăng release riêng), hết JIT; (c) dòng "Đang mở Hy-MT3 trên card… (lần đầu có thể mất vài phút)".
 - **Đường dẫn `llama-server.log`:** đang ghi vào thư mục cha của thư mục mô hình (`HyMt.start`), nên khi Sơn đổi thư mục mô hình (mục 25) file này nằm ngoài thư mục dữ liệu. Sửa: ghi vào thư mục dữ liệu SubAI (cạnh subai.log).
 
-## 28. 22/12/2026 00:12 — Hy-MT3 mở nhanh hơn trên RTX 2060, báo "đang mở", nhật ký llama-server đúng chỗ — CHƯA DỰNG
+## 28. 22/12/2026 00:12 — Hy-MT3 mở nhanh hơn trên RTX 2060, báo "đang mở", nhật ký llama-server đúng chỗ — ĐÃ DỰNG build-25
 
 Sơn duyệt ("Làm đi", 00:12 giờ VN) cách 1 và 2 ở mục 27a, kèm sửa chỗ ghi llama-server.log. Không làm cách 3 (tự dựng llama CUDA). Sơn không cần nút xoá bộ nhớ đệm.
 1. **Bộ nhớ đệm CUDA 4 GB:** `HyMt.start` mở llama-server bản CUDA với `CUDA_CACHE_PATH=<dữ liệu>\cuda-cache` và `CUDA_CACHE_MAXSIZE=4294967296`. Đây là chỗ trên ổ C (không phải VRAM), dùng tới đâu chiếm tới đó; không tự xoá, không có nút xoá. Lần mở đầu tiên vẫn chậm ~2 phút (driver dịch mã cho sm_75), các lần sau nhanh.
@@ -522,4 +522,8 @@ Sơn duyệt ("Làm đi", 00:12 giờ VN) cách 1 và 2 ở mục 27a, kèm sử
 3. **llama-server.log** ghi vào thư mục dữ liệu SubAI (cạnh subai.log, `HyMt.dataDir` do Server đặt) thay vì thư mục cha của thư mục mô hình.
 
 Tệp: `subai/HyMt.java`, `subai/Server.java`. Biên dịch thử trên Linux: thành công. Chưa thử trên Windows: khi Sơn thử, mở Hy-MT3 hai lần (lần 2 phải nhanh), xem thư mục `%LOCALAPPDATA%\PlayerM\cuda-cache` có file.
+
+### 28a. Đã dựng (22/12/2026, Sơn: "Build" 05:25 giờ VN)
+- Chỉ chạy "Build Windows (PlayerM)" (sherpa-dml, ffmpeg-win không đổi): run 50914056858, commit a384dc4, **build-25** zip 156 MB, log có "SubAI OK". Workflow tự xoá build-22.
+- Cách thử: bật phụ đề AI, dịch sang Tiếng Việt bằng Hy-MT3; lần đầu "đang mở trên card…" ~2 phút; tắt phụ đề AI, đợi hơn 2 phút (llama-server tự tắt khi rảnh 2 phút) hoặc mở lại PlayerM; bật lại: phải mở trong vài giây; `%LOCALAPPDATA%\PlayerM\cuda-cache` có file.
 
