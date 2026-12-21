@@ -497,3 +497,15 @@ Tệp: `build-sherpa-dml.yml`, `subai/Bench.java`, `subai/CardGuard.java`, `suba
 - PlayerM **build-24**: run **50847633011**, commit 93efc56, zip 156 MB; log có "SubAI OK". Workflow tự xoá build-21.
 - Chưa thử trên máy Sơn.
 
+## 27. 21/12/2026 23:5x — Thử build-24 và tìm hiểu nghe tiếng bằng CUDA — CHƯA LÀM, chờ Sơn chọn
+
+**Kết quả build-24 (Sơn gửi subai.log):** DirectML giờ chạy đúng RTX 2060 (adapter 1). Nhưng CPU vẫn nhanh hơn: Parakeet card 1,5 giây / CPU 0,9 giây cho 2,7 giây tiếng; Haas-ja 1,4 / 0,9; Qwen3-ASR 15,6 / 2,8. SenseVoice, Zipformer và 4 Moonshine vẫn văng trên RTX ở cùng chỗ `onnxruntime.dll+0x2c39a0` (lỗi của DirectML với các mô hình này, không phải do card Intel).
+
+**Sơn hỏi nghe tiếng bằng CUDA (gói "Tăng tốc NVIDIA" dùng chung được không). Đã kiểm (chỉ tìm hiểu, chưa viết mã):**
+- Gói `llama-cuda` có: `llama-b12939-bin-win-cuda-12.4-x64.zip` (375 MB) + `cudart-llama-bin-win-cuda-12.4-x64.zip` (391 MB) = `cudart64_12.dll` 0,6 MB, `cublas64_12.dll` 100 MB, `cublasLt64_12.dll` 474 MB (CUDA 12.4). Không có cuDNN, cuFFT.
+- sherpa-onnx 2.0.4 bản CUDA trên Windows dùng onnxruntime **1.28.2** `onnxruntime-win-x64-gpu_cuda12` (dựng bằng CUDA 12.8). `onnxruntime_providers_cuda.dll` 497 MB (nén 319 MB). Nhập sẵn `cublasLt64_12`, `cublas64_12`, `cudart64_12`; nạp lúc chạy `cudnn64_9.dll` (cuDNN ≥ 9.5), `cufft64_11.dll`.
+- Đối chiếu bảng xuất của DLL trong gói llama-cuda: **cublas và cublasLt 12.4 dùng chung được** (đủ hàm), **cudart 12.4 thiếu 4 hàm** (`cudaLibraryLoadData`, `cudaLibraryUnload`, `cudaLibraryGetKernel`, `cudaKernelSetAttributeForDevice`) → cần cudart 12.8 (≈1 MB).
+- Phải tải thêm: cuDNN 9 (bản pip Windows 698 MB nén; giải nén ≈1,2 GB: engines_precompiled 525 MB, adv 230 MB, graph 100 MB, heuristic 97 MB, ops 90 MB…), cuFFT 11 (200 MB nén, 287 MB), onnxruntime CUDA (≈325 MB nén, 513 MB), JNI sherpa CUDA tự dựng (nhỏ). **Tổng ≈1,2 GB tải, ≈2 GB trên đĩa**, và cần có gói llama-cuda (767 MB) để dùng chung cublas.
+- Mô hình int8 hiện dùng: phép lượng tử động (DynamicQuantizeLinear / MatMulInteger) chạy CUDA kém, một phần về CPU; muốn nhanh thật thường phải tải bản float32 (nặng gấp ~4). Chưa đo được tốc độ thật (không có máy Windows + NVIDIA ở đây).
+- Ý kiến: mô hình nhỏ (SenseVoice, Parakeet, Zipformer, Moonshine) trên CPU đã nhanh hơn thời gian thật nhiều lần, CUDA chỉ bớt vài trăm mili giây. Chỉ Qwen3-ASR (CPU ≈ thời gian thật) có thể được lợi rõ. Đề nghị để nghe tiếng bằng CPU; CUDA làm sau nếu Sơn cần Qwen3 nhanh.
+
