@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.playerm.ui.PickReq
 import app.playerm.data.Entry
 import app.playerm.data.LocalSource
 import app.playerm.data.MediaSource
@@ -102,6 +103,8 @@ class AppState {
     var fullscreen by mutableStateOf(false)
     var typing by mutableStateOf(false)
     var dialog by mutableStateOf<Dlg?>(null)
+    /** Hộp chọn file/thư mục kiểu PlayerM đang mở (thay hộp của Windows/Swing); null = không. */
+    var pick by mutableStateOf<PickReq?>(null)
     var statusText by mutableStateOf("")
     /** Thông báo đang hiện trên video (Dynamic Island); null = ẩn. */
     var island by mutableStateOf<IslandMsg?>(null)
@@ -152,6 +155,18 @@ class AppState {
         navDir = -1
         stacks[tab] = stack().take(depth)
     }
+
+    /** Lùi một cấp thư mục (nút ←, Alt+←, nút Back của chuột). false = đang ở gốc. */
+    fun goBack(): Boolean {
+        val s = stack()
+        if (s.isEmpty()) return false
+        goTo(s.size - 1)
+        query = ""
+        return true
+    }
+
+    /** Tăng lên để ô tìm trong thư viện (hay ô dán link ở tab Link) nhận con trỏ (Ctrl+F). */
+    var focusSearch by mutableStateOf(0)
 
     fun selectTab(id: String) {
         if (id == tab) return

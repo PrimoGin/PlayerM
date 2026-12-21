@@ -13,7 +13,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Bắt đầu 19/12/2026, cập
 ### 0a. Đang ở đâu
 - **Bản mới nhất: build-25** (22/12/2026 05:29 giờ VN, run 50914056858, commit a384dc4, `PlayerM-portable.zip` 156 MB, giải nén ~333 MB). Gồm mọi việc tới mục 28. **Sơn đang thử**: mở Hy-MT3 hai lần (lần đầu ~2 phút vì driver NVIDIA dịch mã cho RTX 2060; lần hai phải vài giây), thư mục `%LOCALAPPDATA%\PlayerM\cuda-cache` phải có file (mục 28, 28a). Lần sau hỏi Sơn kết quả trước.
 - Bản trước: build-24 (mục 26: sherpa-dml vá đúng chỗ, nghe mặc định CPU, Job Object dọn tiến trình) và build-23 (mục 25: đo tốc độ tiến trình riêng, chọn thư mục mô hình…). Sơn đã thử build-24: card nghe đúng RTX 2060 nhưng CPU vẫn nhanh hơn; SenseVoice, Zipformer, Moonshine văng trên DirectML (tự về CPU) → nghe tiếng để CPU (mục 27).
-- **Chưa dựng (gom cho lần "build" kế):** mục 29 — thư mục dữ liệu portable (`data` cạnh PlayerM.exe) và `cuda-cache` chuyển vào thư mục mô hình.
+- **Chưa dựng (gom cho lần "build" kế):** mục 29 (dữ liệu portable, `cuda-cache` theo thư mục mô hình) và mục 30 (phím thư viện, ô dán link, nút ←, kéo thả, mở bằng PlayerM một cửa sổ, menu chuột phải mở lại, hộp thoại và hộp chọn file kiểu PlayerM).
 - **GitHub Releases của repo:** `build-25`, `build-24`, `build-23` (workflow giữ 3 bản `build-*` mới nhất, tự xoá bản cũ), `sherpa-dml-v2.0.4` (sherpa-onnx DirectML, **vá lần 3**, run 50845214646, 17,7 MB), `ffmpeg-win` (ffmpeg rút gọn, 5,7 MB). Hai release sau không bị tự xoá.
 
 ### 0b. Cách dựng (chỉ khi Sơn nói "build")
@@ -567,4 +567,20 @@ Sơn hỏi đổi thư mục có chuyển được cả `%LOCALAPPDATA%\PlayerM`
    - `main()` gọi `AppDirs.base` trước tiên.
 - Tệp: `data/Settings.kt` (AppDirs), `data/DataMove.kt` (mới), `data/ModelsMove.kt`, `ui/Dialogs.kt`, `Main.kt`, `core/Nas.java`, `subai/HyMt.java`, `subai/Server.java`. SubAI biên dịch trên Linux; Kotlin chưa biên dịch (chỉ CI).
 - Cách thử: F5 → "Lưu trong thư mục app" → đóng, mở lại → F5 phải ghi `...\PlayerM\data (portable…)`, cài đặt/NAS/PikPak còn nguyên; F5 → Thư mục mô hình: Đổi thư mục… → Chuyển sang ổ khác → `cuda-cache` đi theo.
+
+## 30. 22/12/2026 06:40 — Phím thư viện, ô dán link, nút ←, kéo thả, một cửa sổ, giao diện đồng bộ — CHƯA DỰNG, CHƯA THỬ
+
+Sơn hỏi (06:33) phím danh sách, ô dán link, nút lùi thư mục; em rà thêm 4 việc; Sơn duyệt 1–4 (06:40) và thêm: chuột phải chỗ khác trên hình phải mở lại menu; đổi các khung còn giao diện Windows/Swing cho đồng bộ.
+1. **Phím** (`Shortcuts.kt`): **Ctrl+F6** tách / gắn lại danh sách (đổi tỉ lệ giờ chỉ Ctrl+F5); nhóm mới "Thư viện": **Alt+←** lùi thư mục, **Ctrl+R** làm mới, **Ctrl+F** hiện danh sách + đặt con trỏ vào ô tìm (tab Link: ô dán link). Tab và F6 vẫn hiện/ẩn danh sách. Trang Phím tắt thêm dòng chuột (Back, kéo thả, chuột phải).
+2. **Tab Link:** ô dán link thay ô tìm ở đầu tab, Enter hoặc nút ▶ để phát (`actions.openLink`). Ctrl+V ngoài ô nhập vẫn dán và phát luôn; trong ô thì chỉ dán chữ. Referer vẫn ở hộp Mở link… (Ctrl+U).
+3. **Nút ←** đầu dòng đường dẫn (mờ ở gốc), `AppState.goBack()`; **nút Back hông chuột** (nút 4, `isBackPressed`) khi trỏ trên danh sách. Bấm tên thư mục trên đường dẫn vẫn được.
+4. **Kéo thả** vào cửa sổ chính (`window.contentPane.dropTarget`): video → phát (danh sách cùng thư mục, `Actions.playFile`); phụ đề khi đang phát → nạp; thư mục → thêm vào Trên máy và mở (`showFolder`). Cách vẽ native: thả lên ô video VLC có thể không nhận (ô native che), thả lên danh sách/thanh tiêu đề.
+5. **Mở bằng PlayerM / nhấp đúp file** (`main(args)`, `data/SingleInstance.kt`): bản mở trước nghe cổng **127.0.0.1:47613**; bản mở sau gửi đường dẫn sang rồi thoát (cửa sổ cũ hiện lên trước và phát). Mở PlayerM lần hai không có file cũng chỉ đưa cửa sổ cũ lên. Cổng bị chương trình khác chiếm thì mở bình thường. `Actions.openPaths`.
+6. **Chuột phải lần nữa khi menu đang mở** (`ContextMenu.kt`): bấm phải ra ngoài menu mà vẫn trong khung video (`MenuHost.rightClickArea`, PlayerPane đặt) thì menu mở lại tại chỗ mới; bấm trái / chỗ khác thì đóng như cũ.
+7. **Giao diện đồng bộ:**
+   - **Mọi hộp thoại** (`PmDialog`, 15 hộp): bỏ khung Windows trắng → không viền, thanh tiêu đề riêng 40 dp (biểu tượng, tên, nút ✕ đỏ khi trỏ), kéo được, Esc đóng, viền 1 dp.
+   - **Hộp chọn file/thư mục kiểu PlayerM** (`ui/FilePicker.kt`, `AppState.pick`, `FilePickerHost` trong Main) thay FileDialog của Windows và JFileChooser của Swing ở: Mở video (F3/Ctrl+O), Mở thư mục (F2), Nạp phụ đề, Thư mục phim (hộp Thư mục), Đổi thư mục mô hình, Thêm gói .json, Dịch phụ đề có sẵn. Có ô đường dẫn (gõ + Enter), nút ↑, chỗ hay dùng (Máy tính = các ổ, Màn hình, Tải về, Video, Tài liệu, 4 thư mục phim đã thêm), lọc theo đuôi, nhấp đúp vào/mở, nhớ thư mục lần trước theo loại (Cài đặt `pick.<loại>`).
+   - **Còn lại cố ý:** cách vẽ **native** (Cài đặt → "VLC vẽ trực tiếp") vẫn dùng khung cửa sổ Windows (đã tối màu) và menu Swing "PlayerM", vì ô video VLC native nằm trên mọi thứ Compose vẽ, menu Compose sẽ bị che. Có thể thử `compose.layers.type=WINDOW` (popup thành cửa sổ riêng) sau, nhưng menu phủ cả cửa sổ của PlayerM sẽ thành cửa sổ đục che video → phải viết lại menu cho chế độ này. Cách vẽ mặc định ("PlayerM vẽ hình") đã đồng bộ hết.
+- Tệp: `Shortcuts.kt`, `AppState.kt`, `Actions.kt`, `Main.kt`, `ui/LibraryPanel.kt`, `ui/ContextMenu.kt`, `ui/PlayerPane.kt`, `ui/Dialogs.kt`, `ui/AiDialogs.kt`, `ui/FilePicker.kt` (mới), `data/SingleInstance.kt` (mới). **Kotlin chưa biên dịch** (chỉ CI): lần build kế có thể vỡ ở các tệp này — đọc log, sửa, build lại.
+- Cách thử: Ctrl+F6, Alt+←, nút Back chuột, Ctrl+R, Ctrl+F; tab Link dán link + Enter; kéo một phim vào cửa sổ; chuột phải → menu → chuột phải chỗ khác trên hình; F3 / F2 xem hộp chọn mới; chuột phải một file .mkv → Open with → PlayerM.exe (khi PlayerM đang mở và khi đang tắt).
 

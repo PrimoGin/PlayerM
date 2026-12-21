@@ -40,6 +40,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.window.WindowDraggableArea
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogWindow
@@ -60,7 +69,6 @@ import java.io.File
 import java.net.URI
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
-import javax.swing.JFileChooser
 
 /** Hộp thoại đang mở. Mỗi hộp thoại là một cửa sổ riêng (để không bị khung video che). */
 sealed class Dlg {
@@ -113,20 +121,55 @@ internal fun PmDialog(
     onClose: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    // Hộp thoại không dùng khung Windows (HANDOFF mục 30): thanh tiêu đề riêng màu PlayerM, kéo được, nút ×, Esc đóng.
     DialogWindow(
         onCloseRequest = onClose,
         state = rememberDialogState(size = DpSize(width, height)),
         title = title,
+        icon = AppIcon.painter,
+        undecorated = true,
+        onKeyEvent = {
+            if (it.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && it.key == androidx.compose.ui.input.key.Key.Escape) {
+                onClose()
+                true
+            } else false
+        },
     ) {
         MaterialTheme(colors = PlayerMColors) {
-            Column(
-                Modifier.fillMaxSize().background(Pal.surface).verticalScroll(rememberScrollState()).padding(20.dp),
-            ) {
-                Text(title, color = Pal.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(14.dp))
-                content()
+            Column(Modifier.fillMaxSize().background(Pal.surface).border(1.dp, Pal.line)) {
+                WindowDraggableArea {
+                    Row(
+                        Modifier.fillMaxWidth().height(40.dp).background(Pal.bg).padding(start = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Image(AppIcon.painter, null, Modifier.size(16.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(title, color = Pal.text, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                            modifier = Modifier.weight(1f))
+                        DialogCloseButton(onClose)
+                    }
+                }
+                Column(
+                    Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
+                ) {
+                    content()
+                }
             }
         }
+    }
+}
+
+/** Nút × đỏ khi trỏ chuột, giống nút đóng của thanh tiêu đề cửa sổ chính. */
+@Composable
+private fun DialogCloseButton(onClose: () -> Unit) {
+    val hover = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val on by hover.collectIsHoveredAsState()
+    Box(
+        Modifier.size(46.dp, 40.dp).hoverable(hover).background(if (on) Color(0xFFE81123) else Color.Transparent)
+            .clickable(onClick = onClose),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text("✕", color = if (on) Color.White else Pal.muted, fontSize = 13.sp)
     }
 }
 
@@ -499,13 +542,9 @@ private fun FoldersDialog(app: AppState) {
         ButtonRow {
             PmButton("Đóng", { app.dialog = null })
             PmButton("Thêm thư mục…", {
-                val c = JFileChooser().apply {
-                    fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
-                    dialogTitle = "Chọn thư mục phim"
-                }
-                if (c.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) {
-                    val p = c.selectedFile?.absolutePath
-                    if (p != null && p !in folders) set(folders + p)
+                app.pick = PickReq("Chọn thư mục phim", dirs = true, kind = "folder") { f ->
+                    val p = f.absolutePath
+                    if (p !in folders) set(folders + p)
                 }
             }, primary = true)
         }

@@ -81,7 +81,9 @@ object Shortcuts {
         Bind("Xem", "Thoát toàn màn hình", listOf(k(AwtKey.VK_ESCAPE))) { app, a -> if (app.fullscreen) { a.fs(); true } else false },
         Bind("Xem", "Hiện / ẩn danh sách", listOf(k(AwtKey.VK_TAB), k(AwtKey.VK_F6))) { _, a -> a.lib(); true },
         Bind("Xem", "Luôn nằm trên", listOf(k(AwtKey.VK_T, ctrl = true)), whileTyping = true) { _, a -> a.toggleOnTop(); true },
-        Bind("Xem", "Đổi tỉ lệ khung hình", listOf(k(AwtKey.VK_F5, ctrl = true), k(AwtKey.VK_F6, ctrl = true))) { _, a -> a.cycleAspect(); true },
+        Bind("Xem", "Đổi tỉ lệ khung hình", listOf(k(AwtKey.VK_F5, ctrl = true))) { _, a -> a.cycleAspect(); true },
+        // Sơn 22/12: phím riêng cho tách danh sách (trước Ctrl+F6 cũng là đổi tỉ lệ)
+        Bind("Xem", "Tách / gắn lại danh sách", listOf(k(AwtKey.VK_F6, ctrl = true))) { _, a -> a.toggleDetach(); true },
         Bind("Xem", "Lưu ảnh khung hình", listOf(k(AwtKey.VK_E, ctrl = true))) { _, a -> a.screenshot(copy = false); true },
         Bind("Xem", "Chép khung hình", listOf(k(AwtKey.VK_C, ctrl = true))) { app, a -> if (app.current != null) { a.screenshot(copy = true); true } else false },
         // ---- tệp
@@ -94,6 +96,14 @@ object Shortcuts {
         },
         Bind("Tệp", "Mở lại phim vừa xem", listOf(k(AwtKey.VK_Y, ctrl = true))) { _, a -> a.reopenLast(); true },
         Bind("Tệp", "Đóng video", listOf(k(AwtKey.VK_F4))) { _, a -> a.closeVideo(); true },
+        // ---- thư viện (Sơn 22/12)
+        Bind("Thư viện", "Lùi về thư mục trước", listOf(k(AwtKey.VK_LEFT, alt = true))) { app, _ -> app.goBack() },
+        Bind("Thư viện", "Làm mới danh sách", listOf(k(AwtKey.VK_R, ctrl = true)), whileTyping = true) { app, _ -> app.refresh(); true },
+        Bind("Thư viện", "Tìm trong thư mục", listOf(k(AwtKey.VK_F, ctrl = true)), whileTyping = true) { app, _ ->
+            app.libVisible = true
+            app.focusSearch++
+            true
+        },
         // ---- khác
         Bind("Khác", "Tìm nhanh lệnh và phim", listOf(k(AwtKey.VK_K, ctrl = true)), whileTyping = true) { _, a -> a.palette(); true },
         Bind("Khác", "Cài đặt", listOf(k(AwtKey.VK_F5))) { app, _ -> app.dialog = Dlg.Prefs; true },
@@ -117,7 +127,8 @@ object Shortcuts {
             for (b in list) append(b.keys.joinToString(" / ") { it.text }).append(": ").append(b.label).append('\n')
         }
         append("\nCHUỘT\n")
-        append("Cuộn trên hình: âm lượng\nNhấp đúp vào hình: toàn màn hình\nChuột phải lên hình: menu")
+        append("Cuộn trên hình: âm lượng\nNhấp đúp vào hình: toàn màn hình\nChuột phải lên hình: menu (chuột phải chỗ khác trên hình: mở lại menu ở đó)\n")
+        append("Nút Back bên hông chuột (trên danh sách): lùi thư mục\nKéo thả video, thư mục hoặc phụ đề vào cửa sổ: phát / mở / nạp phụ đề")
     }
 
     /** Chữ phím đầu tiên của lệnh [label] (để menu ghi bên phải). */

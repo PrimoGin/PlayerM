@@ -133,7 +133,10 @@ fun PlayerPane(app: AppState, player: VideoPlayer, actions: Actions, modifier: M
                     app.aspect,
                     Modifier
                         .fillMaxSize()
-                        .onGloballyPositioned { videoOrigin = it.boundsInWindow().topLeft }
+                        .onGloballyPositioned {
+                            videoOrigin = it.boundsInWindow().topLeft
+                            menu?.rightClickArea = it.boundsInWindow()
+                        }
                         .pointerInput(Unit) {
                             // Chuột phải lên video: mở menu kiểu PotPlayer tại con trỏ (Lucian #038).
                             awaitPointerEventScope {

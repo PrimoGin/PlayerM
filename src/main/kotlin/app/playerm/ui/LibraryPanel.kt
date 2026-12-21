@@ -40,6 +40,16 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isBackPressed
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.playerm.Actions
@@ -56,22 +66,74 @@ import app.playerm.data.humanSize
 fun LibraryPanel(app: AppState, actions: Actions, modifier: Modifier = Modifier.width(300.dp)) {
     LaunchedEffect(app.stackKey(), app.reloadTick) { app.load() }
 
-    Column(modifier.fillMaxHeight().background(Pal.surface)) {
+    val searchFocus = remember { FocusRequester() }
+    LaunchedEffect(app.focusSearch) { if (app.focusSearch > 0) runCatching { searchFocus.requestFocus() } }
+    Column(
+        modifier.fillMaxHeight().background(Pal.surface)
+            // nút Back bên hông chuột (nút 4): lùi một cấp thư mục
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val ev = awaitPointerEvent()
+                        if (ev.type == PointerEventType.Press && ev.buttons.isBackPressed) {
+                            app.goBack()
+                            ev.changes.forEach { it.consume() }
+                        }
+                    }
+                }
+            },
+    ) {
         PillTabs(TABS, app.tab) { app.selectTab(it) }
 
-        PmField(
-            value = app.query,
-            onChange = { app.query = it },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-            placeholder = "Tìm trong thư mục này…",
-            onFocus = { app.typing = it },
-        )
+        if (app.tab == "web") {
+            // tab Link: ô dán link ngay đầu (Sơn 22/12), Enter hoặc ▶ để phát; Referer ở hộp Mở link… (Ctrl+U)
+            var url by remember { mutableStateOf("") }
+            fun go() {
+                val u = url.trim()
+                if (u.isNotEmpty()) { actions.openLink(u); url = "" }
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                PmField(
+                    value = url,
+                    onChange = { url = it },
+                    modifier = Modifier.weight(1f).focusRequester(searchFocus).onPreviewKeyEvent {
+                        if (it.type == KeyEventType.KeyDown && it.key == Key.Enter) { go(); true } else false
+                    },
+                    placeholder = "Dán link video (Ctrl+V) rồi Enter…",
+                    onFocus = { app.typing = it },
+                )
+                Spacer(Modifier.width(6.dp))
+                Box(
+                    Modifier.size(34.dp).clip(RoundedCornerShape(6.dp)).background(if (url.isBlank()) Pal.surface2 else Pal.accent)
+                        .clickable(enabled = url.isNotBlank()) { go() }.tip("Phát link này"),
+                    contentAlignment = Alignment.Center,
+                ) { Text("▶", color = Pal.text, fontSize = 13.sp) }
+            }
+        } else {
+            PmField(
+                value = app.query,
+                onChange = { app.query = it },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp).focusRequester(searchFocus),
+                placeholder = "Tìm trong thư mục này… (Ctrl+F)",
+                onFocus = { app.typing = it },
+            )
+        }
 
         // Đường dẫn + làm mới
         Row(
             Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            // nút lùi một cấp (mờ khi đang ở gốc); Alt+← và nút Back của chuột cũng lùi
+            val canBack = app.stack().isNotEmpty()
+            Box(
+                Modifier.size(24.dp).clip(RoundedCornerShape(4.dp)).clickable(enabled = canBack) { app.goBack() }
+                    .tip("Thư mục trước", "Alt+←"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("←", color = if (canBack) Pal.text else Pal.muted.copy(alpha = 0.35f), fontSize = 15.sp)
+            }
+            Spacer(Modifier.width(4.dp))
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
                 val root = TABS.first { it.first == app.tab }.second
                 Crumb(root, last = app.stack().isEmpty()) { app.goTo(0) }
@@ -86,14 +148,14 @@ fun LibraryPanel(app: AppState, actions: Actions, modifier: Modifier = Modifier.
                     color = Pal.accent2,
                     fontSize = 12.sp,
                     modifier = Modifier.clip(RoundedCornerShape(4.dp)).clickable { actions.toggleDetach() }.padding(4.dp)
-                        .tip("Tách danh sách ra cửa sổ riêng"),
+                        .tip("Tách danh sách ra cửa sổ riêng", "Ctrl+F6"),
                 )
             }
             Text(
                 "Làm mới",
                 color = Pal.accent2,
                 fontSize = 12.sp,
-                modifier = Modifier.clip(RoundedCornerShape(4.dp)).clickable { app.refresh() }.padding(4.dp),
+                modifier = Modifier.clip(RoundedCornerShape(4.dp)).clickable { app.refresh() }.padding(4.dp).tip("Làm mới danh sách", "Ctrl+R"),
             )
         }
 
@@ -135,7 +197,7 @@ fun LibraryPanel(app: AppState, actions: Actions, modifier: Modifier = Modifier.
             "pk" -> if (pk.isLoggedIn) Triple("Đã đăng nhập · ${pk.username()}", "Tài khoản", Dlg.PikPak)
             else Triple("Chưa đăng nhập PikPak", "Đăng nhập", Dlg.PikPak)
             "nas" -> Triple("${Nas.all().size} NAS đã lưu", "Quản lý NAS", Dlg.NasEdit)
-            "web" -> Triple("${app.web.recent().size} link gần đây · Ctrl+V để dán", "Mở link…", Dlg.OpenLink)
+            "web" -> Triple("${app.web.recent().size} link gần đây", "Mở link…", Dlg.OpenLink)
             else -> Triple("${Settings.folders().size} thư mục đã thêm", "Thư mục…", Dlg.Folders)
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Pal.line))
@@ -156,7 +218,7 @@ private fun emptyText(app: AppState): String = when {
     app.stack().isNotEmpty() -> "Thư mục trống."
     app.tab == "local" -> "Chưa có thư mục phim. Bấm Thư mục… ở dưới để thêm."
     app.tab == "nas" -> "Chưa có NAS. Bấm Quản lý NAS ở dưới để thêm."
-    app.tab == "web" -> "Chưa có link. Bấm Mở link… ở dưới, hoặc chép link rồi bấm Ctrl+V trong cửa sổ."
+    app.tab == "web" -> "Chưa có link. Dán link vào ô trên rồi Enter, hoặc chép link rồi bấm Ctrl+V ở bất cứ đâu trong cửa sổ."
     else -> "PikPak trống."
 }
 
@@ -268,7 +330,7 @@ private fun EntryRow(app: AppState, e: Entry, index: Int, onClick: () -> Unit) {
 
 /** Hình thư mục vẽ tay: tai trên, thân bo góc, màu nhấn phụ (tím) — rõ hơn dấu ▸ cũ. */
 @Composable
-private fun FolderGlyph(modifier: Modifier) {
+internal fun FolderGlyph(modifier: Modifier) {
     val back = Pal.accent2.copy(alpha = 0.75f)
     val front = Pal.accent2
     androidx.compose.foundation.Canvas(modifier) {

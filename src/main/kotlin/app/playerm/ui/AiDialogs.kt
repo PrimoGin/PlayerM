@@ -44,10 +44,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.awt.Desktop
-import java.awt.FileDialog
-import java.awt.Frame
 import java.io.File
-import javax.swing.JFileChooser
 
 // ------------------------------------------------------------------ Mô hình và máy chủ AI
 
@@ -120,12 +117,7 @@ private fun ModelsFolder(app: AppState, changed: () -> Unit) {
         }
         else -> ButtonRow {
             PmButton("Đổi thư mục…", {
-                val c = JFileChooser(current).apply {
-                    fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
-                    dialogTitle = "Chọn thư mục để mô hình"
-                }
-                if (c.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) {
-                    val f = c.selectedFile
+                app.pick = PickReq("Chọn thư mục để mô hình", dirs = true, kind = "models", start = File(current).parentFile) { f ->
                     when {
                         f.canonicalFile == File(current).canonicalFile -> note = "Đang dùng thư mục này rồi."
                         ModelsMove.inside(f, File(current)) || ModelsMove.inside(File(current), f) ->
@@ -194,12 +186,9 @@ fun ModelsDialog(app: AppState) {
                 runCatching { Desktop.getDesktop().open(File(folder.ifEmpty { AppDirs.models().absolutePath }).apply { mkdirs() }) }
             })
             PmButton("Thêm gói từ file .json…", {
-                val d = FileDialog(null as Frame?, "Chọn file gói mô hình (.json)", FileDialog.LOAD)
-                d.isVisible = true
-                val name = d.file
-                if (name != null) scope.launch {
+                app.pick = PickReq("Chọn file gói mô hình (.json)", dirs = false, exts = PickExt.json, kind = "pack") { pf -> scope.launch {
                     try {
-                        val text = withContext(Dispatchers.IO) { File(d.directory, name).readText(Charsets.UTF_8) }
+                        val text = withContext(Dispatchers.IO) { pf.readText(Charsets.UTF_8) }
                         val r = withContext(Dispatchers.IO) { SubAi.post("/models/addPack", JSONObject().put("json", text)) }
                         app.status = "Đã thêm gói ${r.optString("id")}"
                         tick++
@@ -208,7 +197,7 @@ fun ModelsDialog(app: AppState) {
                     } catch (e: Exception) {
                         app.status = "Không thêm được gói: ${e.message ?: e}"
                     }
-                }
+                } }
             })
         }
         GpuChooser(app)
@@ -392,10 +381,7 @@ fun AiSubPickDialog(app: AppState) {
         }
         ButtonRow {
             PmButton("Chọn file phụ đề khác…", {
-                val d = FileDialog(null as Frame?, "Chọn file phụ đề", FileDialog.LOAD)
-                d.isVisible = true
-                val name = d.file
-                if (name != null) pick(File(d.directory, name).absolutePath)
+                app.pick = PickReq("Chọn file phụ đề", dirs = false, exts = PickExt.subs, kind = "sub") { pick(it.absolutePath) }
             })
             PmButton("Đóng", { app.dialog = null }, primary = true)
         }

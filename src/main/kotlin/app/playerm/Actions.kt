@@ -1,6 +1,8 @@
 package app.playerm
 
 import app.playerm.core.Web
+import app.playerm.ui.PickExt
+import app.playerm.ui.PickReq
 import app.playerm.data.Entry
 import app.playerm.data.Settings
 import app.playerm.data.fmtTime
@@ -10,10 +12,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.awt.FileDialog
 import java.awt.Frame
 import java.io.File
-import javax.swing.JFileChooser
 
 /** Các thao tác dùng chung cho menu, nút và phím tắt. */
 class Actions(
@@ -210,10 +210,11 @@ class Actions(
     fun fs() { app.fullscreen = !app.fullscreen }
 
     fun openFile() {
-        val d = FileDialog(frame(), "Mở video", FileDialog.LOAD)
-        d.isVisible = true
-        val name = d.file ?: return
-        val f = File(d.directory, name)
+        app.pick = PickReq("Mở video", dirs = false, exts = PickExt.video, kind = "video") { playFile(it) }
+    }
+
+    /** Phát một file trên máy, danh sách = các file cùng thư mục (dùng cho Mở video, kéo thả, mở bằng PlayerM). */
+    fun playFile(f: File) {
         val e = Entry("local", f.name, f.absolutePath, false, f.length(), mtime = f.lastModified())
         scope.launch {
             val siblings = try {
@@ -265,12 +266,29 @@ class Actions(
     }
 
     fun openFolder() {
-        val c = JFileChooser().apply {
-            fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
-            dialogTitle = "Chọn thư mục phim"
+        app.pick = PickReq("Chọn thư mục phim", dirs = true, kind = "folder") { showFolder(it) }
+    }
+
+    /**
+     * Mở các đường dẫn kéo thả vào cửa sổ hoặc truyền vào PlayerM (Open with, nhấp đúp file): phụ đề khi đang phát thì
+     * nạp phụ đề; có video thì phát video đầu tiên (danh sách = cùng thư mục); một thư mục thì mở trong thư viện.
+     */
+    fun openPaths(files: List<File>) {
+        if (files.isEmpty()) return
+        val subs = files.filter { it.isFile && it.extension.lowercase() in PickExt.subs }
+        val media = files.filter { it.isFile && it.extension.lowercase() in PickExt.video }
+        val dirs = files.filter { it.isDirectory }
+        when {
+            media.isNotEmpty() -> playFile(media.first())
+            subs.isNotEmpty() && app.current != null -> loadSubtitle(subs.first())
+            dirs.isNotEmpty() -> showFolder(dirs.first())
+            subs.isNotEmpty() -> app.status = "Mở một video trước rồi mới nạp phụ đề."
+            else -> app.status = "PlayerM không mở được ${files.first().name}"
         }
-        if (c.showOpenDialog(frame()) != JFileChooser.APPROVE_OPTION) return
-        val dir = c.selectedFile ?: return
+    }
+
+    /** Thêm thư mục vào Trên máy (nếu chưa có) và mở nó trong thư viện. */
+    fun showFolder(dir: File) {
         val folders = Settings.folders()
         if (dir.absolutePath !in folders) Settings.setFolders(folders + dir.absolutePath)
         app.tab = "local"
@@ -284,12 +302,18 @@ class Actions(
             app.status = "Mở một video trước rồi mới nạp phụ đề."
             return
         }
-        val d = FileDialog(frame(), "Chọn file phụ đề", FileDialog.LOAD)
-        d.isVisible = true
-        val name = d.file ?: return
-        player.addSubtitleFile(File(d.directory, name).absolutePath)
+        val start = (app.current?.loc ?: "").let { File(it).parentFile }?.takeIf { it.isDirectory }
+        app.pick = PickReq("Chọn file phụ đề", dirs = false, exts = PickExt.subs, kind = "sub", start = start) { loadSubtitle(it) }
+    }
+
+    fun loadSubtitle(f: File) {
+        if (app.current == null) {
+            app.status = "Mở một video trước rồi mới nạp phụ đề."
+            return
+        }
+        player.addSubtitleFile(f.absolutePath)
         app.ccOn = true
-        app.status = "Đã nạp phụ đề $name"
+        app.status = "Đã nạp phụ đề ${f.name}"
     }
 
     // ---------------------------------------------------------------- tập trước / sau, lặp lại

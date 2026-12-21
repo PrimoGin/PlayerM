@@ -53,6 +53,8 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -86,6 +88,9 @@ class MenuHost {
     }
 
     fun close() { open = false }
+
+    /** Vùng (toạ độ cửa sổ) mà chuột phải lúc menu đang mở thì mở lại menu tại chỗ mới, như PotPlayer (khung video). */
+    var rightClickArea: Rect? = null
 }
 
 val LocalMenu = staticCompositionLocalOf<MenuHost?> { null }
@@ -126,9 +131,21 @@ fun ContextMenuLayer(host: MenuHost, entries: () -> List<MenuEntry>) {
             Modifier
                 .fillMaxSize()
                 .pointerInput(host.openedAt) {
-                    awaitEachGesture {
-                        val d = awaitFirstDown(requireUnconsumed = false)
-                        if (rects.values.none { it.contains(d.position) }) host.close()
+                    awaitPointerEventScope {
+                        while (true) {
+                            val ev = awaitPointerEvent()
+                            if (ev.type != PointerEventType.Press) continue
+                            val pos = ev.changes.firstOrNull()?.position ?: continue
+                            if (rects.values.any { it.contains(pos) }) continue
+                            // chuột phải ra ngoài menu nhưng vẫn trên khung video: mở lại menu tại chỗ đó
+                            val area = host.rightClickArea
+                            if (ev.buttons.isSecondaryPressed && area != null && area.contains(pos)) {
+                                ev.changes.forEach { it.consume() }
+                                host.show(IntOffset(pos.x.toInt(), pos.y.toInt()))
+                            } else {
+                                host.close()
+                            }
+                        }
                     }
                 },
         ) {

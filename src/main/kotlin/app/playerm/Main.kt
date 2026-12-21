@@ -2,6 +2,13 @@ package app.playerm
 
 import app.playerm.ui.AppIcon
 import app.playerm.data.AppDirs
+import java.io.File
+import javax.swing.SwingUtilities
+import java.awt.datatransfer.DataFlavor
+import java.awt.dnd.DnDConstants
+import java.awt.dnd.DropTargetDropEvent
+import java.awt.dnd.DropTarget
+import app.playerm.data.SingleInstance
 import app.playerm.data.SubAi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -54,6 +61,7 @@ import app.playerm.player.VlcSetup
 import app.playerm.ui.AppDialogs
 import app.playerm.ui.ChromeButton
 import app.playerm.ui.ContextMenuLayer
+import app.playerm.ui.FilePickerHost
 import app.playerm.ui.CustomTitleBar
 import app.playerm.ui.DarkTitleBar
 import app.playerm.ui.Dlg
@@ -115,7 +123,10 @@ class Dock {
     }
 }
 
-fun main() {
+fun main(args: Array<String>) {
+    // đã có PlayerM đang chạy: đưa file (Open with / nhấp đúp) sang cửa sổ đó rồi thoát
+    val startPaths = args.map { File(it).absolutePath }
+    if (SingleInstance.handOff(startPaths)) return
     AppDirs.base // chọn thư mục dữ liệu (portable hay LOCALAPPDATA) và chép dữ liệu nếu vừa bật/tắt, trước mọi thứ khác
     VlcSetup.configure()
     // Cách vẽ native: menu Swing phải là cửa sổ nặng để không bị khung video che.
@@ -164,6 +175,32 @@ fun main() {
         ) {
             frameRef[0] = window
             dock.main = window
+            // kéo thả file / thư mục / phụ đề vào cửa sổ; file truyền vào lúc mở; PlayerM mở sau gửi sang
+            LaunchedEffect(window) {
+                window.contentPane.dropTarget = object : DropTarget() {
+                    @Synchronized
+                    override fun drop(e: DropTargetDropEvent) {
+                        try {
+                            e.acceptDrop(DnDConstants.ACTION_COPY)
+                            @Suppress("UNCHECKED_CAST")
+                            val fs = e.transferable.getTransferData(DataFlavor.javaFileListFlavor) as? List<File> ?: emptyList()
+                            e.dropComplete(true)
+                            actions.openPaths(fs)
+                        } catch (_: Exception) {
+                            e.dropComplete(false)
+                        }
+                    }
+                }
+                actions.openPaths(startPaths.map { File(it) }.filter { it.exists() })
+                SingleInstance.listen { fs ->
+                    SwingUtilities.invokeLater {
+                        if (winState.isMinimized) winState.isMinimized = false
+                        window.toFront()
+                        window.requestFocus()
+                        actions.openPaths(fs)
+                    }
+                }
+            }
             DisposableEffect(window) {
                 val l = object : ComponentAdapter() {
                     override fun componentMoved(e: ComponentEvent) = dock.sync()
@@ -290,6 +327,7 @@ fun main() {
             }
         }
         AppDialogs(app)
+        FilePickerHost(app)
     }
 }
 
