@@ -50,27 +50,32 @@ jobs:
 
       - name: Vá mã sherpa-onnx (onnxruntime mới, chọn card)
         shell: bash
+        env:
+          PYTHONIOENCODING: utf-8
+          PYTHONUTF8: '1'
         run: |
           python - <<'EOF'
           import os, re
           root = "sherpa"
-          ort = os.path.abspath("ort-dml.nupkg").replace("\\", "/")
+          import shutil
+          shutil.copy("ort-dml.nupkg", "ort-dml.zip")  # CMake giải nén theo đuôi tệp: .zip chắc chắn nhận
+          ort = os.path.abspath("ort-dml.zip").replace("\\", "/")
           p = f"{root}/cmake/onnxruntime-win-x64-directml.cmake"
-          s = open(p).read()
+          s = open(p, encoding="utf-8").read()
           s = re.sub(r'set\(onnxruntime_URL\s+"[^"]*"\)', f'set(onnxruntime_URL "{ort}")', s, count=1)
           s = re.sub(r'\s*URL_HASH\s+\$\{onnxruntime_HASH\}', '', s)
           s = s.replace("set(possible_file_locations", "set(possible_file_locations_unused")
-          open(p, "w").write(s)
+          open(p, "w", encoding="utf-8", newline="\n").write(s)
 
           p = f"{root}/sherpa-onnx/csrc/session.cc"
-          s = open(p).read()
+          s = open(p, encoding="utf-8").read()
           helper = r'''
           #include "dml_provider_factory.h"  // NOLINT
           #include <dxgi1_6.h>
           #include <cstdlib>
           #include <cstring>
           #pragma comment(lib, "dxgi.lib")
-          // PlayerM: chọn card cho DirectML theo PLAYERM_DML_ADAPTER (một phần tên card) hoặc card nhiều bộ nhớ riêng nhất.
+          // PlayerM: pick the DirectML adapter by PLAYERM_DML_ADAPTER (part of the name) or the one with most dedicated VRAM.
           static int32_t PlayerMDmlDevice() {
             const char *want = std::getenv("PLAYERM_DML_ADAPTER");
             bool any = want == nullptr || *want == 0 || std::strcmp(want, "auto") == 0;
@@ -87,7 +92,7 @@ jobs:
               char name[256] = {0};
               WideCharToMultiByte(CP_UTF8, 0, d.Description, -1, name, sizeof(name) - 1, nullptr, nullptr);
               if (!any && std::strstr(name, want)) { f->Release(); return static_cast<int32_t>(i); }
-              // không tìm thấy tên (hoặc "auto"): card nhiều bộ nhớ riêng nhất
+              // name not found (or "auto"): adapter with most dedicated VRAM
               if (d.DedicatedVideoMemory > best_mem) { best_mem = d.DedicatedVideoMemory; best = static_cast<int32_t>(i); }
             }
             f->Release();
@@ -98,8 +103,8 @@ jobs:
           s = s.replace('#include "dml_provider_factory.h"  // NOLINT', helper.strip(), 1)
           assert "int32_t device_id = 0;" in s
           s = s.replace("int32_t device_id = 0;", "int32_t device_id = PlayerMDmlDevice();", 1)
-          open(p, "w").write(s)
-          print("đã vá")
+          open(p, "w", encoding="utf-8", newline="\n").write(s)
+          print("patched")
           EOF
 
       - name: Dựng sherpa-onnx JNI DirectML
