@@ -57,12 +57,22 @@ public final class HyMt implements Mt {
 
     public static String device() { return device; }
 
+    /** Thư mục dữ liệu SubAI (cạnh subai.log): llama-server.log và bộ nhớ đệm CUDA nằm ở đây (Server đặt). */
+    static File dataDir;
+
+    /** Đang mở llama-server: chữ cho PlayerM hiện ("đang mở trên card…"), rỗng = không mở (HANDOFF mục 28). */
+    private static volatile String opening = "";
+
     /** Hy-MT3 đang chạy bằng CPU (chưa mở thì coi như không). */
     public static boolean onCpu() { return proc != null && proc.isAlive() && !onGpu; }
 
     @Override public int batch() { return 8; }
 
-    @Override public String name() { return "Hy-MT3 trên máy" + (device.isEmpty() ? "" : " · " + device); }
+    @Override public String name() {
+        String o = opening;
+        if (!o.isEmpty()) return "Hy-MT3 trên máy · " + o;
+        return "Hy-MT3 trên máy" + (device.isEmpty() ? "" : " · " + device);
+    }
 
     /** Hy-MT3 dịch trước tối đa 10 phút so với hình (như readerPM). */
     @Override public long aheadLimitMs() { return 10 * 60_000L; }
@@ -98,6 +108,8 @@ public final class HyMt implements Mt {
                 String[] pick = "CPU".equals(kind) ? null : pickDevice(exe, gpuCard);
                 if (!"CPU".equals(kind) && pick == null)
                     throw new IOException("auto".equals(gpuCard) ? "không thấy card đồ hoạ nào cho " + kind : kind + " không thấy card " + gpuCard);
+                opening = "CPU".equals(kind) ? "đang mở bằng CPU…"
+                        : "đang mở trên card (" + kind + ")… lần đầu có thể mất vài phút";
                 start(exe, pick == null ? null : pick[0], kind);
                 String dev = "CPU".equals(kind) ? "" : gpuName(kind);
                 if (dev != null && pick != null) dev = pick[1];
@@ -105,6 +117,7 @@ public final class HyMt implements Mt {
                 onGpu = !"CPU".equals(kind);
                 device = onGpu ? dev + " (" + kind + ")" : "CPU";
                 modeKey = key;
+                opening = "";
                 Log.i("Hy-MT3 chạy bằng " + device);
                 return;
             } catch (IOException e) {
@@ -113,6 +126,7 @@ public final class HyMt implements Mt {
                 stopServer();
             }
         }
+        opening = "";
         if ("on".equals(gpuMode))
             throw new Fatal("không chạy được Hy-MT3 trên card đồ hoạ" + (last == null ? "" : ": " + last.getMessage())
                     + " (chọn \"Tự động\" hoặc \"Chỉ CPU\")");
@@ -255,10 +269,21 @@ public final class HyMt implements Mt {
                 "-ngl", useGpu ? "99" : "0"));
         if (useGpu) { cmd.add("--device"); cmd.add(gpuDevice); }
         else { cmd.add("--device"); cmd.add("none"); }
-        File log = new File(model.getParentFile().getParentFile().getParentFile(), "llama-server.log");
+        // nhật ký cạnh subai.log (trước đây ghi vào thư mục cha của thư mục mô hình: đổi thư mục mô hình là lạc chỗ)
+        File log = new File(dataDir != null ? dataDir : model.getParentFile().getParentFile().getParentFile(), "llama-server.log");
         logFile = log;
-        Process pr = new ProcessBuilder(cmd).directory(exe.getParentFile())
-                .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.to(log)).start();
+        ProcessBuilder pb = new ProcessBuilder(cmd).directory(exe.getParentFile())
+                .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.to(log));
+        if ("CUDA".equals(kind) && dataDir != null) {
+            // Bản llama.cpp CUDA 12.4 không có mã dựng sẵn cho RTX 20 (sm_75): driver dịch lại lúc mở (~2 phút) và lưu
+            // vào bộ nhớ đệm mặc định 256 MB, đầy thì xoá bớt. Cho nó 4 GB riêng trong thư mục dữ liệu PlayerM để chỉ
+            // chậm lần đầu (HANDOFF mục 27a, 28). Không tự xoá.
+            File cache = new File(dataDir, "cuda-cache");
+            cache.mkdirs();
+            pb.environment().put("CUDA_CACHE_PATH", cache.getAbsolutePath());
+            pb.environment().put("CUDA_CACHE_MAXSIZE", "4294967296");
+        }
+        Process pr = pb.start();
         proc = pr;
         port = p;
         modelPath = model.getAbsolutePath();
