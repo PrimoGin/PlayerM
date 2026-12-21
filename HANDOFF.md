@@ -11,10 +11,10 @@ Tài liệu bàn giao cho phiên làm việc sau. Bắt đầu 19/12/2026, cập
 **Câu mở đầu Sơn dán vào chat mới:** "Anh đang làm app PlayerM cho Windows. Repo private PrimoGin/PlayerM, nhánh main. Em đọc HANDOFF.md (mục 0 trước) rồi làm tiếp với anh. Nhớ: viết tiếng Việt, bàn với anh trước, chỉ dựng bản khi anh nói build; commit chưa dựng thì thêm [skip ci]. Mã lõi lấy từ repo PrimoGin/readerPM nhánh claude/project-thread-4u05yu." Nếu chat không đọc được repo thì Sơn tải `HANDOFF.md` lên chat.
 
 ### 0a. Đang ở đâu
-- **Bản mới nhất: build-25** (22/12/2026 05:29 giờ VN, run 50914056858, commit a384dc4, `PlayerM-portable.zip` 156 MB, giải nén ~333 MB). Gồm mọi việc tới mục 28. **Sơn đang thử**: mở Hy-MT3 hai lần (lần đầu ~2 phút vì driver NVIDIA dịch mã cho RTX 2060; lần hai phải vài giây), thư mục `%LOCALAPPDATA%\PlayerM\cuda-cache` phải có file (mục 28, 28a). Lần sau hỏi Sơn kết quả trước.
+- **Bản mới nhất: build-26** (22/12/2026 06:57 giờ VN, run 50929561087, commit 3ebf502, `PlayerM-portable.zip` 156 MB). Gồm mọi việc tới mục 30 (dữ liệu portable, cuda-cache theo thư mục mô hình, phím thư viện, ô dán link, nút ←, kéo thả, một cửa sổ, hộp thoại và hộp chọn file kiểu PlayerM). **Chưa thử trên máy**: lần sau hỏi Sơn kết quả build-26 (cách thử ở mục 29, 30) và kết quả Hy-MT3 mở lần hai (mục 28a).
+- build-25 (mục 28: bộ nhớ đệm CUDA 4 GB cho Hy-MT3, báo "đang mở"). Workflow tự xoá build-23.
 - Bản trước: build-24 (mục 26: sherpa-dml vá đúng chỗ, nghe mặc định CPU, Job Object dọn tiến trình) và build-23 (mục 25: đo tốc độ tiến trình riêng, chọn thư mục mô hình…). Sơn đã thử build-24: card nghe đúng RTX 2060 nhưng CPU vẫn nhanh hơn; SenseVoice, Zipformer, Moonshine văng trên DirectML (tự về CPU) → nghe tiếng để CPU (mục 27).
-- **Chưa dựng (gom cho lần "build" kế):** mục 29 (dữ liệu portable, `cuda-cache` theo thư mục mô hình) và mục 30 (phím thư viện, ô dán link, nút ←, kéo thả, mở bằng PlayerM một cửa sổ, menu chuột phải mở lại, hộp thoại và hộp chọn file kiểu PlayerM).
-- **GitHub Releases của repo:** `build-25`, `build-24`, `build-23` (workflow giữ 3 bản `build-*` mới nhất, tự xoá bản cũ), `sherpa-dml-v2.0.4` (sherpa-onnx DirectML, **vá lần 3**, run 50845214646, 17,7 MB), `ffmpeg-win` (ffmpeg rút gọn, 5,7 MB). Hai release sau không bị tự xoá.
+- **GitHub Releases của repo:** `build-26`, `build-25`, `build-24` (workflow giữ 3 bản `build-*` mới nhất, tự xoá bản cũ), `sherpa-dml-v2.0.4` (sherpa-onnx DirectML, **vá lần 3**, run 50845214646, 17,7 MB), `ffmpeg-win` (ffmpeg rút gọn, 5,7 MB). Hai release sau không bị tự xoá.
 
 ### 0b. Cách dựng (chỉ khi Sơn nói "build")
 - Workflow chỉ chạy khi bấm tay (workflow_dispatch), push không tự dựng. Trên GitHub: tab **Actions** → chọn workflow → **Run workflow** (nhánh main). Claude chat không có quyền chạy thì Sơn bấm; phiên có `gh` thì `gh api -X POST repos/PrimoGin/PlayerM/actions/workflows/<tệp>/dispatches -f ref=main`.
@@ -555,7 +555,7 @@ Tệp: `subai/HyMt.java`, `subai/Server.java`. Biên dịch thử trên Linux: t
 - Chỉ chạy "Build Windows (PlayerM)" (sherpa-dml, ffmpeg-win không đổi): run 50914056858, commit a384dc4, **build-25** zip 156 MB, log có "SubAI OK". Workflow tự xoá build-22.
 - Cách thử: bật phụ đề AI, dịch sang Tiếng Việt bằng Hy-MT3; lần đầu "đang mở trên card…" ~2 phút; tắt phụ đề AI, đợi hơn 2 phút (llama-server tự tắt khi rảnh 2 phút) hoặc mở lại PlayerM; bật lại: phải mở trong vài giây; `%LOCALAPPDATA%\PlayerM\cuda-cache` có file.
 
-## 29. 22/12/2026 06:21 — Dữ liệu portable, cuda-cache theo thư mục mô hình — CHƯA DỰNG, CHƯA THỬ
+## 29. 22/12/2026 06:21 — Dữ liệu portable, cuda-cache theo thư mục mô hình — ĐÃ DỰNG build-26, CHƯA THỬ
 
 Sơn hỏi đổi thư mục có chuyển được cả `%LOCALAPPDATA%\PlayerM` không. Trả lời: trước giờ chỉ đổi được thư mục mô hình. Em đề xuất 2 cách, Sơn: "Thêm cả 2 đi".
 1. **`cuda-cache` nằm trong thư mục mô hình** (`<mô hình>\cuda-cache`, `HyMt.cacheDir()`): đổi thư mục mô hình ("Chuyển sang") thì chuyển theo (`ModelsMove.packDirs` thêm `cuda-cache`). SubAI lúc mở (`HyMt.moveOldCache`): có `<dữ liệu>\cuda-cache` cũ thì đổi chỗ sang; khác ổ thì xoá (chỉ là bộ đệm, lần mở Hy-MT3 đầu lại chậm ~2 phút).
@@ -568,7 +568,7 @@ Sơn hỏi đổi thư mục có chuyển được cả `%LOCALAPPDATA%\PlayerM`
 - Tệp: `data/Settings.kt` (AppDirs), `data/DataMove.kt` (mới), `data/ModelsMove.kt`, `ui/Dialogs.kt`, `Main.kt`, `core/Nas.java`, `subai/HyMt.java`, `subai/Server.java`. SubAI biên dịch trên Linux; Kotlin chưa biên dịch (chỉ CI).
 - Cách thử: F5 → "Lưu trong thư mục app" → đóng, mở lại → F5 phải ghi `...\PlayerM\data (portable…)`, cài đặt/NAS/PikPak còn nguyên; F5 → Thư mục mô hình: Đổi thư mục… → Chuyển sang ổ khác → `cuda-cache` đi theo.
 
-## 30. 22/12/2026 06:40 — Phím thư viện, ô dán link, nút ←, kéo thả, một cửa sổ, giao diện đồng bộ — CHƯA DỰNG, CHƯA THỬ
+## 30. 22/12/2026 06:40 — Phím thư viện, ô dán link, nút ←, kéo thả, một cửa sổ, giao diện đồng bộ — ĐÃ DỰNG build-26, CHƯA THỬ
 
 Sơn hỏi (06:33) phím danh sách, ô dán link, nút lùi thư mục; em rà thêm 4 việc; Sơn duyệt 1–4 (06:40) và thêm: chuột phải chỗ khác trên hình phải mở lại menu; đổi các khung còn giao diện Windows/Swing cho đồng bộ.
 1. **Phím** (`Shortcuts.kt`): **Ctrl+F6** tách / gắn lại danh sách (đổi tỉ lệ giờ chỉ Ctrl+F5); nhóm mới "Thư viện": **Alt+←** lùi thư mục, **Ctrl+R** làm mới, **Ctrl+F** hiện danh sách + đặt con trỏ vào ô tìm (tab Link: ô dán link). Tab và F6 vẫn hiện/ẩn danh sách. Trang Phím tắt thêm dòng chuột (Back, kéo thả, chuột phải).
@@ -583,4 +583,7 @@ Sơn hỏi (06:33) phím danh sách, ô dán link, nút lùi thư mục; em rà 
    - **Còn lại cố ý:** cách vẽ **native** (Cài đặt → "VLC vẽ trực tiếp") vẫn dùng khung cửa sổ Windows (đã tối màu) và menu Swing "PlayerM", vì ô video VLC native nằm trên mọi thứ Compose vẽ, menu Compose sẽ bị che. Có thể thử `compose.layers.type=WINDOW` (popup thành cửa sổ riêng) sau, nhưng menu phủ cả cửa sổ của PlayerM sẽ thành cửa sổ đục che video → phải viết lại menu cho chế độ này. Cách vẽ mặc định ("PlayerM vẽ hình") đã đồng bộ hết.
 - Tệp: `Shortcuts.kt`, `AppState.kt`, `Actions.kt`, `Main.kt`, `ui/LibraryPanel.kt`, `ui/ContextMenu.kt`, `ui/PlayerPane.kt`, `ui/Dialogs.kt`, `ui/AiDialogs.kt`, `ui/FilePicker.kt` (mới), `data/SingleInstance.kt` (mới). **Kotlin chưa biên dịch** (chỉ CI): lần build kế có thể vỡ ở các tệp này — đọc log, sửa, build lại.
 - Cách thử: Ctrl+F6, Alt+←, nút Back chuột, Ctrl+R, Ctrl+F; tab Link dán link + Enter; kéo một phim vào cửa sổ; chuột phải → menu → chuột phải chỗ khác trên hình; F3 / F2 xem hộp chọn mới; chuột phải một file .mkv → Open with → PlayerM.exe (khi PlayerM đang mở và khi đang tắt).
+
+### 30a. Đã dựng (22/12/2026, Sơn: "Build" 06:53 giờ VN)
+- Chỉ chạy "Build Windows (PlayerM)" (sherpa-dml, ffmpeg-win không đổi): run 50929561087, commit 3ebf502, **build-26** zip 156 MB, log có "SubAI OK". Kotlin biên dịch qua ngay lần đầu. Workflow tự xoá build-23.
 
