@@ -12,6 +12,12 @@ object AppDirs {
         System.getenv("LOCALAPPDATA")?.takeIf { it.isNotBlank() } ?: System.getProperty("user.home"),
         "PlayerM",
     ).apply { mkdirs() }
+
+    /** Thư mục mô hình mặc định: <dữ liệu>/models. */
+    val defaultModels: File get() = File(base, "models")
+
+    /** Thư mục mô hình đang dùng: Sơn chọn trong hộp Mô hình (Cài đặt "modelsDir"), không thì mặc định. */
+    fun models(): File = Settings.string("modelsDir").takeIf { it.isNotBlank() }?.let { File(it) } ?: defaultModels
 }
 
 /** Cài đặt chung, lưu ở settings.json. Giá trị bí mật mã hoá bằng DPAPI. */

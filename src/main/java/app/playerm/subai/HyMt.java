@@ -98,7 +98,7 @@ public final class HyMt implements Mt {
                 String[] pick = "CPU".equals(kind) ? null : pickDevice(exe, gpuCard);
                 if (!"CPU".equals(kind) && pick == null)
                     throw new IOException("auto".equals(gpuCard) ? "không thấy card đồ hoạ nào cho " + kind : kind + " không thấy card " + gpuCard);
-                start(exe, pick == null ? null : pick[0]);
+                start(exe, pick == null ? null : pick[0], kind);
                 String dev = "CPU".equals(kind) ? "" : gpuName(kind);
                 if (dev != null && pick != null) dev = pick[1];
                 if (!"CPU".equals(kind) && dev == null) throw new IOException("llama-server " + kind + " không đưa được mô hình lên card");
@@ -243,7 +243,7 @@ public final class HyMt implements Mt {
         return 2;
     }
 
-    private void start(File exe, String gpuDevice) throws IOException {
+    private void start(File exe, String gpuDevice, String kind) throws IOException {
         boolean useGpu = gpuDevice != null;
         int p;
         try (ServerSocket s = new ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress())) { p = s.getLocalPort(); }
@@ -269,7 +269,7 @@ public final class HyMt implements Mt {
                 HttpResponse<String> r = HTTP.send(HttpRequest.newBuilder(URI.create(base() + "/health"))
                         .timeout(Duration.ofSeconds(3)).GET().build(), HttpResponse.BodyHandlers.ofString());
                 if (r.statusCode() == 200) {
-                    Log.i("llama-server sẵn sàng (" + (useGpu ? "Vulkan" : "CPU") + ", cổng " + p + ")");
+                    Log.i("llama-server sẵn sàng (" + (useGpu ? kind + " " + gpuDevice : "CPU") + ", cổng " + p + ")");
                     watchIdle();
                     return;
                 }

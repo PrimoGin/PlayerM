@@ -51,13 +51,17 @@ public final class Server {
     private volatile List<OpenAi.Conn> conns = new ArrayList<>();
     private HttpServer http;
 
+    /** Thư mục mô hình Sơn chọn (--models), null = &lt;dữ liệu&gt;/models. */
+    static File modelsArg;
+
     Server(File data) {
         this.data = data;
         data.mkdirs();
         Log.init(data);
+        CardGuard.startup(data);
         Gemini.init(data);
         Groq.init(data);
-        models = new Models(data);
+        models = new Models(data, modelsArg);
         Tools.modelsRoot = models.root();
         byte[] b = new byte[18];
         new SecureRandom().nextBytes(b);
@@ -67,6 +71,8 @@ public final class Server {
     }
 
     Models models() { return models; }
+
+    File dataDir() { return data; }
 
     File cacheDir() {
         File d = new File(data, "cache");
@@ -98,6 +104,7 @@ public final class Server {
                 case "--port": port = Integer.parseInt(args[++i]); break;
                 case "--watch-stdin": watch = true; break;
                 case "--asr-gpu": Tools.asrGpu = true; break;
+                case "--models": modelsArg = new File(args[++i]); break;
                 case "--check": check = true; break;
                 default: break;
             }
@@ -216,11 +223,15 @@ public final class Server {
                                 "discrete", HyMt.rank(d.name) >= 3, "id", d.id));
                     }
                 }
-                if (out.isEmpty()) {
-                    // chưa tải llama-server (chưa dùng Hy-MT3): card theo Windows, để chọn card nghe tiếng (DirectML)
-                    for (HyMt.Dev d : HyMt.windowsCards())
-                        out.add(Json.of("name", d.name, "mib", d.mib, "vendor", HyMt.vendor(d.name),
-                                "discrete", HyMt.rank(d.name) >= 3, "id", d.id));
+                // luôn thêm card theo Windows (gói CUDA chỉ thấy NVIDIA; chưa tải llama thì không có danh sách nào):
+                // card nghe tiếng (DirectML) chọn được cả Intel lẫn NVIDIA
+                for (HyMt.Dev d : HyMt.windowsCards()) {
+                    boolean dup = false;
+                    for (String n : seen) if (n.equalsIgnoreCase(d.name)) { dup = true; break; }
+                    if (dup) continue;
+                    seen.add(d.name);
+                    out.add(Json.of("name", d.name, "mib", d.mib, "vendor", HyMt.vendor(d.name),
+                            "discrete", HyMt.rank(d.name) >= 3, "id", d.id));
                 }
                 String[] best = Tools.llamaServer(true) == null ? null : HyMt.pickDevice(Tools.llamaServer(true), "auto");
                 return Json.of("devices", out, "running", HyMt.device(), "auto", best == null ? "" : best[1],

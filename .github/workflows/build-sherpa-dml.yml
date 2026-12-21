@@ -9,8 +9,9 @@ name: Dựng sherpa-onnx DirectML (nghe tiếng bằng card)
 #  1. cmake/onnxruntime-win-x64-directml.cmake: dùng onnxruntime DirectML mới (sherpa mặc định 1.14.1, quá cũ cho
 #     Qwen3-ASR/Moonshine), chọn bản trùng với onnxruntime CPU của sherpa (1.28.2) nếu NuGet có, không thì bản mới nhất.
 #  2. sherpa-onnx/csrc/session.cc: DirectML mặc định dùng card số 0 (có thể là Intel tích hợp). Vá thành chọn card
-#     theo biến môi trường PLAYERM_DML_ADAPTER (một phần tên card, như "RTX 2060"), hoặc "auto" = card nhiều bộ nhớ
-#     riêng nhất (card rời).
+#     theo biến môi trường PLAYERM_DML_ADAPTER (một phần tên card, không phân biệt hoa thường, như "RTX 2060"), hoặc
+#     "auto"/không khớp = card nhiều bộ nhớ riêng nhất (card rời). Vá lần 2 (21/12): ghi mọi card và card được chọn
+#     vào file PLAYERM_DML_LOG (subai.log của PlayerM).
 on:
   workflow_dispatch:
 
@@ -72,30 +73,72 @@ jobs:
           helper = r'''
           #include "dml_provider_factory.h"  // NOLINT
           #include <dxgi1_6.h>
+          #include <cctype>
+          #include <cstdio>
           #include <cstdlib>
           #include <cstring>
+          #include <ctime>
+          #include <string>
           #pragma comment(lib, "dxgi.lib")
-          // PlayerM: pick the DirectML adapter by PLAYERM_DML_ADAPTER (part of the name) or the one with most dedicated VRAM.
+          // PlayerM (patch 2): pick the DirectML adapter by PLAYERM_DML_ADAPTER (part of the adapter name, any case)
+          // or, when it is "auto" or matches nothing, the adapter with most dedicated VRAM. Every adapter and the
+          // choice are appended to the file PLAYERM_DML_LOG (PlayerM's subai.log), so the log shows the real card.
+          static bool PlayerMHas(const char *hay, const char *needle) {
+            size_t n = std::strlen(needle);
+            if (n == 0) return false;
+            for (const char *p = hay; *p; ++p) {
+              size_t i = 0;
+              while (i < n && p[i] && std::tolower((unsigned char)p[i]) == std::tolower((unsigned char)needle[i])) ++i;
+              if (i == n) return true;
+            }
+            return false;
+          }
+          static void PlayerMLog(const std::string &msg) {
+            const wchar_t *path = _wgetenv(L"PLAYERM_DML_LOG");
+            if (path == nullptr || *path == 0) return;
+            FILE *f = nullptr;
+            if (_wfopen_s(&f, path, L"ab") != 0 || f == nullptr) return;
+            char ts[32] = {0};
+            std::time_t t = std::time(nullptr);
+            struct tm lt;
+            if (localtime_s(&lt, &t) == 0) std::strftime(ts, sizeof(ts), "%Y-%m-%d %H:%M:%S", &lt);
+            std::string line = std::string(ts) + " I DirectML: " + msg + "\r\n";
+            std::fwrite(line.data(), 1, line.size(), f);
+            std::fclose(f);
+          }
           static int32_t PlayerMDmlDevice() {
             const char *want = std::getenv("PLAYERM_DML_ADAPTER");
             bool any = want == nullptr || *want == 0 || std::strcmp(want, "auto") == 0;
             IDXGIFactory1 *f = nullptr;
-            if (FAILED(CreateDXGIFactory1(__uuidof(IDXGIFactory1), reinterpret_cast<void **>(&f)))) return 0;
-            int32_t best = 0;
+            if (FAILED(CreateDXGIFactory1(__uuidof(IDXGIFactory1), reinterpret_cast<void **>(&f)))) {
+              PlayerMLog("CreateDXGIFactory1 failed, using adapter 0");
+              return 0;
+            }
+            int32_t best = 0, hit = -1;
             SIZE_T best_mem = 0;
+            std::string best_name, hit_name;
             IDXGIAdapter1 *a = nullptr;
             for (UINT i = 0; f->EnumAdapters1(i, &a) != DXGI_ERROR_NOT_FOUND; ++i) {
               DXGI_ADAPTER_DESC1 d;
               a->GetDesc1(&d);
               a->Release();
-              if (d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) continue;
               char name[256] = {0};
               WideCharToMultiByte(CP_UTF8, 0, d.Description, -1, name, sizeof(name) - 1, nullptr, nullptr);
-              if (!any && std::strstr(name, want)) { f->Release(); return static_cast<int32_t>(i); }
-              // name not found (or "auto"): adapter with most dedicated VRAM
-              if (d.DedicatedVideoMemory > best_mem) { best_mem = d.DedicatedVideoMemory; best = static_cast<int32_t>(i); }
+              bool sw = (d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) != 0;
+              PlayerMLog("adapter " + std::to_string(i) + ": " + name + " (" +
+                         std::to_string(d.DedicatedVideoMemory / (1024 * 1024)) + " MB dedicated" + (sw ? ", software" : "") + ")");
+              if (sw) continue;
+              if (!any && hit < 0 && PlayerMHas(name, want)) { hit = static_cast<int32_t>(i); hit_name = name; }
+              if (d.DedicatedVideoMemory > best_mem) { best_mem = d.DedicatedVideoMemory; best = static_cast<int32_t>(i); best_name = name; }
             }
             f->Release();
+            std::string w = want == nullptr ? std::string("(none)") : std::string(want);
+            if (hit >= 0) {
+              PlayerMLog("wanted \"" + w + "\": using adapter " + std::to_string(hit) + " " + hit_name);
+              return hit;
+            }
+            PlayerMLog("wanted \"" + w + "\"" + (any ? "" : " (no adapter has this name)") + ": using adapter " +
+                       std::to_string(best) + " " + best_name + " (most dedicated VRAM)");
             return best;
           }
           '''.replace("\n          ", "\n")
@@ -138,7 +181,7 @@ jobs:
           python -c "import zipfile; z=zipfile.ZipFile('directml.nupkg'); [z.extract(n,'tmpdml') for n in ('bin/x64-win/DirectML.dll','LICENSE.txt')]"
           cp tmpdml/bin/x64-win/DirectML.dll out/sherpa-dml/
           cp tmpdml/LICENSE.txt out/sherpa-dml/DirectML-LICENSE.txt
-          echo "sherpa-onnx $SHERPA_VERSION · onnxruntime DirectML ${{ steps.ver.outputs.ort }} · DirectML ${{ steps.ver.outputs.dml }}" > out/sherpa-dml/VERSION.txt
+          echo "sherpa-onnx $SHERPA_VERSION · onnxruntime DirectML ${{ steps.ver.outputs.ort }} · DirectML ${{ steps.ver.outputs.dml }} · PlayerM patch 2" > out/sherpa-dml/VERSION.txt
           ls -la out/sherpa-dml
           test -f out/sherpa-dml/sherpa-onnx-jni.dll
           test -f out/sherpa-dml/onnxruntime.dll

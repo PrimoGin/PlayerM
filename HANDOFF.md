@@ -15,7 +15,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 19/12/2026. **Ch�
 - Repo private `PrimoGin/PlayerM`, nhánh `main`. CI `build-windows.yml` **chỉ chạy khi bấm tay (workflow_dispatch)**: push không tự dựng; vẫn thêm `[skip ci]` cho commit chưa dựng theo quy ước. Bản dựng ra GitHub Release `build-N` (giữ 3 bản mới nhất).
 - Bản mới nhất đã dựng: **build-22** (21/12 10:45, run 50723373629, commit 8738c38; zip **156 MB**, giải nén 333 MB) gồm mục 19–23 (build-21 + làm nhẹ). Sơn chưa thử. Release còn: build-22, build-21, build-20 (workflow tự xoá build-18), cùng `sherpa-dml-v2.0.4`, `ffmpeg-win`.
 - **Release `sherpa-dml-v2.0.4` đã có** (21/12 07:4x, run 50702284636, mục 20f). Lần "build" kế chỉ cần chạy "Build Windows (PlayerM)"; chỉ chạy lại workflow sherpa-dml khi đổi bản sherpa-onnx.
-- **Việc kế tiếp:** mục 23d.
+- **Việc kế tiếp:** mục 25 (6 việc sửa sau lần Sơn thử 21/12 tối, CHƯA DỰNG). **Lần "build" kế phải chạy lại workflow sherpa-dml trước** (workflow đổi: vá lần 2), ffmpeg-win thì không.
 - Máy Sơn: Windows, card **NVIDIA GeForce RTX 2060 6 GB** + Intel Iris Xe tích hợp; dữ liệu app ở `%LOCALAPPDATA%\PlayerM` (Claude đọc được `subai.log`, `llama-server.log`, `cache\` khi Sơn cho quyền đọc thư mục này).
 - Mục 15 (viết từ phiên readerPM): bài học HLS đầu giả, đọc trước tiếng HLS, phát file đang tải dở — dùng khi PlayerM làm phát link web / HLS / torrent.
 
@@ -438,4 +438,29 @@ Sơn gửi https://github.com/debpalash/voicestudio (app lồng tiếng + nghe c
 2. **Lấy phụ đề có sẵn của link YouTube** — `yt-dlp -J` đã trả `subtitles` (người làm) và `automatic_captions` (YouTube tự tạo). Hướng: `Web.java` đọc hai trường đó; có phụ đề đúng tiếng thì tải .vtt/.srt, nạp vào VLC và/hoặc đưa vào chế độ "Dịch phụ đề có sẵn" (`SubFile`); chỉ không có mới cho AI nghe. Ra phụ đề ngay, không tốn sức máy.
 3. **Nhận biết người nói** — gắn mỗi câu với người nói (A, B…) để Hy-MT3 / Gemini / Groq dịch xưng hô (anh, em, ông, cô…) nhất quán. Hướng: sherpa-onnx có phân người nói (speaker diarization: phân đoạn pyannote + nhúng giọng 3D-Speaker); cần đo tốn bao nhiêu CPU/thời gian trên phim dài, và cách đưa nhãn người nói vào lời nhắc dịch (câu nền đã có 3 câu trước trong `HyMt`).
 4. **Bảng tên riêng khi dịch** — Sơn nhập tên nhân vật, địa danh một lần (theo phim hoặc theo thư mục bộ phim), bản dịch giữ đúng cách viết suốt phim. Hướng: lưu theo khoá phim/thư mục trong `%LOCALAPPDATA%\PlayerM`, đưa vào lời nhắc Gemini/Groq; với Hy-MT3 cần kiểm kiểu lời nhắc "can thiệp thuật ngữ" của Tencent Hy-MT. Có thể thêm nút "Lưu tên này" ngay trên câu phụ đề.
+
+## 25. 21/12/2026 22:01 — Sửa sau lần Sơn thử build-22: card nghe tiếng, đo tốc độ, thư mục mô hình — CHƯA DỰNG
+
+Sơn thử build-22 tối 21/12 (21:2x): bấm "Đo tốc độ nghe" thì SubAI văng (lỗi truy cập bộ nhớ trong `sherpa-dml\onnxruntime.dll` lúc mở SenseVoice trên card; `hs_err` cho thấy driver **Intel Iris Xe** được nạp, không phải RTX 2060 Sơn chọn), SubAI mở lại 8 lần; danh sách card chỉ có NVIDIA (lúc đó chưa tải gói llama-vulkan nên chỉ đọc được danh sách CUDA); Hy-MT3 thật ra chạy CUDA trên RTX 2060 nhưng log ghi "Vulkan". Theo mã nguồn onnxruntime 1.24.4, DML chọn card theo `EnumAdapters1(device_id)` của DXGI, cùng thứ tự với bản vá của mình, nên **chưa rõ vì sao rơi vào Intel** → thêm ghi log để lần sau thấy. 22:01 Sơn duyệt "Làm cả 6 việc".
+
+### 25a. Đã làm
+1. **Vá sherpa-dml lần 2** (`build-sherpa-dml.yml`): so tên card không phân biệt hoa/thường, ghi từng card DXGI ("adapter i: tên (N MB)") và card chọn vào `subai.log` (PlayerM truyền đường dẫn qua biến `PLAYERM_DML_LOG`); không khớp tên thì lấy card nhiều VRAM nhất. `VERSION.txt` thêm "· PlayerM patch 2". Đã thử áp bản vá vào `session.cc` của sherpa-onnx 2.0.4 trên máy Linux.
+2. **Danh sách card luôn có cả Intel và NVIDIA**: `/gpu` của SubAI luôn gộp danh sách card của Windows (`HyMt.windowsCards()`), bỏ tên trùng.
+3. **Đo tốc độ nghe chạy mỗi lượt trong tiến trình Java riêng** (`Bench.main`, cùng môi trường SubAI): card văng thì chỉ lượt đó báo "card làm văng (mã thoát N): mô hình này sẽ nghe bằng CPU", SubAI vẫn sống. Giới hạn: card 3 phút, CPU 6 phút (quá giờ thì bỏ lượt). Nút Dừng giết tiến trình đo ngay. Ghi log "đo tốc độ nghe · … bắt đầu" trước khi mở mô hình. Văng thì `hs_err_do_toc_do_<pid>.log` nằm cạnh `subai.log`. Các câu đã cắt ghi ra `cache\do-toc-do.pcm` cho tiến trình đo đọc.
+4. **Mô hình làm văng card thì lần sau tự nghe bằng CPU** (`CardGuard.java`): trước khi mở trên card ghi `card-open-<gói>.txt` trong thư mục dữ liệu, nghe xong câu đầu thì xoá. SubAI mở lại mà file còn đó = lần trước văng → ghi vào `card-bad.json` (gắn với card đã chọn + bản sherpa-dml), lần sau mô hình đó nghe bằng CPU và log báo rõ. Đo tốc độ trên card chạy được thì gỡ mục đó. Đổi card hoặc dựng lại sherpa-dml thì tự thử lại card.
+5. **Log Hy-MT3 ghi đúng CUDA / Vulkan / CPU** (`HyMt.start(..., kind)`).
+6. **Chọn thư mục mô hình**: hộp Mô hình có dòng "Thư mục mô hình" + nút **"Đổi thư mục…"** (chọn thư mục) và **"Về mặc định"** (`%LOCALAPPDATA%\PlayerM\models`); chọn xong hỏi **"Chuyển mô hình sang"** (cùng ổ thì đổi chỗ, khác ổ thì chép có %, chép đủ và kiểm cỡ rồi mới xoá bản cũ; hỏng giữa chừng thì trả lại như cũ) hay **"Để nguyên"** (tải lại khi cần). Cài đặt (F5) có dòng thư mục mô hình + nút mở hộp Mô hình. Lưu ở Cài đặt khoá `modelsDir` (rỗng = mặc định). Llama (Hy-MT3), yt-dlp + deno, CUDA đi theo thư mục mới; SubAI nhận `--models` và tự mở lại khi thư mục đổi (`SubAi.hold` chặn mở lại trong lúc đang chuyển). Chỉ chuyển thư mục của các gói SubAI biết và `packs\`, file khác của Sơn trong thư mục không bị đụng.
+
+Tệp: `build-sherpa-dml.yml`, `subai/CardGuard.java` (mới), `Asr.java`, `Bench.java`, `HyMt.java`, `Models.java`, `Server.java`, `data/Settings.kt` (`AppDirs.models()`), `data/SubAi.kt`, `data/WebSource.kt`, `data/ModelsMove.kt` (mới), `ui/AiDialogs.kt`, `ui/Dialogs.kt`.
+
+### 25b. Đã kiểm / chưa kiểm
+- Đã biên dịch thử toàn bộ Kotlin + Java trên Linux (gradle, JDK 21 thay 17 chỉ để thử): thành công.
+- Đã chạy thử `Bench.main` (tiến trình đo) trên Linux: in dòng `BENCH {…}` đúng UTF-8.
+- Chưa thử trên máy Windows: chọn card, đo tốc độ có văng, chuyển thư mục mô hình khác ổ.
+- Rủi ro nhỏ: tắt PlayerM đúng lúc mô hình đang mở/nghe câu đầu trên card thì file đánh dấu còn lại → lần sau mô hình đó bị coi là "văng", nghe CPU. Gỡ bằng cách đo tốc độ trên card một lần (chạy được thì tự gỡ) hoặc xoá `card-bad.json`.
+
+### 25c. Khi Sơn nói "build"
+1. Chạy workflow **"Dựng sherpa-onnx DirectML (nghe tiếng bằng card)"** (đổi vì vá lần 2, ~20 phút), đợi xong, kiểm release `sherpa-dml-v2.0.4` có `VERSION.txt` ghi "PlayerM patch 2".
+2. Rồi chạy **"Build Windows (PlayerM)"**. ffmpeg-win không đổi, không chạy lại.
+3. Sau khi Sơn thử: đọc `subai.log` (dòng "DirectML: adapter …" và "DirectML: chọn …") để biết card nào thật sự được dùng.
 

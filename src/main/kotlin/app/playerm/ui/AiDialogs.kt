@@ -32,6 +32,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.playerm.AppState
 import app.playerm.data.AppDirs
+import app.playerm.data.ModelsMove
+import app.playerm.data.Settings
 import app.playerm.data.SubAi
 import app.playerm.data.humanSize
 import kotlinx.coroutines.CancellationException
@@ -45,6 +47,7 @@ import java.awt.Desktop
 import java.awt.FileDialog
 import java.awt.Frame
 import java.io.File
+import javax.swing.JFileChooser
 
 // ------------------------------------------------------------------ Mô hình và máy chủ AI
 
@@ -67,6 +70,74 @@ private fun packs(j: JSONObject): List<PackRow> {
             o.optBoolean("builtIn"), o.optBoolean("hidden"), o.optString("folder"), o.optString("gpuNote"),
         )
     }
+}
+
+/**
+ * Thư mục mô hình: đường dẫn đang dùng, "Đổi thư mục…" (chọn thư mục, rồi hỏi chuyển mô hình đã tải sang hay để
+ * nguyên), "Về mặc định". Đổi xong SubAI mở lại với thư mục mới (HANDOFF mục 25).
+ */
+@Composable
+private fun ModelsFolder(app: AppState, changed: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var target by remember { mutableStateOf<File?>(null) }
+    var busy by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    val current = AppDirs.models().absolutePath // Cài đặt là chuẩn (SubAI có thể đang tắt lúc vừa đổi)
+    val custom = Settings.string("modelsDir").isNotBlank()
+
+    fun go(to: File, move: Boolean) {
+        target = null
+        busy = "Đang đổi thư mục…"
+        note = ""
+        scope.launch {
+            try {
+                note = withContext(Dispatchers.IO) { ModelsMove.change(to, move) { busy = it } }
+                if (app.aiOn) app.ai.restart()
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                note = "Không đổi được: ${e.message ?: e}"
+            } finally {
+                busy = ""
+                changed()
+            }
+        }
+    }
+
+    Spacer(Modifier.height(8.dp))
+    Text("Thư mục mô hình", color = Pal.text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+    Text(current + if (custom) "" else " (mặc định)", color = Pal.muted, fontSize = 11.sp)
+    val t = target
+    when {
+        busy.isNotEmpty() -> NoteText(busy, Pal.accent2)
+        t != null -> {
+            NoteText("Đổi sang ${t.absolutePath}. Mô hình đã tải thì sao?")
+            ButtonRow {
+                PmButton("Chuyển mô hình sang", { go(t, true) }, primary = true)
+                PmButton("Để nguyên (tải lại khi cần)", { go(t, false) })
+                PmButton("Huỷ", { target = null })
+            }
+        }
+        else -> ButtonRow {
+            PmButton("Đổi thư mục…", {
+                val c = JFileChooser(current).apply {
+                    fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
+                    dialogTitle = "Chọn thư mục để mô hình"
+                }
+                if (c.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) {
+                    val f = c.selectedFile
+                    when {
+                        f.canonicalFile == File(current).canonicalFile -> note = "Đang dùng thư mục này rồi."
+                        ModelsMove.inside(f, File(current)) || ModelsMove.inside(File(current), f) ->
+                            note = "Thư mục mới không được nằm trong thư mục cũ hay ngược lại."
+                        else -> { note = ""; target = f }
+                    }
+                }
+            })
+            if (custom) PmButton("Về mặc định", { target = AppDirs.defaultModels })
+        }
+    }
+    if (note.isNotEmpty()) NoteText(note, if (note.startsWith("Không")) Pal.accent else Pal.ok)
 }
 
 @Composable
@@ -117,9 +188,10 @@ fun ModelsDialog(app: AppState) {
         if (vad != null) NoteText(
             "Silero VAD (cắt câu, ${humanSize(vad.download)}) tự tải kèm mô hình nghe. " + if (vad.ready) "Đã có." else "Chưa có.",
         )
+        ModelsFolder(app) { tick++ }
         ButtonRow {
             PmButton("Mở thư mục mô hình", {
-                runCatching { Desktop.getDesktop().open(File(folder.ifEmpty { File(AppDirs.base, "models").absolutePath }).apply { mkdirs() }) }
+                runCatching { Desktop.getDesktop().open(File(folder.ifEmpty { AppDirs.models().absolutePath }).apply { mkdirs() }) }
             })
             PmButton("Thêm gói từ file .json…", {
                 val d = FileDialog(null as Frame?, "Chọn file gói mô hình (.json)", FileDialog.LOAD)
@@ -426,7 +498,7 @@ fun AsrBenchDialog(app: AppState) {
                         val who = if (card) "Card" else "CPU"
                         val hear = x.optLong("hearMs", -1)
                         val line = when {
-                            x.optString("error").isNotEmpty() -> "$who: lỗi · ${x.optString("error")}"
+                            x.optString("error").isNotEmpty() -> "$who: ${x.optString("error")}"
                             hear < 0 -> "$who: đang đo…"
                             card && x.optBoolean("fellBack") -> "$who: không chạy được trên card, đã về CPU · nghe mất ${secs(hear)}"
                             else -> "$who: nghe ${secs(measured)} tiếng mất ${secs(hear)}" +

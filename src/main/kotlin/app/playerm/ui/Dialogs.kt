@@ -1,6 +1,7 @@
 package app.playerm.ui
 
 import app.playerm.data.Thumbs
+import app.playerm.data.AppDirs
 import org.json.JSONObject
 import app.playerm.data.SubAi
 import androidx.compose.foundation.background
@@ -684,7 +685,7 @@ private fun PrefsDialog(app: AppState) {
         "direct" to ("PlayerM vẽ hình (mặc định)" to "Vẽ đè được chip AI, phụ đề AI, thông báo và thanh điều khiển tự ẩn khi toàn màn hình. Tốn CPU hơn một chút."),
         "native" to ("VLC vẽ trực tiếp" to "Nhẹ nhất, hợp với phim 4K trên máy yếu. Không vẽ đè được gì lên video."),
     )
-    PmDialog("Cài đặt", 500.dp, 420.dp, { app.dialog = null }) {
+    PmDialog("Cài đặt", 500.dp, 500.dp, { app.dialog = null }) {
         Text("Cách vẽ video", color = Pal.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         options.forEach { (id, label) ->
@@ -717,6 +718,15 @@ private fun PrefsDialog(app: AppState) {
         }, "Hiện ảnh nhỏ và thời lượng (ffmpeg đọc một khung hình của mỗi phim trên máy và NAS)")
         Row {
             PmButton("Xoá ảnh nhỏ đã lưu", { Thumbs.clear(); app.status = "Đã xoá ảnh nhỏ đã lưu" })
+        }
+        Spacer(Modifier.height(10.dp))
+        Text("Thư mục mô hình AI", color = Pal.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text(
+            AppDirs.models().absolutePath + if (Settings.string("modelsDir").isBlank()) " (mặc định)" else "",
+            color = Pal.muted, fontSize = 11.sp, lineHeight = 16.sp,
+        )
+        Row {
+            PmButton("Đổi thư mục…", { app.dialog = Dlg.Models })
         }
         ButtonRow {
             PmButton("Đóng", { app.dialog = null })

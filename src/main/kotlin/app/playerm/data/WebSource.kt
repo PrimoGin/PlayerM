@@ -21,7 +21,7 @@ class WebSource : MediaSource {
      * yt-dlp đi kèm (app/resources/subai/ytdlp) thì vẫn dùng.
      */
     private fun ytdlp(): File? {
-        val pack = File(AppDirs.base, "models/ytdlp")
+        val pack = File(AppDirs.models(), "ytdlp")
         val exe = File(pack, "yt-dlp.exe")
         if (exe.isFile && File(pack, "yt-dlp.exe.ok").isFile && File(pack, "deno-x86_64-pc-windows-msvc.zip.unzipped").isFile) return exe
         val res = System.getProperty("compose.application.resources.dir") ?: return null

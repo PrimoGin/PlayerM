@@ -29,6 +29,8 @@ object SubAi {
         private set
     /** Card nghe tiếng SubAI đang mở với ("" = nghe bằng CPU). Đổi card thì mở lại SubAI (một onnxruntime/tiến trình). */
     private var runningAsrCard = ""
+    /** Thư mục mô hình SubAI đang mở với. Đổi thư mục (hộp Mô hình) thì mở lại SubAI. */
+    private var runningModels = ""
 
     /** Card chọn trong PlayerM nếu nghe được bằng card (có bản sherpa-dml và không chọn "Chỉ CPU"), không thì "". */
     private fun wantedAsrCard(): String {
@@ -60,11 +62,15 @@ object SubAi {
         return if (loc.isDirectory) System.getProperty("java.class.path") else loc.parentFile.absolutePath + File.separator + "*"
     }
 
+    /** Đang đổi thư mục mô hình (ModelsMove): không mở lại SubAI để nó khỏi giữ file đang chuyển. */
+    @Volatile var hold = false
+
     @Synchronized
     fun ensure() {
+        if (hold) throw IOException("Đang đổi thư mục mô hình, đợi chút rồi thử lại")
         val p = proc
         if (p != null && p.isAlive && port > 0) {
-            if (runningAsrCard == wantedAsrCard()) return
+            if (runningAsrCard == wantedAsrCard() && runningModels == AppDirs.models().absolutePath) return
             stop() // đóng êm (SubAI tắt llama-server của nó) rồi mở lại với bộ nghe mới
         }
         start()
@@ -77,6 +83,7 @@ object SubAi {
         val cmd = mutableListOf(
             javaExe(), "-Xmx2g", "-Dfile.encoding=UTF-8", "-cp", classPath(), "app.playerm.subai.Server",
             "--data", AppDirs.base.absolutePath, "--home", home().absolutePath, "--watch-stdin",
+            "--models", AppDirs.models().absolutePath,
         )
         if (asrCard.isNotEmpty()) cmd += "--asr-gpu"
         val pb = ProcessBuilder(cmd).redirectError(ProcessBuilder.Redirect.DISCARD)
@@ -85,6 +92,8 @@ object SubAi {
         val sherpa = File(home(), if (asrCard.isNotEmpty()) "sherpa-dml" else "sherpa").absolutePath
         val env = pb.environment()
         if (asrCard.isNotEmpty()) env["PLAYERM_DML_ADAPTER"] = asrCard
+        // bản sherpa-dml vá lần 2 ghi danh sách card và card DirectML thật sự dùng vào subai.log
+        env["PLAYERM_DML_LOG"] = File(AppDirs.base, "subai.log").absolutePath
         val key = env.keys.firstOrNull { it.equals("PATH", ignoreCase = true) } ?: "PATH"
         env[key] = sherpa + File.pathSeparator + (env[key] ?: "")
         val p = pb.start()
@@ -100,6 +109,7 @@ object SubAi {
         token = parts[2]
         proc = p
         runningAsrCard = asrCard
+        runningModels = AppDirs.models().absolutePath
         // đọc hết stdout còn lại để SubAI không bị nghẽn
         Thread({ runCatching { while (r.readLine() != null) Unit } }, "subai-stdout").apply { isDaemon = true }.start()
         lastError = ""

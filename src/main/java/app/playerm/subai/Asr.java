@@ -78,6 +78,12 @@ public abstract class Asr {
         private final String language;
         /** Báo PlayerM đang nghe bằng card hay CPU ({@link #running}); bản đo tốc độ thì không. */
         private final boolean report;
+        /** Đã ghi file đánh dấu của {@link CardGuard} (mở trên card, chưa nghe xong câu đầu). */
+        private boolean guarded;
+
+        private void unguard() {
+            if (guarded) { guarded = false; CardGuard.done(pack.id); }
+        }
 
         public Sherpa(Models models, Models.Pack p, String language) throws IOException {
             this(models, p, language, null, true);
@@ -127,12 +133,22 @@ public abstract class Asr {
             mc.setNumThreads(threads());
             mc.setDebug(false);
             provider = force != null ? force : Tools.asrProvider();
+            if (report && !"cpu".equals(provider) && CardGuard.isBad(p.id)) {
+                Log.w(p.title + " từng làm văng SubAI trên card này: nghe bằng CPU (đo tốc độ chạy được trên card thì dùng lại card)");
+                provider = "cpu";
+            }
+            guarded = report && !"cpu".equals(provider);
+            if (!"cpu".equals(provider)) {
+                Log.i(p.title + ": mở trên card (DirectML), card chọn \"" + System.getenv("PLAYERM_DML_ADAPTER") + "\"" + (report ? "" : " (đo tốc độ)"));
+                if (guarded) CardGuard.opening(p.id);
+            }
             try {
                 rec = open(provider);
             } catch (Throwable e) {
                 if (!"cpu".equals(provider)) {
                     Log.w(p.title + " không mở được trên card (" + msg(e) + "), nghe bằng CPU");
                     provider = "cpu";
+                    unguard();
                     try {
                         rec = open(provider);
                     } catch (Throwable e2) {
@@ -196,8 +212,11 @@ public abstract class Asr {
         @Override
         public synchronized Heard hear(float[] samples) throws IOException {
             try {
-                return hearOnce(samples);
+                Heard h = hearOnce(samples);
+                unguard();
+                return h;
             } catch (Throwable e) {
+                unguard();
                 if ("cpu".equals(provider)) throw e instanceof IOException ? (IOException) e : new IOException(msg(e));
                 // mô hình có phép tính card không chạy được: chuyển hẳn sang CPU rồi nghe lại câu này
                 Log.w(pack.title + " lỗi khi nghe trên card (" + msg(e) + "), chuyển sang CPU");
@@ -231,6 +250,7 @@ public abstract class Asr {
         }
 
         @Override public void release() {
+            unguard();
             try { rec.release(); } catch (Throwable ignored) { }
         }
     }

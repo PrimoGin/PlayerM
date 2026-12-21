@@ -100,8 +100,11 @@ public final class Models {
             .connectTimeout(Duration.ofSeconds(30))
             .build();
 
-    public Models(File dataDir) {
-        root = new File(dataDir, "models");
+    public Models(File dataDir) { this(dataDir, null); }
+
+    /** [modelsDir]: thư mục mô hình Sơn chọn (Cài đặt), null = &lt;dữ liệu&gt;/models. */
+    public Models(File dataDir, File modelsDir) {
+        root = modelsDir != null ? modelsDir : new File(dataDir, "models");
         root.mkdirs();
         new File(root, "packs").mkdirs();
         reload();

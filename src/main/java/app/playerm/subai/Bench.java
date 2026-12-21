@@ -2,6 +2,7 @@ package app.playerm.subai;
 
 import com.k2fsa.sherpa.onnx.SpeechSegment;
 
+import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -71,7 +72,7 @@ final class Bench {
         synchronized (rows) { rows.clear(); }
         thread = new Thread(() -> {
             try {
-                run(srv.models(), url, pos, seconds, audioLang, audioIndex);
+                run(srv, url, pos, seconds, audioLang, audioIndex);
                 step = cancel ? "Đã dừng" : "Xong";
             } catch (Throwable e) {
                 error = e.getMessage() == null ? e.toString() : e.getMessage();
@@ -85,7 +86,14 @@ final class Bench {
         thread.start();
     }
 
-    static void cancel() { cancel = true; }
+    static void cancel() {
+        cancel = true;
+        Process w = worker;
+        if (w != null) w.destroyForcibly();
+    }
+
+    /** Tiến trình đo đang chạy (mỗi lượt một tiến trình: card làm văng thì chỉ nó văng, SubAI vẫn sống). */
+    private static volatile Process worker;
 
     static Map<String, Object> status() {
         List<Object> out = new ArrayList<>();
@@ -105,7 +113,8 @@ final class Bench {
 
     // ------------------------------------------------------------------ đo
 
-    private static void run(Models m, String url, long pos, int seconds, String audioLang, int audioIndex) throws Exception {
+    private static void run(Server srv, String url, long pos, int seconds, String audioLang, int audioIndex) throws Exception {
+        Models m = srv.models();
         List<float[]> segs = cut(m, readClip(url, pos, seconds, audioLang, audioIndex));
         if (cancel) return;
         segments = segs.size();
@@ -119,6 +128,8 @@ final class Bench {
         for (Models.Pack p : m.all())
             if ("asr".equals(p.kind) && !p.hidden && ENGINES.contains(p.engine) && m.ready(p.id)) packs.add(p);
         if (packs.isEmpty()) throw new IOException("chưa tải mô hình nghe nào");
+        File segFile = new File(srv.cacheDir(), "do-toc-do.pcm");
+        writeSegs(segFile, segs);
 
         for (Models.Pack p : packs) {
             if (cancel) return;
@@ -133,12 +144,143 @@ final class Bench {
                 Run x = new Run();
                 x.how = how;
                 synchronized (rows) { r.runs.add(x); }
-                once(m, p, how, segs, x);
+                Log.i("đo tốc độ nghe · " + p.title + " · " + how + ": bắt đầu (tiến trình riêng"
+                        + ("card".equals(how) ? ", card chọn \"" + System.getenv("PLAYERM_DML_ADAPTER") + "\"" : "") + ")");
+                inWorker(srv, m, p, how, segFile, x);
+                if ("card".equals(how) && x.error.isEmpty() && !x.fellBack && x.hearMs >= 0) CardGuard.clear(p.id);
                 Log.i("đo tốc độ nghe · " + p.title + " · " + how + (x.fellBack ? " (về CPU)" : "") + " · mở " + x.openMs
                         + " ms · lần đầu " + x.firstMs + " ms · nghe " + x.hearMs + " ms / " + measuredMs + " ms tiếng"
                         + (x.error.isEmpty() ? "" : " · lỗi: " + x.error));
             }
         }
+    }
+
+    // ------------------------------------------------------------------ tiến trình đo riêng
+
+    /** Giới hạn mỗi lượt đo: card (mở + dựng phép tính + nghe), CPU (mô hình lớn như Qwen3-ASR chậm hơn). */
+    private static final long CARD_LIMIT_MS = 3 * 60_000L, CPU_LIMIT_MS = 6 * 60_000L;
+
+    /**
+     * Một lượt đo trong tiến trình Java riêng ({@link #main}), cùng môi trường với SubAI (PATH tới sherpa-dml,
+     * PLAYERM_DML_ADAPTER, PLAYERM_DML_LOG). Văng (lỗi trong DLL), quá giờ hay bị dừng thì ghi vào [x], SubAI vẫn chạy.
+     */
+    private static void inWorker(Server srv, Models m, Models.Pack p, String how, File segFile, Run x) {
+        List<String> cmd = new ArrayList<>();
+        cmd.add(ProcessHandle.current().info().command().orElse("java"));
+        // văng thì Java ghi hs_err vào thư mục dữ liệu (cạnh subai.log) cho dễ tìm
+        cmd.addAll(List.of("-Xmx2g", "-Dfile.encoding=UTF-8",
+                "-XX:ErrorFile=" + new File(srv.dataDir(), "hs_err_do_toc_do_%p.log").getAbsolutePath(),
+                "-cp", System.getProperty("java.class.path"),
+                "app.playerm.subai.Bench", "--data", srv.dataDir().getAbsolutePath(), "--models", m.root().getAbsolutePath(),
+                "--home", Tools.home.getAbsolutePath(), "--pack", p.id, "--how", how, "--segs", segFile.getAbsolutePath()));
+        if (Tools.asrGpu) cmd.add("--asr-gpu");
+        long limit = "card".equals(how) ? CARD_LIMIT_MS : CPU_LIMIT_MS;
+        Process pr;
+        try {
+            pr = new ProcessBuilder(cmd).redirectErrorStream(true).start();
+        } catch (IOException e) {
+            x.error = "không chạy được tiến trình đo: " + e.getMessage();
+            return;
+        }
+        worker = pr;
+        String[] result = {null};
+        Thread rd = new Thread(() -> {
+            try (java.io.BufferedReader in = new java.io.BufferedReader(new java.io.InputStreamReader(pr.getInputStream(), java.nio.charset.StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = in.readLine()) != null) if (line.startsWith("BENCH ")) result[0] = line.substring(6);
+            } catch (IOException ignored) { }
+        }, "subai-do-doc");
+        rd.setDaemon(true);
+        rd.start();
+        boolean ended;
+        try {
+            ended = pr.waitFor(limit, java.util.concurrent.TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            ended = false;
+        }
+        if (!ended) pr.destroyForcibly();
+        try { rd.join(3000); } catch (InterruptedException ignored) { }
+        worker = null;
+        if (result[0] != null) {
+            Map<String, Object> o = Json.obj(result[0]);
+            x.openMs = Json.num(o, "openMs", -1);
+            x.firstMs = Json.num(o, "firstMs", -1);
+            x.hearMs = Json.num(o, "hearMs", -1);
+            x.fellBack = Json.bool(o, "fellBack", false);
+            x.error = Json.str(o, "error", "");
+            x.text = Json.str(o, "text", "");
+            return;
+        }
+        if (cancel) { x.error = "đã dừng"; return; }
+        if (!ended) {
+            x.error = "quá lâu (hơn " + limit / 60_000 + " phút), đã bỏ lượt này";
+            if ("card".equals(how)) CardGuard.markBad(p.id);
+            return;
+        }
+        int code = pr.exitValue();
+        if ("card".equals(how)) {
+            x.error = "card làm văng (mã thoát " + code + "): mô hình này sẽ nghe bằng CPU";
+            CardGuard.markBad(p.id);
+        } else {
+            x.error = "văng (mã thoát " + code + ")";
+        }
+    }
+
+    /** Các câu đã cắt ghi ra file cho tiến trình đo: số câu, rồi mỗi câu: số mẫu + các mẫu float. */
+    private static void writeSegs(File f, List<float[]> segs) throws IOException {
+        try (java.io.DataOutputStream o = new java.io.DataOutputStream(new java.io.BufferedOutputStream(new java.io.FileOutputStream(f)))) {
+            o.writeInt(segs.size());
+            for (float[] s : segs) {
+                o.writeInt(s.length);
+                for (float v : s) o.writeFloat(v);
+            }
+        }
+    }
+
+    private static List<float[]> readSegs(File f) throws IOException {
+        List<float[]> out = new ArrayList<>();
+        try (java.io.DataInputStream in = new java.io.DataInputStream(new java.io.BufferedInputStream(new java.io.FileInputStream(f)))) {
+            int n = in.readInt();
+            for (int i = 0; i < n; i++) {
+                float[] s = new float[in.readInt()];
+                for (int k = 0; k < s.length; k++) s[k] = in.readFloat();
+                out.add(s);
+            }
+        }
+        return out;
+    }
+
+    /** Tiến trình đo: --data --models --home --pack --how card|cpu --segs [--asr-gpu]. In "BENCH {json}". */
+    public static void main(String[] args) throws Exception {
+        File data = null, modelsDir = null, segs = null;
+        String pack = "", how = "cpu";
+        for (int i = 0; i < args.length; i++) {
+            switch (args[i]) {
+                case "--data": data = new File(args[++i]); break;
+                case "--models": modelsDir = new File(args[++i]); break;
+                case "--home": Tools.home = new File(args[++i]); break;
+                case "--pack": pack = args[++i]; break;
+                case "--how": how = args[++i]; break;
+                case "--segs": segs = new File(args[++i]); break;
+                case "--asr-gpu": Tools.asrGpu = true; break;
+                default: break;
+            }
+        }
+        if (data == null || segs == null) throw new IllegalArgumentException("thiếu --data / --segs");
+        Log.init(data);
+        Models m = new Models(data, modelsDir);
+        Tools.modelsRoot = m.root();
+        Models.Pack p = m.get(pack);
+        Run x = new Run();
+        x.how = how;
+        if (p == null) x.error = "không có gói " + pack;
+        else once(m, p, how, readSegs(segs), x);
+        // UTF-8 rõ ràng: System.out trên Windows có thể theo bảng mã của console, làm hỏng chữ Việt trong lỗi
+        java.io.PrintStream out = new java.io.PrintStream(new java.io.FileOutputStream(java.io.FileDescriptor.out), true,
+                java.nio.charset.StandardCharsets.UTF_8);
+        out.println("BENCH " + Json.write(x.json()));
+        out.flush();
+        System.exit(0);
     }
 
     private static void once(Models m, Models.Pack p, String how, List<float[]> segs, Run x) {
