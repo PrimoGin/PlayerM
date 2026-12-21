@@ -12,10 +12,8 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 19/12/2026. **Ch�
 
 **Đang ở đâu (cập nhật 21/12/2026 sáng — Sơn chuyển sang Claude Duet làm tiếp)**
 - Repo private `PrimoGin/PlayerM`, nhánh `main`. CI `build-windows.yml` **chỉ chạy khi bấm tay (workflow_dispatch)**: push không tự dựng; vẫn thêm `[skip ci]` cho commit chưa dựng theo quy ước. Bản dựng ra GitHub Release `build-N` (giữ 3 bản mới nhất).
-- Bản mới nhất đã dựng: **build-20** (20/12 23:24; có chọn card cho Hy-MT3, Groq, Haas-ja/Qwen3-ASR/Moonshine/DPDFNet, mở link web). Sơn thử build-20 tối 21/12.
-- **Chưa dựng** (gom cho lần "build" kế): mục 19 (ảnh nhỏ + thời lượng, hình thư mục, phím PotPlayer, biểu tượng app) và **mục 20 (nghe tiếng bằng card, DirectML)**. Bản kế liệt kê đủ ở mục 20d.
+- Bản mới nhất đã dựng: **build-21** (21/12 08:28, run 50707276020, commit 07ba072; zip 400 MB) gồm mục 19, 20, 21. Sơn chưa thử. Release còn: build-21, build-20, build-18 (workflow tự xoá build-17).
 - **Release `sherpa-dml-v2.0.4` đã có** (21/12 07:4x, run 50702284636, mục 20f). Lần "build" kế chỉ cần chạy "Build Windows (PlayerM)"; chỉ chạy lại workflow sherpa-dml khi đổi bản sherpa-onnx.
-- **Chưa dựng thêm (21/12, Claude Duet):** mục 21 — "Đo tốc độ nghe (card / CPU)" và chú thích "Có thể chậm hơn nếu nghe bằng card (GPU)" dưới Qwen3-ASR, Moonshine.
 - **Việc kế tiếp:** xem mục 20e, 20f, 21.
 - Máy Sơn: Windows, card **NVIDIA GeForce RTX 2060 6 GB** + Intel Iris Xe tích hợp; dữ liệu app ở `%LOCALAPPDATA%\PlayerM` (Claude đọc được `subai.log`, `llama-server.log`, `cache\` khi Sơn cho quyền đọc thư mục này).
 - Mục 15 (viết từ phiên readerPM): bài học HLS đầu giả, đọc trước tiếng HLS, phát file đang tải dở — dùng khi PlayerM làm phát link web / HLS / torrent.
@@ -362,4 +360,6 @@ Sơn chốt (21/12 08:01): viết **"Đo tốc độ nghe"**, và thêm dòng ch
 - Chú thích: `catalog.json` thêm `gpuNote` cho `qwen3-asr`, `moon-ja/ko/zh/vi`; `Models.describe()` trả `gpuNote`; hộp Mô hình (PackCard) hiện dòng hồng dưới mô tả; bảng AI: gợi ý Qwen3-ASR và Tự chọn (nhắc Moonshine) thêm dòng đó; hộp đo cũng hiện.
 - Kiểm tra: SubAI biên dịch (javac + java-api sherpa 2.0.4); chạy thử `/bench` trên Linux (JNI 2.0.4 CPU) với Obama.wav, 30 s từ giây 60: 4 câu, Qwen3-ASR CPU mở 3,8 s, lần đầu 3,2 s, nghe 16,2 s tiếng mất 6,0 s; Moonshine-ja chạy (nghe tiếng Anh ra chữ Nhật, đúng là sai mô hình). **Kotlin chưa biên dịch** (chỉ CI). **Chưa đo card thật.**
 - Tệp đổi: `subai/Bench.java` (mới), `subai/Asr.java`, `subai/Models.java`, `subai/Server.java`, `resources/subai/catalog.json`, `AiSubs.kt`, `Main.kt`, `ui/Dialogs.kt`, `ui/AiDialogs.kt`, `ui/AiPanel.kt`.
+
+**Dựng build-21 (21/12/2026 08:24, Sơn nói "build"):** run 50707276020 (commit 07ba072) **thành công lần đầu**, không lỗi biên dịch Kotlin. Bước "Lấy sherpa-onnx DirectML" tải được release `sherpa-dml-v2.0.4` (zip có `sherpa-onnx-jni.dll`, `onnxruntime.dll`, `DirectML.dll`). `PlayerM-portable.zip` 400 MB (build-20: 382 MB). Bước dọn tự xoá build-17. Gồm mục 19, 20, 21. **Chưa thử trên máy Sơn.**
 
