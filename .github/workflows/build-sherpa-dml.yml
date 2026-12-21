@@ -133,9 +133,11 @@ jobs:
           mkdir -p out/sherpa-dml tmpdml
           find sherpa/build/install -name "*.dll" -exec cp {} out/sherpa-dml/ \;
           find sherpa/build/bin -name "onnxruntime*.dll" -exec cp {} out/sherpa-dml/ \; || true
-          cd tmpdml && unzip -q ../directml.nupkg && cd ..
+          rm -f out/sherpa-dml/DirectML.Debug.dll
+          # Git Bash trên runner Windows không có unzip: lấy bằng Python
+          python -c "import zipfile; z=zipfile.ZipFile('directml.nupkg'); [z.extract(n,'tmpdml') for n in ('bin/x64-win/DirectML.dll','LICENSE.txt')]"
           cp tmpdml/bin/x64-win/DirectML.dll out/sherpa-dml/
-          cp tmpdml/LICENSE.txt out/sherpa-dml/DirectML-LICENSE.txt 2>/dev/null || true
+          cp tmpdml/LICENSE.txt out/sherpa-dml/DirectML-LICENSE.txt
           echo "sherpa-onnx $SHERPA_VERSION · onnxruntime DirectML ${{ steps.ver.outputs.ort }} · DirectML ${{ steps.ver.outputs.dml }}" > out/sherpa-dml/VERSION.txt
           ls -la out/sherpa-dml
           test -f out/sherpa-dml/sherpa-onnx-jni.dll
