@@ -13,9 +13,9 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 19/12/2026. **Ch�
 **Đang ở đâu (cập nhật 21/12/2026 sáng — Sơn chuyển sang Claude Duet làm tiếp)**
 - **Khi build:** chỉ chạy lại workflow sherpa-dml / ffmpeg khi workflow hoặc phiên bản của chúng thay đổi (Sơn chốt 21/12, mục 20e); còn lại chạy thẳng "Build Windows (PlayerM)".
 - Repo private `PrimoGin/PlayerM`, nhánh `main`. CI `build-windows.yml` **chỉ chạy khi bấm tay (workflow_dispatch)**: push không tự dựng; vẫn thêm `[skip ci]` cho commit chưa dựng theo quy ước. Bản dựng ra GitHub Release `build-N` (giữ 3 bản mới nhất).
-- Bản mới nhất đã dựng: **build-22** (21/12 10:45, run 50723373629, commit 8738c38; zip **156 MB**, giải nén 333 MB) gồm mục 19–23 (build-21 + làm nhẹ). Sơn chưa thử. Release còn: build-22, build-21, build-20 (workflow tự xoá build-18), cùng `sherpa-dml-v2.0.4`, `ffmpeg-win`.
-- **Release `sherpa-dml-v2.0.4` đã có** (21/12 07:4x, run 50702284636, mục 20f). Lần "build" kế chỉ cần chạy "Build Windows (PlayerM)"; chỉ chạy lại workflow sherpa-dml khi đổi bản sherpa-onnx.
-- **Việc kế tiếp:** mục 25 (6 việc sửa sau lần Sơn thử 21/12 tối, CHƯA DỰNG). **Lần "build" kế phải chạy lại workflow sherpa-dml trước** (workflow đổi: vá lần 2), ffmpeg-win thì không.
+- Bản mới nhất đã dựng: **build-23** (21/12 22:30 giờ VN, run 50834091475, commit 2086e0b; zip 156 MB) gồm mục 25 + sherpa-dml vá lần 2. Sơn chưa thử. Release còn: build-23, build-22, build-21 (workflow tự xoá build-20), cùng `sherpa-dml-v2.0.4` (vá lần 2, run 50831785925), `ffmpeg-win`.
+- **Release `sherpa-dml-v2.0.4` là bản vá lần 2** (21/12 22:1x giờ VN, run 50831785925, mục 25d). Lần "build" kế chỉ cần chạy "Build Windows (PlayerM)", trừ khi đổi workflow sherpa-dml hoặc bản sherpa-onnx.
+- **Việc kế tiếp:** đợi Sơn thử build-23 (mục 25d), đọc `subai.log` dòng "DirectML: …"; sau đó bàn mục 24.
 - Máy Sơn: Windows, card **NVIDIA GeForce RTX 2060 6 GB** + Intel Iris Xe tích hợp; dữ liệu app ở `%LOCALAPPDATA%\PlayerM` (Claude đọc được `subai.log`, `llama-server.log`, `cache\` khi Sơn cho quyền đọc thư mục này).
 - Mục 15 (viết từ phiên readerPM): bài học HLS đầu giả, đọc trước tiếng HLS, phát file đang tải dở — dùng khi PlayerM làm phát link web / HLS / torrent.
 
@@ -439,7 +439,7 @@ Sơn gửi https://github.com/debpalash/voicestudio (app lồng tiếng + nghe c
 3. **Nhận biết người nói** — gắn mỗi câu với người nói (A, B…) để Hy-MT3 / Gemini / Groq dịch xưng hô (anh, em, ông, cô…) nhất quán. Hướng: sherpa-onnx có phân người nói (speaker diarization: phân đoạn pyannote + nhúng giọng 3D-Speaker); cần đo tốn bao nhiêu CPU/thời gian trên phim dài, và cách đưa nhãn người nói vào lời nhắc dịch (câu nền đã có 3 câu trước trong `HyMt`).
 4. **Bảng tên riêng khi dịch** — Sơn nhập tên nhân vật, địa danh một lần (theo phim hoặc theo thư mục bộ phim), bản dịch giữ đúng cách viết suốt phim. Hướng: lưu theo khoá phim/thư mục trong `%LOCALAPPDATA%\PlayerM`, đưa vào lời nhắc Gemini/Groq; với Hy-MT3 cần kiểm kiểu lời nhắc "can thiệp thuật ngữ" của Tencent Hy-MT. Có thể thêm nút "Lưu tên này" ngay trên câu phụ đề.
 
-## 25. 21/12/2026 22:01 — Sửa sau lần Sơn thử build-22: card nghe tiếng, đo tốc độ, thư mục mô hình — CHƯA DỰNG
+## 25. 21/12/2026 22:01 — Sửa sau lần Sơn thử build-22: card nghe tiếng, đo tốc độ, thư mục mô hình — ĐÃ DỰNG build-23
 
 Sơn thử build-22 tối 21/12 (21:2x): bấm "Đo tốc độ nghe" thì SubAI văng (lỗi truy cập bộ nhớ trong `sherpa-dml\onnxruntime.dll` lúc mở SenseVoice trên card; `hs_err` cho thấy driver **Intel Iris Xe** được nạp, không phải RTX 2060 Sơn chọn), SubAI mở lại 8 lần; danh sách card chỉ có NVIDIA (lúc đó chưa tải gói llama-vulkan nên chỉ đọc được danh sách CUDA); Hy-MT3 thật ra chạy CUDA trên RTX 2060 nhưng log ghi "Vulkan". Theo mã nguồn onnxruntime 1.24.4, DML chọn card theo `EnumAdapters1(device_id)` của DXGI, cùng thứ tự với bản vá của mình, nên **chưa rõ vì sao rơi vào Intel** → thêm ghi log để lần sau thấy. 22:01 Sơn duyệt "Làm cả 6 việc".
 
@@ -463,4 +463,9 @@ Tệp: `build-sherpa-dml.yml`, `subai/CardGuard.java` (mới), `Asr.java`, `Benc
 1. Chạy workflow **"Dựng sherpa-onnx DirectML (nghe tiếng bằng card)"** (đổi vì vá lần 2, ~20 phút), đợi xong, kiểm release `sherpa-dml-v2.0.4` có `VERSION.txt` ghi "PlayerM patch 2".
 2. Rồi chạy **"Build Windows (PlayerM)"**. ffmpeg-win không đổi, không chạy lại.
 3. Sau khi Sơn thử: đọc `subai.log` (dòng "DirectML: adapter …" và "DirectML: chọn …") để biết card nào thật sự được dùng.
+
+### 25d. Đã dựng (21/12/2026, Sơn: "Dựng lại sherpa-dml" 22:15, "Build" 22:27 giờ VN)
+- sherpa-dml vá lần 2: run 50831785925, thành công; release `sherpa-dml-v2.0.4` ghi "… · PlayerM patch 2", 17,7 MB.
+- PlayerM **build-23**: run 50834091475, commit 2086e0b, zip 156 MB; log có tải sherpa-dml (VERSION.txt, onnxruntime.dll, sherpa-onnx-jni.dll) và "SubAI OK". Workflow tự xoá build-20.
+- Chưa thử trên máy Sơn. Cần thử: danh sách card có cả Intel và RTX 2060; chọn RTX 2060 rồi "Đo tốc độ nghe" (xem có văng không, có báo "card làm văng" thay vì SubAI chết); `subai.log` có các dòng "DirectML: adapter …" và "DirectML: chọn …"; nút Dừng; đổi thư mục mô hình (Chuyển sang / Để nguyên / Về mặc định); log Hy-MT3 ghi CUDA.
 
