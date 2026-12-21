@@ -363,3 +363,29 @@ Sơn chốt (21/12 08:01): viết **"Đo tốc độ nghe"**, và thêm dòng ch
 
 **Dựng build-21 (21/12/2026 08:24, Sơn nói "build"):** run 50707276020 (commit 07ba072) **thành công lần đầu**, không lỗi biên dịch Kotlin. Bước "Lấy sherpa-onnx DirectML" tải được release `sherpa-dml-v2.0.4` (zip có `sherpa-onnx-jni.dll`, `onnxruntime.dll`, `DirectML.dll`). `PlayerM-portable.zip` 400 MB (build-20: 382 MB). Bước dọn tự xoá build-17. Gồm mục 19, 20, 21. **Chưa thử trên máy Sơn.**
 
+## 22. 21/12/2026 — Kế hoạch làm PlayerM nhẹ bớt — CHƯA LÀM, Sơn chưa chọn
+
+Sơn: "tham vấn cho anh cách tinh chỉnh cho app nhẹ bớt", rồi "Note vào handoff nhé". Chưa sửa mã.
+
+**Đo build-21** (`PlayerM-portable.zip` 400 MB, giải nén 903 MB; số: giải nén / trong zip):
+- `app/resources/vlc` 181 MB: `plugins` 139 / 62 (codec 49, gui 20 — `libqt_plugin.dll` 17, access 20, demux 11, access_output 5, stream_out 4…), `locale` 42 / 14, `vlc.exe`, `axvlc.dll`, `npvlc.dll`.
+- `subai/llama-vulkan` 109 / 40 (`ggml-vulkan.dll` 42, `llama-connect.exe` 12, `llama-server-impl.dll` 10, `llama-common.dll` 9, 13 bản `ggml-cpu-*.dll`, nhiều công cụ không dùng: cli, bench, quantize, perplexity, tts…) và `subai/llama-cpu` 67 / 27 (gần như trùng bản vulkan trừ `ggml-vulkan.dll`).
+- `subai/ffmpeg/ffmpeg.exe` 139 / 60 (BtbN master lgpl, bản đầy đủ).
+- `subai/ytdlp` 125 / 68 (`deno.exe` 101, `yt-dlp.exe` 24).
+- `runtime` 139 / 50 (`lib/modules` 105 vì `includeAllModules = true`, `ct.sym` 8).
+- `subai/sherpa-dml` 42 / 18, `subai/sherpa` 24 / 9.
+- Phần PlayerM (jar Compose, Skiko 17, icudtl 10, BouncyCastle 8…) khoảng 40 MB.
+
+**Sáu cách (zip giảm / giải nén giảm), em khuyên làm 1–4 trong một lần (zip ~210 MB, giải nén ~450 MB):**
+1. **Tải llama kèm gói Hy-MT3** (−66 / −176): llama chỉ dùng cho Hy-MT3, vốn là gói tải trong app; làm như gói `llama-cuda` (Models + `Tools.llamaServer` tìm trong thư mục mô hình). Rủi ro thấp. Có thể chỉ cần bản vulkan (có sẵn backend CPU) và bỏ các công cụ không dùng.
+2. **Tải yt-dlp + deno khi cần** (−68 / −125): lần đầu mở link YouTube/trang web đợi ~1 phút; lợi thêm: luôn có yt-dlp mới nhất. Rủi ro thấp.
+3. **Bỏ phần VLC không dùng** (−35 / −90): `locale`, `gui` (Qt, skins2), `lua`, `access_output`, `stream_out`, `mux`, `visualization`, plugin hiếm (vnc, dcp, srt, x265 encoder), `vlc.exe`, ActiveX/NPAPI; giữ mọi codec/demux/access/output; dựng lại `plugins.dat` bằng `vlc-cache-gen.exe` sau khi bỏ. Rủi ro thấp.
+4. **JRE chỉ gồm module cần** (−20 / −60): tắt `includeAllModules`, khai `modules(...)` (java.desktop, java.net.http, jdk.httpserver, jdk.unsupported, jdk.crypto.ec, java.naming, java.sql nếu thư viện cần…); CI chạy `SubAI --check` và kiểm module. Rủi ro vừa (thiếu module chỉ lộ khi dùng tới tính năng).
+5. **ffmpeg rút gọn** (ước −45~50 / −115~120): xem dưới.
+6. **Bỏ `subai/sherpa` (CPU)**, dùng `sherpa-dml` cho cả CPU (−9 / −24). Lợi ít, để sau.
+- RAM lúc chạy: không đáng lo — Hy-MT3 (llama-server) tự tắt khi rảnh (`HyMt` idle), SubAI chỉ mở khi dùng phụ đề AI.
+
+**ffmpeg rút gọn của readerPM (Sơn hỏi 21/12 08:53):** readerPM nhánh `ffmpeg-build` chép công thức MDM (`tools/ffmpeg/build.sh` + `components.txt`, MDM commit ghi trong `MDM-COMMIT.txt`; ffmpeg 9.1, `--disable-everything` rồi bật từng phần). Release `ffmpeg` của readerPM chỉ có **bản Android arm64** (`ffmpeg-android.zip`, các `.so` cộng lại 18 MB) → không dùng thẳng cho Windows được. Nhưng `build.sh` **có sẵn đích `win64`** (llvm-mingw, TLS bằng Schannel của Windows, LGPL 2.1, ffmpeg.exe + DLL dùng chung, có cả ffprobe). Ước bản win64 ~15–20 MB thay cho 139 MB.
+- Danh sách của MDM làm cho trình tải video, **thiếu những thứ PlayerM cần**: muxer `s16le` (SubAI xuất `-f s16le` qua pipe), filter `pan` (giọng kênh giữa phim 5.1), giải mã tiếng `dca` (DTS), `truehd`/`mlp`, `pcm_s24le`/`pcm_bluray`/`pcm_dvd`, `alac`, `wmav2`/`wmapro`; giải mã hình cho ảnh nhỏ `mpeg2video`/`mpeg1video`, `vc1`/`wmv3`, `msmpeg4`; demuxer `avi`, `asf`, `mpegps`, `dts`, `truehd`, `w64`. Mấy bộ mã hoá của MDM (openh264, vpx, lame, opus) PlayerM không cần → bỏ được (nhẹ thêm, dựng nhanh hơn).
+- Cách làm khi Sơn chọn: chép `build.sh` của MDM sang PlayerM (giữ ghi công, GPL 3 của script MDM chỉ là công thức dựng, ffmpeg ra vẫn LGPL), viết `components.txt` riêng cho PlayerM (đọc tiếng cho SubAI, ảnh nhỏ, phụ đề có sẵn, HLS/http), workflow chạy tay một lần như `build-sherpa-dml.yml`, đăng release `ffmpeg-win` của repo PlayerM; `build-windows.yml` tải bản đó thay BtbN. Thử trên CI: đọc tiếng 5.1 DTS/AC3/AAC, ảnh nhỏ H.264/HEVC/MPEG-2/VC-1/AV1, xuất srt từ phụ đề MKV.
+
