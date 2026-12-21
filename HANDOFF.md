@@ -12,9 +12,8 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 19/12/2026. **Ch�
 
 **Đang ở đâu (cập nhật 21/12/2026 sáng — Sơn chuyển sang Claude Duet làm tiếp)**
 - Repo private `PrimoGin/PlayerM`, nhánh `main`. CI `build-windows.yml` **chỉ chạy khi bấm tay (workflow_dispatch)**: push không tự dựng; vẫn thêm `[skip ci]` cho commit chưa dựng theo quy ước. Bản dựng ra GitHub Release `build-N` (giữ 3 bản mới nhất).
-- Bản mới nhất đã dựng: **build-21** (21/12 08:28, run 50707276020, commit 07ba072; zip 400 MB) gồm mục 19, 20, 21. Sơn chưa thử. Release còn: build-21, build-20, build-18 (workflow tự xoá build-17).
+- Bản mới nhất đã dựng: **build-22** (21/12 10:45, run 50723373629, commit 8738c38; zip **156 MB**, giải nén 333 MB) gồm mục 19–23 (build-21 + làm nhẹ). Sơn chưa thử. Release còn: build-22, build-21, build-20 (workflow tự xoá build-18), cùng `sherpa-dml-v2.0.4`, `ffmpeg-win`.
 - **Release `sherpa-dml-v2.0.4` đã có** (21/12 07:4x, run 50702284636, mục 20f). Lần "build" kế chỉ cần chạy "Build Windows (PlayerM)"; chỉ chạy lại workflow sherpa-dml khi đổi bản sherpa-onnx.
-- **Chưa dựng (21/12):** mục 23 — làm nhẹ (llama và yt-dlp tải khi cần, VLC gọn, bộ Java gọn, ffmpeg rút gọn). Release `ffmpeg-win` đã có (mục 23e).
 - **Việc kế tiếp:** mục 23d.
 - Máy Sơn: Windows, card **NVIDIA GeForce RTX 2060 6 GB** + Intel Iris Xe tích hợp; dữ liệu app ở `%LOCALAPPDATA%\PlayerM` (Claude đọc được `subai.log`, `llama-server.log`, `cache\` khi Sơn cho quyền đọc thư mục này).
 - Mục 15 (viết từ phiên readerPM): bài học HLS đầu giả, đọc trước tiếng HLS, phát file đang tải dở — dùng khi PlayerM làm phát link web / HLS / torrent.
@@ -421,4 +420,11 @@ Sơn: "Làm 1–4 kèm ffmpeg". Ước sau khi làm: zip ~170 MB (build-21: 400 
 - Lần 1 (run 50720793923): biên dịch xong, bước kiểm báo 2 dòng không bật được: `muxer s16le` (tên trong configure là `pcm_s16le`, tên hiện là s16le) và `protocol hls` (ffmpeg 9.1 đã bỏ; HLS đọc bằng `demuxer hls`). Sửa `7fcb057`.
 - Lần 2 (run 50721541911): **thành công**, đủ 132 thành phần, chỉ cần DLL của Windows. Release `ffmpeg-win` (pre-release) có `ffmpeg-win.zip` **5,7 MB**, giải nén **14,8 MB** (avcodec 9,9 MB, swscale 1,8, avformat 0,9, avutil 0,9, ffmpeg.exe 0,5, ffprobe.exe 0,2…) thay cho ffmpeg.exe BtbN 139 MB (60 MB trong zip).
 - Chưa chạy thử ffmpeg.exe trên Windows: workflow dựng PlayerM chạy `ffmpeg -version`; Sơn thử ảnh nhỏ, phụ đề AI, phụ đề có sẵn.
+
+### 23f. Dựng build-22 (21/12/2026 10:45, Sơn: "ok build")
+- Không dựng lại sherpa-dml: release `sherpa-dml-v2.0.4` còn nguyên, workflow không đổi từ sáng (như lần build-21).
+- Run 50723373629 (commit 8738c38) **thành công lần đầu**: VLC 180,6 → 81,4 MB (`vlc-cache-gen` chạy được, có `plugins.dat`), dùng ffmpeg rút gọn (`ffmpeg version 9.1` chạy trên Windows), `SubAI --check` qua (đủ module Java), llama null (đúng: không còn đóng kèm). Tự xoá build-18.
+- `PlayerM-portable.zip` **156 MB** (build-21: 400 MB), giải nén **333 MB** (903 MB): runtime Java 99 MB (139), VLC 85, subai 80 (sherpa + sherpa-dml + ffmpeg 15), jar/DLL của app 68.
+- Bộ Java chỉ giảm 40 MB (jdk.localedata và DLL của runtime còn lớn); muốn giảm thêm có thể chỉ giữ tiếng vi/en của localedata (jlink `--include-locales`), chưa làm.
+- **Sơn cần thử:** mở phim (VLC gọn), ảnh nhỏ thư viện và phụ đề AI (ffmpeg rút gọn: thử phim MKV có DTS/AC3, phim 5.1), dịch phụ đề có sẵn, Hy-MT3 (bấm Tải trong Mô hình: tải thêm llama 38 MB), mở link YouTube lần đầu (tải yt-dlp + deno ~70 MB), chọn card nghe tiếng, Đo tốc độ nghe, kết nối PikPak/NAS (https, bộ Java gọn).
 
