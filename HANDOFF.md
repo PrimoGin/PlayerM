@@ -13,7 +13,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Bắt đầu 19/12/2026, cập
 ### 0a. Đang ở đâu
 - **Bản mới nhất: build-29** (22/12/2026 15:1x giờ VN, run 51008063823, commit 7fff642). Gồm mục 32, 34 và 36 (phim 4K, ảnh xem trước, danh sách câu, kiểu chữ, sửa toàn màn hình). Đã thử tự động trên Windows, kết quả ở mục 37. **Sơn thử bản này.** Không có build-28 (lượt dựng bị huỷ).
 - **Chưa dựng, chờ Sơn nói "build":** mục 37b (Space sau khi mở từ Windows, ô Tìm nhanh, mất lô dịch khi bị ngắt, thanh điều khiển khi rất hẹp).
-- **Kế hoạch build-30:** mục 38 (Sơn 22/12 16:14 bảo nghiên cứu dần). Phần A đã viết; phần B chờ Sơn chọn, chưa viết.
+- **Kế hoạch build-30:** mục 38 (Sơn 22/12 16:14 bảo nghiên cứu dần). Phần A đã viết; phần B và mục 39 (ý từ player mã nguồn mở) chờ Sơn chọn, chưa viết.
 - **Tạm dừng:** ý 7 "Xem gần đây" (Sơn 22/12 16:11: "tạm dừng để đó"), chưa viết gì.
 - **Chờ Sơn chọn (mục 35):** ý 4 chỉ theo chương, ý 5 để sau (mục 35).
 - **Sơn chưa thử bản nào từ sau build-24, bắt đầu thử từ build-29** (22/12 16:23). Đã nhờ thử: Hy-MT3 trên RTX 2060 (mở lần đầu / lần hai, giây/câu, tua xa), 4K + phụ đề AI, hộp Kiểu chữ, ảnh xem trước trên phim NAS, PikPak, nhớ chỗ xem dở khi tắt ngang, phim HDR có nhạt màu không, còn tiến trình sót không.
@@ -746,3 +746,18 @@ Sơn: "em nghiên cứu build 30 dần đi nhé, gồm làm những gì liệt k
 **C. Kiểm trong build-30:** hộp Kiểu chữ, nhớ chỗ xem dở khi tắt ngang (bộ thử build-29 bị kẹt); `PlayerM.exe` có tự chạy ưu tiên thấp không (mã chỉ hạ SubAI, nghi do máy GitHub).
 
 **D. Không đưa vào build-30:** "Xem gần đây" (Sơn tạm dừng); tìm phụ đề trên mạng; tách giọng khỏi nhạc (API Java của sherpa-onnx 2.0.4 không có, phải tự nối); nhận biết người nói (API có `OfflineSpeakerDiarization`, chưa đo CPU); nghe tiếng bằng CUDA.
+
+## 39. 22/12/2026 16:26 — Ý thêm cho build-30 từ player mã nguồn mở — CHỜ SƠN CHỌN, CHƯA VIẾT
+
+Sơn: "tìm hiểu thêm các open source player xem mình có thể cóp nhặt gì thêm để build bản 30". Đã xem README / nhật ký thay đổi của LLPlayer (GPL-3), uosc (LGPL-2.1), Haruna (GPL-3), mpv, asbplayer (MIT), ffsubsync (MIT), alass, intro-skipper của Jellyfin (GPL-3), Screenbox. Chỉ lấy ý, tự viết; mã MIT mới được chép kèm ghi nguồn.
+
+**Nên làm:**
+1. **Giữ màn hình sáng khi đang phát** (Haruna 1.5). PlayerM chưa có lệnh nào chặn; VLC chỉ chặn trong phần cửa sổ video riêng, còn cách vẽ mặc định của PlayerM tự nhận khung hình → nhiều khả năng màn hình tắt giữa phim. Sửa: `SetThreadExecutionState(ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED)` bằng JNA lúc phát, bỏ lúc dừng; phải gọi trên cùng một luồng. Chưa thử.
+2. **Nhảy về câu phụ đề trước / kế, lặp lại một câu** (mpv `sub-seek`, asbplayer). Có sẵn giờ câu của phụ đề AI. Phím phải chọn: Ctrl+←/→ đã dùng cho tua 30 giây.
+3. **Vạch chương trên thanh tua** (uosc) và bỏ qua mở đầu / kết theo tên chương (Haruna, mpv SmartSkip): gộp với mục 38 B3.
+4. **Lăn chuột trên thanh tua để tua; chuột phải vào tốc độ / âm lượng để về mặc định** (uosc).
+5. **Lặp đoạn A–B** (mpv).
+
+**Để sau:** tự khớp giờ phụ đề ngoài bị lệch (cách của ffsubsync: chia 10 ms, so chỗ có tiếng nói với chỗ có chữ; đã có Silero VAD và câu AI nghe được để làm mốc); tua nhanh đoạn không có lời thoại (asbplayer).
+
+**Không nên:** nén tiếng "chế độ ban đêm" (bộ lọc compressor không ăn khi gọi qua libVLC từ 2.2 tới 3.x, lỗi VLC #24640); dò mở đầu phim bộ bằng dấu vân âm thanh (cần ffmpeg có Chromaprint, ffmpeg rút gọn của mình không có); đọc chữ phụ đề hình (OCR).
