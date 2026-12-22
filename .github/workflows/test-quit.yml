@@ -1,0 +1,52 @@
+name: Đo thời gian thoát PlayerM
+
+# Chạy tay: đo app thoát hẳn sau bao lâu, in luồng nếu lâu. Kết quả chỉ nằm trong log của lượt chạy.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Bản cần thử (build-N)"
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHONIOENCODING: utf-8
+  PYTHONUTF8: "1"
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tải bản dựng và công cụ
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "${{ inputs.tag }}" --repo "$GITHUB_REPOSITORY" -p PlayerM-portable.zip
+          7z x PlayerM-portable.zip > /dev/null
+          pip install pyautogui psutil pywin32 pillow pyperclip > /dev/null
+          curl -sL -o ff.zip https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip
+          7z e ff.zip -off "*/bin/ffmpeg.exe" -r > /dev/null
+      - name: Làm phim thử (có tiếng nói tiếng Anh)
+        shell: pwsh
+        run: |
+          mkdir vid/rieng | Out-Null
+          Add-Type -AssemblyName System.Speech
+          $s = New-Object System.Speech.Synthesis.SpeechSynthesizer
+          $s.SetOutputToWaveFile("$pwd\noi.wav")
+          $t = "Good morning, everyone. The ship will arrive at the port tonight.", "We need two more trucks before midnight.", "Please call your brother and tell him the truth.", "I have never seen such a beautiful place.", "Do you remember what happened last summer?", "Nobody knows where the money is.", "Close the door and sit down, please.", "She said that she would come back tomorrow.", "The weather is getting worse, so we should leave now.", "Thank you very much for your help."
+          foreach ($r in 1..3) { foreach ($x in $t) { $s.Speak($x); $p = New-Object System.Speech.Synthesis.PromptBuilder; $p.AppendBreak([TimeSpan]::FromSeconds(1.2)); $s.Speak($p) } }
+          $s.Dispose()
+          $v = "drawtext=fontfile='C\:/Windows/Fonts/arial.ttf':text='%{pts\:hms}':fontsize=h/8:fontcolor=white:x=(w-tw)/2:y=h/3"
+          ff/ffmpeg -v error -y -f lavfi -i testsrc2=s=1280x720:r=30 -i noi.wav -shortest -vf $v -c:v libx264 -preset veryfast -c:a aac vid/phim-a.mp4
+          dir vid
+      - name: Tải mô hình qua SubAI (SenseVoice, Hy-MT3)
+        shell: bash
+        run: python tools/wintest/models.py PlayerM sensevoice silero-vad hy-mt3
+      - name: Đo
+        shell: bash
+        run: python tools/wintest/quit.py PlayerM
