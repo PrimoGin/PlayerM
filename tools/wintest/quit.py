@@ -1,5 +1,5 @@
 """Đo PlayerM mất bao lâu để thoát hẳn sau khi bấm đóng; quá 5 giây thì in các luồng đang chạy (HANDOFF mục 44)."""
-import json, os, subprocess, sys, time
+import json, os, shutil, subprocess, sys, time
 import psutil, pyautogui, win32con, win32gui, win32process
 pyautogui.FAILSAFE = False
 APP = os.path.abspath(sys.argv[1]); EXE = os.path.join(APP, "PlayerM.exe"); FILM = os.path.abspath("vid/phim-a.mp4")
@@ -14,6 +14,15 @@ def win():
         if win32gui.IsWindowVisible(h) and win32process.GetWindowThreadProcessId(h)[1] in pids and win32gui.GetWindowText(h).startswith("PlayerM"): r.append(h)
     win32gui.EnumWindows(cb, None); return r[0] if r else None
 
+def full(h, slow):
+    # đúng chuỗi thao tác của t_ai trong test.py, chỗ đã gặp app không thoát (build-30, 23/12)
+    def key(*k): pyautogui.hotkey(*k) if len(k) > 1 else pyautogui.press(k[0]); time.sleep(.6)
+    def at(fx, fy): l, t, r, b = win32gui.GetWindowRect(h); pyautogui.click(int(l + (r - l) * fx), int(t + (b - t) * fy))
+    win32gui.MoveWindow(h, 0, 0, 1016, 715, True); time.sleep(1.2); at(.65, .4); key("alt", "i"); time.sleep(30)
+    key("alt", "e"); time.sleep(4); pyautogui.click(850, 420); time.sleep(3); key("tab"); time.sleep(1)
+    at(.4, .4); time.sleep(.6); key("home"); time.sleep(1.2); key("end"); time.sleep(1.2); key("r"); time.sleep(9); key("r"); key("backspace")
+    time.sleep(61 if slow else 8); key("backspace"); time.sleep(50 if slow else 5)
+
 def run(name, film, ai, extra, play):
     s = {"folders": [os.path.abspath("vid")], "volume": 30, "aiMode": "hear", "aiAsr": "sensevoice", "aiTarget": "vi", "aiTranslator": "hy-mt3", "aiGpuCard": "cpu", "aiAsrCard": "0", "aiDenoise": "0", **extra}
     json.dump(s, open(SET, "w", encoding="utf-8"))
@@ -21,8 +30,9 @@ def run(name, film, ai, extra, play):
     e = time.time() + 40
     while not win() and time.time() < e: time.sleep(.3)
     time.sleep(5); h = win(); l, t, r, b = win32gui.GetWindowRect(h)
-    if ai: pyautogui.click((l + r) // 2 + 100, (t + b) // 2 - 60); time.sleep(1); pyautogui.press("space"); time.sleep(.5); pyautogui.hotkey("alt", "i")
-    time.sleep(play)
+    if ai == 2: full(h, play > 0)
+    elif ai: pyautogui.click((l + r) // 2 + 100, (t + b) // 2 - 60); time.sleep(1); pyautogui.press("space"); time.sleep(.5); pyautogui.hotkey("alt", "i")
+    if ai != 2: time.sleep(play)
     side = [p.info["name"] for p in procs(("javaw.exe", "java.exe", "llama-server.exe", "ffmpeg.exe"))]
     t0 = time.time(); win32gui.PostMessage(h, win32con.WM_CLOSE, 0, 0); dumped = set(); gone_side = None
     while procs() and time.time() - t0 < 45:
@@ -40,6 +50,12 @@ def run(name, film, ai, extra, play):
         except Exception: pass
     time.sleep(2)
 
+if "chuoi" in sys.argv[2:]:
+    CACHE = os.path.join(DATA, "cache")
+    for i in range(8):
+        if i % 2 == 0: shutil.rmtree(CACHE, ignore_errors=True)  # lượt chẵn: nghe và dịch từ đầu
+        run(f"{i} chuỗi thao tác {'đủ' if i < 4 else 'ngắn'}", True, 2, {}, 1 if i < 4 else 0)
+    sys.exit()
 for i in range(3):
     run(f"{i} chưa mở phim", False, False, {}, 2)
     run(f"{i} đang phát", True, False, {}, 6)

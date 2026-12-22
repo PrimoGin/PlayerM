@@ -7,6 +7,9 @@ on:
       tag:
         description: "Bản cần thử (build-N)"
         required: true
+      kieu:
+        description: "chuoi = lặp chuỗi thao tác phụ đề AI; bỏ trống = các kiểu đóng cơ bản"
+        default: ""
 
 permissions:
   contents: read
@@ -49,4 +52,4 @@ jobs:
         run: python tools/wintest/models.py PlayerM sensevoice silero-vad hy-mt3
       - name: Đo
         shell: bash
-        run: python tools/wintest/quit.py PlayerM
+        run: python tools/wintest/quit.py PlayerM ${{ inputs.kieu == 'chuoi' && 'chuoi' || '' }}
