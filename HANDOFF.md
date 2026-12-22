@@ -12,8 +12,8 @@ Tài liệu bàn giao cho phiên làm việc sau. Bắt đầu 19/12/2026, cập
 
 ### 0a. Đang ở đâu
 - **Bản mới nhất: build-26** (22/12/2026 06:57 giờ VN, run 50929561087, commit 3ebf502, `PlayerM-portable.zip` 156 MB). Gồm mọi việc tới mục 30 (dữ liệu portable, cuda-cache theo thư mục mô hình, phím thư viện, ô dán link, nút ←, kéo thả, một cửa sổ, hộp thoại và hộp chọn file kiểu PlayerM). **Chưa thử trên máy**: lần sau hỏi Sơn kết quả build-26 (cách thử ở mục 29, 30) và kết quả Hy-MT3 mở lần hai (mục 28a).
-- **Chưa dựng (gom cho lần "build" kế):** mục 32 — sửa 14 lỗi của mục 31 và 1 lỗi tìm thêm (mở bằng PlayerM khi app đang mở bị mất file). **Đừng thử build-26**, thử bản kế.
-- **Chờ Sơn chọn:** mục 33 — 7 việc để SubAI mượt hơn (đã đo thử), chưa làm.
+- **Chưa dựng (gom cho lần "build" kế):** mục 32 (sửa 14 lỗi rà + lỗi mất file khi mở bằng PlayerM) và mục 34 (SubAI mượt hơn, 7 việc). **Đừng thử build-26**, thử bản kế.
+- **Chờ Sơn chọn:** mục 35 — ý cải thiện tổng thể học từ MPC-HC, mpv, LLPlayer, chưa làm.
 - build-25 (mục 28: bộ nhớ đệm CUDA 4 GB cho Hy-MT3, báo "đang mở"). Workflow tự xoá build-23.
 - Bản trước: build-24 (mục 26: sherpa-dml vá đúng chỗ, nghe mặc định CPU, Job Object dọn tiến trình) và build-23 (mục 25: đo tốc độ tiến trình riêng, chọn thư mục mô hình…). Sơn đã thử build-24: card nghe đúng RTX 2060 nhưng CPU vẫn nhanh hơn; SenseVoice, Zipformer, Moonshine văng trên DirectML (tự về CPU) → nghe tiếng để CPU (mục 27).
 - **GitHub Releases của repo:** `build-26`, `build-25`, `build-24` (workflow giữ 3 bản `build-*` mới nhất, tự xoá bản cũ), `sherpa-dml-v2.0.4` (sherpa-onnx DirectML, **vá lần 3**, run 50845214646, 17,7 MB), `ffmpeg-win` (ffmpeg rút gọn, 5,7 MB). Hai release sau không bị tự xoá.
@@ -634,7 +634,7 @@ Sơn: "ok em sửa 14 mục cho anh". Số theo mục 31:
 Kiểm tra: tải kotlinc 2.0.21 từ GitHub (được phép) biên dịch cả mã cũ (đã dựng được) lẫn mã mới không có thư viện Compose rồi so lỗi: chỉ khác các lỗi do thiếu Compose, các file không phải giao diện không có lỗi mới. Chạy thật trên Linux: SingleInstance (gửi file, đang đóng, cổng bị giữ) và DataMove (bỏ mô hình, file hỏng vẫn chép tiếp). SubAI biên dịch được. **Kéo thả, tiêu điểm, hộp thoại chỉ thử được trên Windows.**
 Cách thử: như mục 29, 30, thêm: Ctrl+F rồi bấm lên video, bấm Space; Ctrl+T rồi F5; kéo phim vào cửa sổ và vào lúc toàn màn hình (kiểm file gốc còn nguyên).
 
-## 33. 22/12/2026 — SubAI mượt hơn: học từ player mã nguồn mở, đã đo — CHỜ SƠN CHỌN, CHƯA LÀM
+## 33. 22/12/2026 — SubAI mượt hơn: học từ player mã nguồn mở, đã đo — SƠN DUYỆT 11:21, ĐÃ LÀM CẢ 7 (mục 34)
 
 Sơn: "xem các player opensource… hiện giờ mình đang chú trọng vào cái SubAI, a muốn SubAI thật mượt". Đọc mã LLPlayer (C#, **GPL-3: chỉ học ý, không chép mã**), diễn đàn VLC, và mã SubAI. Đo trên máy ảo 2 nhân, không card (máy Sơn nhanh hơn, tỉ lệ thì tương tự).
 1. **Hiện từng câu dịch ngay khi xong** (Hy-MT3): giờ gửi 8 câu, chờ đủ cả 8 mới hiện. Dùng `stream: true`, cứ gặp `|||` là ghi câu đó. Đo: câu đầu 3,8 giây thay vì 16,9 giây, tổng thời gian như cũ. Câu cần gấp (sát hình) thì gửi lô nhỏ trước.
@@ -645,4 +645,39 @@ Sơn: "xem các player opensource… hiện giờ mình đang chú trọng vào 
 6. **Mở Hy-MT3 song song với bộ nghe:** giờ chỉ mở khi đã có câu đầu tiên. Mở ngay khi bật phụ đề AI (đo ở đây mở mất 34 giây). Có thể mở sẵn SubAI khi PlayerM mở nếu lần trước dùng phụ đề AI.
 7. **Đổi mô hình nghe giữa chừng không xoá chữ đang có:** `redoAhead` xoá mọi câu phía trước nên phụ đề mất một lúc. Giữ câu cũ tới khi câu mới tới chỗ đó.
 Ngoài phần mượt, LLPlayer còn: danh sách câu bên cạnh (bấm câu để tua tới), OCR phụ đề hình, tra từ.
+
+## 34. 22/12/2026 11:21 — SubAI mượt hơn: làm 7 việc của mục 33 — CHƯA DỰNG, CHƯA THỬ TRÊN WINDOWS
+
+Sơn: "làm 7 việc luôn".
+1. **Hiện từng câu dịch:** `Mt.translate(…, Each)`; `HyMt.run` đọc `stream: true`, gặp `|||` là báo câu đó. `Session.Line.draft` = bản tạm (không lưu cache / .srt); lô xong đếm đủ số câu mới thành bản chắc, lô hỏng / bỏ dở thì xoá bản tạm. Gemini, Groq, máy chủ AI vẫn trả cả lô.
+2. **Tua thì bỏ lô đang dịch:** `Net.send` (sendAsync, hỏi `stop` mỗi 100 ms, huỷ = ngắt kết nối), `Net.Stopped`; `Session.trGen`, `dropBatchIfFar`. Gemini: chỉ bỏ lúc đang chờ lượt, lời gọi đã gửi thì để xong (tốn lượt/ngày). Lô đầu sau khi mở / tua tối đa 8 câu (`urgentBatch`). Thêm: phim đang chạy thì bỏ qua câu sẽ trôi mất trước khi dịch xong (`firstMs`), câu đó dịch sau; đã dịch trước hơn nửa mức (5/10 phút) thì gom đủ lô mới dịch.
+3. **Đồng hồ mịn:** `player/SmoothClock.kt`, `VideoPlayer.smoothTime()`; vòng hiện phụ đề 50 ms (trước 120).
+4. **Giờ theo chữ:** `Asr.Heard.tokens/times`, `Session.times/spokenAt` (khớp theo chữ cái; lệch số chữ hay giờ lùi thì chia theo số chữ như cũ). Qwen3-ASR, Moonshine có thể không trả giờ → như cũ.
+5. **Nhường CPU:** `ProcGuard.adopt` đặt BELOW_NORMAL cho SubAI (ffmpeg, llama-server theo); `Session.rest`: phim đang chạy (`&playing=1` trong /session/cues) và đã nghe trước > 5 phút thì nghỉ bằng thời gian vừa làm.
+6. **Mở sẵn:** `Mt.warm()` mở llama-server ngay lúc mở phiên; `AiSubs.prepare()` mở SubAI sau 2,5 giây nếu lần trước có dùng (`aiUsed`). Phiên còn mở thì llama-server rảnh 10 phút mới tắt (trước 2 phút).
+7. **Đổi mô hình nghe không mất chữ:** câu cũ thành `Line.old`, mô hình mới nghe tới đâu thay tới đó (`dropOld`); không dịch, không lưu câu cũ.
+8. **Tìm thêm:** Hy-MT3 đôi khi dịch cả câu hướng dẫn vào phụ đề → `HyMt.bad` coi bản dịch dài bất thường là hỏng, dịch lại.
+
+**Đo (Linux 2 nhân, SenseVoice thật, phim thử 10 phút tiếng Anh; % = thời gian có tiếng nói mà câu trên hình đã có bản dịch):**
+| llama-server giả lập | Lúc | Cũ | Mới |
+|---|---|---|---|
+| 0,3 giây/câu | mở phim (40 giây đầu) | câu đầu 12,0 s · 72% | 7,4 s · 85% |
+| 0,3 giây/câu | tua 6:00 (30 giây) | 1,2 s · 96% | 1,0–1,9 s · 93–97% |
+| 1,5 giây/câu | mở phim | 23,5 s · 43% | 12,6 s · 70% |
+| 1,5 giây/câu | tua 6:00 | 20,1 s · 28% | 6,1 s · 78% |
+| 4,5 giây/câu | tua 6:00 | không kịp · 0% | 13,4 s · 56% |
+Hy-MT3 thật trên CPU 2 nhân (6–10 giây/câu): cả cũ lẫn mới đều không theo kịp phim, không kết luận được gì; chạy đúng và không chậm đi. Đồng hồ: sai nhiều nhất 260 ms → 20 ms (giả lập). Giữ câu cũ và giờ theo chữ: thử bằng lớp thử nhỏ. Chưa thử đổi sang Parakeet / Haas-ja thật.
+Cách thử: bật phụ đề AI + Hy-MT3 trên RTX 2060, tua xa vài lần; xem dòng "giây/câu"; phim 4K vừa phát vừa nghe có giật không.
+Công cụ thử (không nằm trong repo): kotlinc 2.0.21 từ GitHub để bắt lỗi cú pháp; mô hình SenseVoice và Hy-MT3 chạy được trên Linux.
+
+## 35. 22/12/2026 — Ý cải thiện tổng thể từ player mã nguồn mở — CHỜ SƠN CHỌN, CHƯA LÀM
+
+1. **Phim 4K nhẹ hơn:** cách vẽ mặc định nhận khung hình gốc RV32 (4K = 33 MB/khung, chép 2 lần, đo ~6 ms/khung ở máy thử) rồi mới thu nhỏ. `getBufferFormat` trả cỡ khung đang hiện (tối đa cỡ màn hình) để VLC thu nhỏ trước. Chụp ảnh (Ctrl+E) vẫn lấy từ VLC cỡ gốc.
+2. **Ảnh xem trước trên thanh tua** (MPC-HC, mpv thumbfast): có sẵn ffmpeg; MPC-HC chỉ bật cho file trên máy.
+3. **Danh sách câu phụ đề AI bên cạnh phim,** bấm câu để tua tới, tìm chữ (LLPlayer).
+4. **Bỏ qua đoạn mở đầu / kết** (mpv SmartSkip): theo chương; không có chương thì theo chỗ im lặng.
+5. **Tìm phụ đề trên mạng** (MPC-HC, OpenSubtitles.com): cần tài khoản riêng, có hạn mức mỗi ngày.
+6. **Chỉnh cỡ, vị trí, màu phụ đề AI** (giờ cố định 22/16).
+7. **Mục "Xem gần đây"** (mpv memo): đã lưu chỗ xem dở nhưng chưa có danh sách.
+Phim HDR: chưa biết cách vẽ mặc định có bị nhạt màu không; MPC-HC có chuyển HDR → SDR. Nhờ Sơn thử một phim HDR rồi tính.
 

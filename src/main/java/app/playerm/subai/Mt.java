@@ -38,6 +38,21 @@ public interface Mt {
     String[] translate(List<Item> context, List<String> lines, List<String> spoken, String target, BooleanSupplier stop)
             throws IOException;
 
+    /** Nhận từng câu ngay khi dịch xong (vị trí trong lô, bản dịch); có thể gọi lại cho cùng một câu khi có bản tốt hơn. */
+    interface Each { void done(int index, String tr); }
+
+    /** Như trên, báo từng câu ngay khi xong. Bộ dịch chỉ trả cả lô một lần thì bỏ qua [each]. */
+    default String[] translate(List<Item> context, List<String> lines, List<String> spoken, String target,
+                               BooleanSupplier stop, Each each) throws IOException {
+        return translate(context, lines, spoken, target, stop);
+    }
+
+    /** Chuẩn bị trước khi có câu đầu tiên (Hy-MT3: mở mô hình). */
+    default void warm() throws IOException { }
+
+    /** Số câu của lô đầu khi hình đang chờ (mới bật, vừa tua): lô nhỏ thì xong sớm. */
+    default int urgentBatch() { return Math.min(batch(), 8); }
+
     /** Số câu mỗi lần gửi. */
     int batch();
 

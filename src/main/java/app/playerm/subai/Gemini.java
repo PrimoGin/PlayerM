@@ -224,7 +224,8 @@ public final class Gemini implements Mt {
                 long gap = 60_000L / Math.max(1, Json.num(use, "rpm", 5)) + 300;
                 long wait = lastCall + gap - System.currentTimeMillis();
                 if (wait > 0) {
-                    try { Thread.sleep(wait); } catch (InterruptedException e) { throw new IOException("Đã dừng"); }
+                    // tua thì bỏ lúc đang chờ lượt; lời gọi đã gửi thì để xong, vì mỗi lần gọi tốn một lượt trong ngày
+                    Net.sleep(wait, stop);
                 }
                 lastCall = System.currentTimeMillis();
                 String id = Json.str(use, "id", "");

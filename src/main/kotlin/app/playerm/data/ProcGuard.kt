@@ -26,6 +26,7 @@ object ProcGuard {
         fun SetInformationJobObject(job: Pointer, cls: Int, info: Pointer, size: Int): Boolean
         fun OpenProcess(access: Int, inherit: Boolean, pid: Int): Pointer?
         fun AssignProcessToJobObject(job: Pointer, process: Pointer): Boolean
+        fun SetPriorityClass(process: Pointer, cls: Int): Boolean
         fun CloseHandle(h: Pointer): Boolean
     }
 
@@ -48,9 +49,12 @@ object ProcGuard {
     fun adopt(p: Process) {
         runCatching {
             val k = k32 ?: return
-            val j = job ?: return
-            val h = k.OpenProcess(0x0001 or 0x0100, false, p.pid().toInt()) ?: return // PROCESS_TERMINATE | PROCESS_SET_QUOTA
-            k.AssignProcessToJobObject(j, h)
+            // PROCESS_TERMINATE | PROCESS_SET_QUOTA | PROCESS_SET_INFORMATION
+            val h = k.OpenProcess(0x0001 or 0x0100 or 0x0200, false, p.pid().toInt()) ?: return
+            // dưới mức thường một bậc: máy bận thì phim được chạy trước, SubAI nghe và dịch bằng phần còn lại.
+            // Tiến trình con (ffmpeg, llama-server) tự theo mức này.
+            k.SetPriorityClass(h, 0x4000) // BELOW_NORMAL_PRIORITY_CLASS
+            job?.let { k.AssignProcessToJobObject(it, h) }
             k.CloseHandle(h)
         }
     }

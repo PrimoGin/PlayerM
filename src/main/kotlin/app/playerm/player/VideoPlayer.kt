@@ -36,6 +36,9 @@ class VideoPlayer(val direct: Boolean) {
 
     private val mp: EmbeddedMediaPlayer = component?.mediaPlayer() ?: factory!!.mediaPlayers().newEmbeddedMediaPlayer()
 
+    // khai báo trước init: sự kiện VLC gắn trong init dùng tới nó
+    private val clock = SmoothClock()
+
     private var lastSpu = -1
 
     var onTime: (Long) -> Unit = {}
@@ -93,11 +96,12 @@ class VideoPlayer(val direct: Boolean) {
         }
 
         mp.events().addMediaPlayerEventListener(object : MediaPlayerEventAdapter() {
-            override fun timeChanged(mediaPlayer: MediaPlayer, newTime: Long) { ui { onTime(newTime) } }
+            override fun timeChanged(mediaPlayer: MediaPlayer, newTime: Long) { clock.tick(newTime); ui { onTime(newTime) } }
             override fun lengthChanged(mediaPlayer: MediaPlayer, newLength: Long) { ui { onLength(newLength) } }
-            override fun playing(mediaPlayer: MediaPlayer) { ui { onPlaying(true) } }
-            override fun paused(mediaPlayer: MediaPlayer) { ui { onPlaying(false) } }
-            override fun stopped(mediaPlayer: MediaPlayer) { ui { onPlaying(false) } }
+            override fun playing(mediaPlayer: MediaPlayer) { clock.run(true); ui { onPlaying(true) } }
+            override fun paused(mediaPlayer: MediaPlayer) { clock.run(false); ui { onPlaying(false) } }
+            override fun stopped(mediaPlayer: MediaPlayer) { clock.run(false); ui { onPlaying(false) } }
+            override fun buffering(mediaPlayer: MediaPlayer, newCache: Float) { clock.stall(newCache < 100f) }
             override fun finished(mediaPlayer: MediaPlayer) { ui { onPlaying(false); onFinished() } }
             override fun error(mediaPlayer: MediaPlayer) { ui { onPlaying(false); onError() } }
         })
@@ -109,6 +113,7 @@ class VideoPlayer(val direct: Boolean) {
     val surface: java.awt.Component? get() = component?.videoSurfaceComponent()
 
     fun open(mrl: String, options: List<String>) {
+        clock.reset()
         lastSpu = -1
         mp.media().play(mrl, *options.toTypedArray())
     }
@@ -119,6 +124,9 @@ class VideoPlayer(val direct: Boolean) {
 
     fun time(): Long = mp.status().time().coerceAtLeast(0L)
 
+    /** Vị trí phát mịn (ms) cho phụ đề: VLC 3 chỉ báo giờ khoảng 250 ms một lần, ở giữa thì tự tính theo tốc độ phát. */
+    fun smoothTime(): Long = clock.now(time())
+
     fun length(): Long = mp.status().length().coerceAtLeast(0L)
 
     fun seekBy(ms: Long) { mp.controls().skipTime(ms) }
@@ -128,7 +136,7 @@ class VideoPlayer(val direct: Boolean) {
     /** 0–200, 100 là bình thường. */
     fun setVolume(v: Int) { mp.audio().setVolume(v) }
 
-    fun setRate(r: Float) { mp.controls().setRate(r) }
+    fun setRate(r: Float) { clock.speed(r); mp.controls().setRate(r) }
 
     /** Bật/tắt phụ đề thường (phụ đề có trong file hoặc file .srt đã nạp). */
     fun setSubtitlesOn(on: Boolean) {

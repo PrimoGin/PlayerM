@@ -48,6 +48,10 @@ public final class Session {
     static final class Line {
         long start, end, added;
         String text, spoken = "", tr;
+        /** Bản dịch hiện tạm (lô chưa xong): chưa lưu, lô hỏng thì bỏ. */
+        boolean draft;
+        /** Nghe bằng mô hình cũ, giữ để hiện tạm tới khi mô hình mới nghe tới đây (không dịch, không lưu). */
+        boolean old;
     }
     private final List<Line> lines = new ArrayList<>();
     private final List<long[]> done = new ArrayList<>();
@@ -99,6 +103,18 @@ public final class Session {
     // ---- dịch
     private volatile Mt mt;
     private volatile boolean trOn;
+    /** Tăng khi tua ra khỏi chỗ đang dịch: lô đang dịch dở bị bỏ. */
+    private volatile long trGen;
+    private long trFrom = -1, trTo = -1;
+    /** Từ lúc gửi tới khi có câu dịch đầu tiên, trung bình (ms); 0 = chưa đo. */
+    private volatile long firstMs;
+
+    private void firstDone(long sentAt) {
+        long ms = Math.max(1, System.currentTimeMillis() - sentAt);
+        firstMs = firstMs == 0 ? ms : (firstMs * 2 + ms) / 3;
+    }
+    /** PlayerM báo phim đang chạy (không phải tạm dừng), để nhường CPU cho phim. */
+    volatile boolean playing;
 
     private PikPakLive live;
 
@@ -206,11 +222,27 @@ public final class Session {
         lastTouch = System.currentTimeMillis();
         synchronized (this) { notifyAll(); }
         if (live != null) { live.position(ms, seek); return; }
+        if (seek && trOn) dropBatchIfFar(ms);
         if (!seek || closed || !HEAR.equals(mode) || track == null) return;
         // đang đọc đúng đoạn đó thì để yên; chưa nghe chỗ đó thì đọc lại từ đó (giữ phần đã nghe)
         boolean covered = isDone(ms) && readerAt >= ms;
         boolean readingIt = ms >= readerStart && ms <= readerAt + 5000;
         if (!covered && !readingIt) startReader(ms);
+    }
+
+    /**
+     * Vừa tua: lô đang dịch không có câu nào quanh chỗ mới, mà chỗ mới còn câu chưa dịch (hay chưa nghe) thì bỏ lô
+     * đó để dịch ngay chỗ đang xem. Tua lại chỗ đã dịch rồi thì để yên.
+     */
+    private synchronized void dropBatchIfFar(long ms) {
+        if (trFrom < 0 || (trTo >= ms && trFrom <= ms + 20_000)) return;
+        boolean need = heardTo(ms) < ms + 30_000;
+        for (int i = 0; i < lines.size() && !need; i++) {
+            Line l = lines.get(i);
+            if (l.start > ms + 60_000) break;
+            need = l.tr == null && !l.old && l.end >= ms - 3000;
+        }
+        if (need) trGen++;
     }
 
     // ------------------------------------------------------------------ đọc trước
@@ -383,7 +415,9 @@ public final class Session {
         final long from = posMs;
         synchronized (this) {
             srtSaved = false;
-            lines.removeIf(l -> l.start >= from);
+            // câu cũ giữ lại để hiện tạm; mô hình mới nghe tới đâu thì thay tới đó (dropOld)
+            for (Line l : lines) if (l.start >= from) l.old = true;
+            trGen++; // lô đang dịch là câu cũ
             List<long[]> keep = new ArrayList<>();
             for (long[] d : done) {
                 if (d[0] >= from) continue;
@@ -501,6 +535,10 @@ public final class Session {
 
     private synchronized void endRange() {
         if (curRange != null && curRange[1] - curRange[0] > 1000) addDone(curRange);
+        if (curRange != null) {
+            long[] r = curRange;
+            lines.removeIf(l -> l.old && l.start >= r[0] && l.start < r[1]); // mô hình mới nghe chỗ này không có tiếng nói
+        }
         curRange = null;
         dirty = true;
     }
@@ -514,16 +552,41 @@ public final class Session {
             long st = vadBase + s.getStart() * 1000L / RATE;
             long en = st + smp.length * 1000L / RATE;
             try {
+                long t0 = System.currentTimeMillis();
                 float[] x = padded(s.getStart(), smp);
+                // giờ của chữ tính từ đầu x: x dài hơn smp thì có phần đệm phía trước
+                long x0 = x == smp ? st : vadBase + Math.max(0, s.getStart() - PAD) * 1000L / RATE;
                 if (denoiser != null) x = denoiser.clean(x);
                 Asr.Heard h = asr.hear(x);
                 String sp = alt != null && !alt.equals("qwen3-asr") ? heardLang : h.lang;
-                addLines(h.text, sp, st, en);
+                dropOld(en);
+                addLines(h.text, sp, st, en, h, x0);
+                rest(st, System.currentTimeMillis() - t0);
                 if (asr.tellsLang()) voteLang(h.lang, smp.length, h.text);
             } catch (IOException e) {
                 trNote = e.getMessage();
                 Log.w("nghe lỗi: " + e.getMessage());
             }
+        }
+    }
+
+    /** Mô hình mới đã nghe tới [ms]: bỏ các câu của mô hình cũ trước đó. */
+    private synchronized void dropOld(long ms) {
+        lines.removeIf(l -> l.old && l.start < ms);
+    }
+
+    /**
+     * Nhường CPU cho phim: phim đang chạy mà đã nghe trước hơn 5 phút thì nghỉ một quãng bằng lúc vừa làm
+     * (nửa sức). Tạm dừng phim, hay chưa nghe đủ xa, thì chạy hết sức.
+     */
+    private void rest(long at, long worked) {
+        if (!playing || at - posMs < 300_000 || worked <= 0) return;
+        long g = gen;
+        long until = System.currentTimeMillis() + Math.min(3000, worked);
+        try {
+            while (!closed && g == gen && playing && System.currentTimeMillis() < until) Thread.sleep(50);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
     }
 
@@ -535,7 +598,10 @@ public final class Session {
         return out;
     }
 
-    void addLines(String text, String spoken, long s, long e) {
+    void addLines(String text, String spoken, long s, long e) { addLines(text, spoken, s, e, null, 0); }
+
+    /** [h], [x0]: giờ từng chữ của mô hình và mốc 0 của nó trên phim; không có thì chia giờ theo số chữ. */
+    void addLines(String text, String spoken, long s, long e, Asr.Heard h, long x0) {
         if (text == null) return;
         String t = text.trim();
         boolean any = false;
@@ -543,25 +609,81 @@ public final class Session {
         if (!any) return;
         String sp = spoken == null ? "" : spoken;
         List<String> parts = split(t);
-        int total = 0;
-        for (String p : parts) total += p.length();
-        long at = s;
+        long[][] at = times(parts, s, e, h, x0);
         synchronized (this) {
             for (int i = 0; i < parts.size(); i++) {
-                String p = parts.get(i);
-                long len = (e - s) * p.length() / Math.max(1, total);
                 Line l = new Line();
-                l.start = at;
-                l.end = i == parts.size() - 1 ? e : at + len;
-                l.text = p;
+                l.start = at[i][0];
+                l.end = at[i][1];
+                l.text = parts.get(i);
                 l.spoken = sp;
                 l.added = System.currentTimeMillis();
-                at = l.end;
                 insert(l);
             }
             dirty = true;
             notifyAll();
         }
+    }
+
+    /** Giờ bắt đầu / kết thúc của từng phần trong đoạn [s, e]. */
+    static long[][] times(List<String> parts, long s, long e, Asr.Heard h, long x0) {
+        int n = parts.size();
+        long[][] out = new long[n][];
+        long[] first = n > 1 && h != null && h.times != null ? spokenAt(parts, h, x0) : null;
+        if (first != null) {
+            // first[2i], first[2i+1] = lúc nói chữ đầu và chữ cuối của phần i
+            long[] st = new long[n];
+            for (int i = 0; i < n; i++) st[i] = i == 0 ? s : Math.min(e, Math.max(st[i - 1] + 200, first[2 * i]));
+            for (int i = 0; i < n; i++) {
+                long next = i == n - 1 ? e : st[i + 1];
+                // im lặng dài giữa hai câu: tắt câu trước sau chữ cuối 1,2 giây, không giữ tới câu sau
+                out[i] = new long[]{st[i], i == n - 1 ? Math.max(e, st[i] + 200) : Math.min(next, Math.max(st[i] + 200, first[2 * i + 1] + 1200))};
+            }
+            return out;
+        }
+        int total = 0;
+        for (String p : parts) total += p.length();
+        long at = s;
+        for (int i = 0; i < n; i++) {
+            long end = i == n - 1 ? e : at + (e - s) * parts.get(i).length() / Math.max(1, total);
+            out[i] = new long[]{at, end};
+            at = end;
+        }
+        return out;
+    }
+
+    /** Khớp chữ của từng phần với giờ mô hình cho, đếm theo chữ cái/chữ số (dấu câu, khoảng trắng có thể khác). */
+    private static long[] spokenAt(List<String> parts, Asr.Heard h, long x0) {
+        int all = 0;
+        for (String p : parts) all += letters(p);
+        int tok = 0;
+        for (String k : h.tokens) tok += letters(k);
+        if (all == 0 || tok != all) return null;
+        long[] when = new long[all];
+        int c = 0;
+        long prev = Long.MIN_VALUE;
+        for (int i = 0; i < h.tokens.length; i++) {
+            long ms = x0 + Math.round(h.times[i] * 1000.0);
+            if (ms < prev) return null; // giờ chạy lùi: không tin được
+            prev = ms;
+            for (int k = letters(h.tokens[i]); k > 0; k--) when[c++] = ms;
+        }
+        long[] out = new long[parts.size() * 2];
+        c = 0;
+        for (int i = 0; i < parts.size(); i++) {
+            int m = letters(parts.get(i));
+            if (m == 0) return null;
+            out[2 * i] = when[c];
+            c += m;
+            out[2 * i + 1] = when[c - 1];
+        }
+        return out;
+    }
+
+    private static int letters(String s) {
+        int n = 0;
+        if (s != null) for (int i = 0; i < s.length(); i++) if (Character.isLetterOrDigit(s.charAt(i))) n++;
+        return n;
     }
 
     /** Câu dài cắt ở dấu câu cho dễ đọc. */
@@ -600,6 +722,9 @@ public final class Session {
     private void insert(Line l) {
         int i = lines.size();
         while (i > 0 && lines.get(i - 1).start > l.start) i--;
+        // câu của mô hình cũ chạm vào câu mới thì bỏ hẳn
+        while (i > 0 && lines.get(i - 1).old && lines.get(i - 1).end > l.start) lines.remove(--i);
+        while (i < lines.size() && lines.get(i).old && lines.get(i).start < l.end) lines.remove(i);
         if (i > 0 && overlap(lines.get(i - 1), l)) lines.remove(--i);
         if (i < lines.size() && overlap(lines.get(i), l)) lines.remove(i);
         lines.add(i, l);
@@ -709,7 +834,22 @@ public final class Session {
             note("Không dịch được: " + e.getMessage() + " · phụ đề hiện tiếng gốc");
             return;
         }
+        warmMt();
         trLoopRun();
+    }
+
+    /** Mở mô hình dịch ngay, trong lúc bộ nghe còn đang mở. Phim đã dịch xong từ trước thì khỏi mở. */
+    private void warmMt() {
+        synchronized (this) {
+            boolean all = !lines.isEmpty() && heardTo(0) == Long.MAX_VALUE;
+            for (Line l : lines) if (l.tr == null) { all = false; break; }
+            if (all) return;
+        }
+        try {
+            mt.warm();
+        } catch (IOException e) {
+            Log.w("mở trước bộ dịch: " + e.getMessage()); // câu đầu tiên sẽ thử lại và báo đúng cách
+        }
     }
 
     private void trLoopRun() {
@@ -717,19 +857,36 @@ public final class Session {
         while (!closed && trOn) {
             List<Line> batch = new ArrayList<>();
             List<Mt.Item> context = new ArrayList<>();
+            final long g;
             synchronized (this) {
+                g = trGen;
                 pick(batch, context);
                 if (batch.isEmpty()) {
                     try { wait(700); } catch (InterruptedException e) { return; }
                     continue;
                 }
+                trFrom = batch.get(0).start;
+                trTo = batch.get(batch.size() - 1).end;
             }
             List<String> texts = new ArrayList<>(), spoken = new ArrayList<>();
             for (Line l : batch) { texts.add(l.text); spoken.add(l.spoken); }
+            final long sent = System.currentTimeMillis();
+            final boolean[] got = {false};
             try {
-                String[] out = mt.translate(context, texts, spoken, target, () -> closed);
+                String[] out = mt.translate(context, texts, spoken, target, () -> closed || g != trGen, (i, tr) -> {
+                    if (!got[0]) { got[0] = true; firstDone(sent); }
+                    synchronized (Session.this) {
+                        Line l = batch.get(i);
+                        l.tr = tr;
+                        l.draft = true;
+                    }
+                });
+                if (!got[0]) firstDone(sent);
                 synchronized (this) {
-                    for (int i = 0; i < batch.size(); i++) batch.get(i).tr = out[i] == null ? "" : out[i];
+                    for (int i = 0; i < batch.size(); i++) {
+                        batch.get(i).tr = out[i] == null ? "" : out[i];
+                        batch.get(i).draft = false;
+                    }
                     dirty = true;
                 }
                 fails = 0;
@@ -753,12 +910,20 @@ public final class Session {
                 }
                 trNote = e.getMessage();
                 sleep(Math.max(5000, e.retryMs));
+            } catch (Net.Stopped e) {
+                if (closed) return; // tua: vòng sau dịch chỗ đang xem
             } catch (Exception e) {
                 if (closed) return;
                 fails++;
                 trNote = e.getMessage() != null ? e.getMessage() : "lỗi mạng";
                 if (fails == 3) note("Chưa dịch được: " + trNote);
                 sleep(Math.min(60_000, 5000L * fails));
+            } finally {
+                synchronized (this) {
+                    trFrom = trTo = -1;
+                    // lô bỏ dở hay hỏng: bản dịch tạm chưa chắc đúng câu, bỏ để dịch lại
+                    for (Line l : batch) if (l.draft) { l.draft = false; l.tr = null; }
+                }
             }
         }
     }
@@ -810,36 +975,42 @@ public final class Session {
         long p = posMs, now = System.currentTimeMillis();
         long limit = m.aheadLimitMs() == Long.MAX_VALUE ? Long.MAX_VALUE : p + m.aheadLimitMs();
         int first = -1;
+        // phim đang chạy: câu sẽ trôi qua trước khi dịch xong thì để sau, dịch câu còn kịp hiện (không đuổi theo mãi)
+        long from = playing && firstMs > 0 ? p + Math.min(15_000, firstMs + Math.min(1000, firstMs / 2)) : p - 3000;
         for (int i = 0; i < lines.size(); i++) {
             Line l = lines.get(i);
             if (l.start > limit) break;
-            if (l.tr == null && l.end >= p - 3000) { first = i; break; }
+            if (l.tr == null && !l.old && l.end >= from) { first = i; break; }
         }
         if (first < 0) for (int i = 0; i < lines.size(); i++) {
             Line l = lines.get(i);
             if (l.start > limit) break;
-            if (l.tr == null) { first = i; break; }
+            if (l.tr == null && !l.old) { first = i; break; }
         }
         if (first < 0) return;
+        Line f = lines.get(first);
+        // hình đang chờ câu này (mới bật, vừa tua): lô nhỏ cho xong sớm, lô sau lại đủ cỡ
+        if (f.start < p + 10_000 && f.end >= p - 3000) size = Math.min(size, m.urgentBatch());
         int waiting = 0;
         boolean capped = false;
         for (int i = first; i < lines.size() && waiting < size; i++) {
             Line l = lines.get(i);
             if (l.start > limit) { capped = true; break; }
-            if (l.tr == null) waiting++;
+            if (l.tr == null && !l.old) waiting++;
         }
-        Line f = lines.get(first);
         boolean soundDone = readerEnded && queue.isEmpty();
-        boolean go = waiting >= size || f.start < p + 90_000 || soundDone || capped || now - f.added > 20_000;
+        // đã dịch trước gần hết mức cho phép: gom đủ lô rồi mới dịch, không dịch lắt nhắt từng câu
+        boolean far = limit != Long.MAX_VALUE && f.start > p + m.aheadLimitMs() / 2;
+        boolean go = waiting >= size || f.start < p + 90_000 || (!far && (soundDone || capped || now - f.added > 20_000));
         if (!go) return;
         for (int i = first; i < lines.size() && batch.size() < size; i++) {
             Line l = lines.get(i);
             if (l.start > limit) break;
-            if (l.tr == null) batch.add(l);
+            if (l.tr == null && !l.old) batch.add(l);
         }
         for (int i = first - 1; i >= 0 && context.size() < 6; i--) {
             Line l = lines.get(i);
-            if (l.tr != null && !l.tr.isEmpty()) context.add(0, new Mt.Item(l.text, l.tr));
+            if (l.tr != null && !l.tr.isEmpty() && !l.old) context.add(0, new Mt.Item(l.text, l.tr));
         }
     }
 
@@ -983,10 +1154,11 @@ public final class Session {
             for (Map<String, Object> o : other) old.put(Json.num(o, "s", 0) + "|" + Json.str(o, "t", ""), o);
             List<Object> ls = new ArrayList<>();
             for (Line l : lines) {
+                if (l.old) continue;
                 Map<String, Object> o = Json.of("s", l.start, "e", l.end, "t", l.text, "l", l.spoken);
                 Map<String, Object> was = old.get(l.start + "|" + l.text);
                 if (was != null) for (String k : new String[]{"vi", "en"}) if (was.containsKey(k)) o.put(k, was.get(k));
-                if (!target.isEmpty() && l.tr != null) o.put(target, l.tr);
+                if (!target.isEmpty() && l.tr != null && !l.draft) o.put(target, l.tr);
                 ls.add(o);
             }
             Map<String, Object> j = Json.of("v", 1, "key", filmKey, "done", rs, "lines", ls, "duration", durationMs);
@@ -1018,7 +1190,7 @@ public final class Session {
             if (done.isEmpty() || done.get(0)[0] > 2000) return;
             if (durationMs > 0 && last < durationMs - 5000) return;
             boolean translated = !target.isEmpty() && trOn;
-            if (translated) for (Line l : lines) if (l.tr == null) return;
+            for (Line l : lines) if (l.old || (translated && (l.tr == null || l.draft))) return;
             StringBuilder sb = new StringBuilder();
             int k = 1;
             for (Line l : lines) {

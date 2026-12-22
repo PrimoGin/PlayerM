@@ -18,7 +18,7 @@ import java.util.function.BooleanSupplier;
  * Dịch trên máy bằng Hy-MT3 qua llama-server đi kèm (chạy nền, gọi HTTP 127.0.0.1). Lời nhắc, cách gửi nhiều câu
  * bằng dấu "|||", câu nền (3 câu trước) và kiểm câu hỏng giữ y như readerPM LocalMt.java.
  * Có card đồ hoạ thì thử bản Vulkan trước (đưa cả mô hình lên card), lỗi thì dùng bản CPU.
- * Rảnh 2 phút thì tắt llama-server để trả bộ nhớ.
+ * Rảnh 2 phút (10 phút khi phim còn mở phụ đề AI) thì tắt llama-server để trả bộ nhớ.
  */
 public final class HyMt implements Mt {
 
@@ -47,12 +47,17 @@ public final class HyMt implements Mt {
     /** Card Sơn chọn: "auto" (card rời mạnh nhất), "cpu", hoặc tên card như llama-server báo. */
     private final String gpuCard;
 
+    /** Số phiên đang mở có dùng Hy-MT3: còn thì giữ llama-server 10 phút khi rảnh (tạm dừng phim khỏi phải mở lại). */
+    private static final java.util.concurrent.atomic.AtomicInteger USERS = new java.util.concurrent.atomic.AtomicInteger();
+    private boolean using = true;
+
     public HyMt(File model, String gpuMode, File cudaDir, String gpuCard) {
         this.model = model;
         this.gpuCard = gpuCard == null || gpuCard.isEmpty() ? "auto" : gpuCard;
         String gm = gpuMode == null || gpuMode.isEmpty() ? "auto" : gpuMode;
         this.gpuMode = "cpu".equals(this.gpuCard) ? "off" : gm;
         this.cudaDir = cudaDir;
+        USERS.incrementAndGet();
     }
 
     public static String device() { return device; }
@@ -385,7 +390,7 @@ public final class HyMt implements Mt {
                     Thread.sleep(30_000);
                     synchronized (LOCK) {
                         if (proc == null) { idle = null; return; }
-                        if (System.currentTimeMillis() - lastUse > 120_000) {
+                        if (System.currentTimeMillis() - lastUse > (USERS.get() > 0 ? 600_000 : 120_000)) {
                             stopServer();
                             idle = null;
                             return;
@@ -406,7 +411,22 @@ public final class HyMt implements Mt {
     @Override
     public String[] translate(List<Item> context, List<String> lines, List<String> spoken, String target, BooleanSupplier stop)
             throws IOException {
+        return translate(context, lines, spoken, target, stop, (i, t) -> { });
+    }
+
+    /** Mở llama-server trước khi có câu đầu (chạy song song với bộ nghe). */
+    @Override public void warm() throws IOException {
         synchronized (LOCK) {
+            ensureServer();
+            lastUse = System.currentTimeMillis();
+        }
+    }
+
+    @Override
+    public String[] translate(List<Item> context, List<String> lines, List<String> spoken, String target, BooleanSupplier stop,
+                              Each each) throws IOException {
+        synchronized (LOCK) {
+            check(stop);
             ensureServer();
             lastUse = System.currentTimeMillis();
             long t0 = System.currentTimeMillis();
@@ -422,29 +442,29 @@ public final class HyMt implements Mt {
                 if (idx.size() > 1) {
                     StringBuilder src = new StringBuilder();
                     for (int i : idx) src.append(src.length() == 0 ? "" : "\n" + SEP + "\n").append(oneLine(lines.get(i)));
-                    String r = run(prompt(src.toString(), target, zh, true, bg), 64 + src.length() * 2, 0.7f);
-                    check(stop);
-                    if (r != null) {
-                        String[] rows = r.split(java.util.regex.Pattern.quote(SEP), -1);
-                        if (rows.length == idx.size())
-                            for (int k = 0; k < rows.length; k++) out[idx.get(k)] = clean(rows[k].replace('\n', ' '));
-                    }
+                    // từng câu báo ra ngay khi mô hình viết xong dấu "|||" sau nó; cuối lô đếm đủ số câu mới là bản chắc
+                    String r = run(prompt(src.toString(), target, zh, true, bg), 64 + src.length() * 2, 0.7f, stop, (k, row) -> {
+                        if (k >= idx.size()) return;
+                        String t = clean(row.replace('\n', ' '));
+                        if (!bad(oneLine(lines.get(idx.get(k))), t)) each.done(idx.get(k), t);
+                    });
+                    String[] rows = r.split(java.util.regex.Pattern.quote(SEP), -1);
+                    if (rows.length == idx.size())
+                        for (int k = 0; k < rows.length; k++) {
+                            out[idx.get(k)] = clean(rows[k].replace('\n', ' '));
+                            if (!bad(oneLine(lines.get(idx.get(k))), out[idx.get(k)])) each.done(idx.get(k), out[idx.get(k)]);
+                        }
                 } else if (!bg.isEmpty()) {
                     int i = idx.get(0);
                     String src = oneLine(lines.get(i));
-                    String r = run(prompt(src, target, zh, false, bg), 32 + src.length() * 3, 0f);
-                    check(stop);
-                    if (r != null) out[i] = clean(r.replace('\n', ' '));
+                    out[i] = clean(run(prompt(src, target, zh, false, bg), 32 + src.length() * 3, 0f, stop, null).replace('\n', ' '));
                 }
                 for (int i : idx) {
                     String src = oneLine(lines.get(i));
                     if (out[i] != null && !bad(src, out[i])) continue;
-                    check(stop);
-                    String r = run(prompt(src, target, zh, false, ""), 32 + src.length() * 3, 0f);
-                    check(stop);
-                    if (r == null) throw new IOException("Hy-MT3 không dịch được câu này");
-                    String t = clean(r.replace('\n', ' '));
+                    String t = clean(run(prompt(src, target, zh, false, ""), 32 + src.length() * 3, 0f, stop, null).replace('\n', ' '));
                     out[i] = bad(src, t) ? "" : t;
+                    each.done(i, out[i]);
                 }
             }
             double per = (System.currentTimeMillis() - t0) / 1000.0 / Math.max(1, n);
@@ -455,33 +475,60 @@ public final class HyMt implements Mt {
     }
 
     private static void check(BooleanSupplier stop) throws IOException {
-        if (stop.getAsBoolean()) throw new IOException("Đã dừng");
+        if (stop.getAsBoolean()) throw new Net.Stopped();
     }
 
-    /** Một lần sinh chữ theo khuôn chat của Hy-MT; temp 0,7 với thông số của Tencent, hoặc 0 = chắc nhất. */
-    private String run(String user, int maxTokens, float temp) throws IOException {
+    /** Nhận từng đoạn giữa hai dấu "|||" ngay khi mô hình viết xong đoạn đó. */
+    private interface Row { void done(int k, String text); }
+
+    /**
+     * Một lần sinh chữ theo khuôn chat của Hy-MT; temp 0,7 với thông số của Tencent, hoặc 0 = chắc nhất.
+     * Đọc theo dòng chảy (stream): báo từng câu qua [row], và [stop] thì ngắt kết nối, llama-server thôi viết ngay.
+     */
+    private String run(String user, int maxTokens, float temp, BooleanSupplier stop, Row row) throws IOException {
         String prompt = "<｜hy_begin▁of▁sentence｜><｜hy_User｜>" + user + "<｜hy_Assistant｜>";
         try {
             // lời nhắc tự mang token mở đầu: tách token không thêm token đặc biệt, đọc các token đặc biệt trong chữ
-            HttpResponse<String> tr = HTTP.send(HttpRequest.newBuilder(URI.create(base() + "/tokenize"))
+            HttpResponse<String> tr = Net.send(HTTP, HttpRequest.newBuilder(URI.create(base() + "/tokenize"))
                     .timeout(Duration.ofSeconds(30)).header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(Json.write(Json.of(
                             "content", prompt, "add_special", false, "parse_special", true)), StandardCharsets.UTF_8))
-                    .build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+                    .build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8), stop);
             if (tr.statusCode() != 200) throw new IOException("llama-server /tokenize trả " + tr.statusCode());
             List<Object> toks = Json.list(Json.obj(tr.body()), "tokens");
             Map<String, Object> body = Json.of(
                     "prompt", toks, "n_predict", Math.min(1500, maxTokens),
                     "temperature", temp, "top_k", 20, "top_p", 0.6, "repeat_penalty", 1.05,
-                    "seed", (int) (System.nanoTime() & 0x7fffffff), "cache_prompt", false, "stream", false);
-            HttpResponse<String> r = HTTP.send(HttpRequest.newBuilder(URI.create(base() + "/completion"))
+                    "seed", (int) (System.nanoTime() & 0x7fffffff), "cache_prompt", false, "stream", true);
+            HttpResponse<java.io.InputStream> r = Net.send(HTTP, HttpRequest.newBuilder(URI.create(base() + "/completion"))
                     .timeout(Duration.ofMinutes(5)).header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(Json.write(body), StandardCharsets.UTF_8))
-                    .build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-            if (r.statusCode() != 200) throw new IOException("llama-server /completion trả " + r.statusCode());
-            return Json.str(Json.obj(r.body()), "content", "").trim();
+                    .build(), HttpResponse.BodyHandlers.ofInputStream(), stop);
+            StringBuilder out = new StringBuilder();
+            boolean finished = false;
+            int k = 0, from = 0;
+            // đóng luồng đọc (cả khi bỏ giữa chừng) là đóng kết nối
+            try (java.io.BufferedReader in = new java.io.BufferedReader(new java.io.InputStreamReader(r.body(), StandardCharsets.UTF_8))) {
+                if (r.statusCode() != 200) throw new IOException("llama-server /completion trả " + r.statusCode());
+                String line;
+                while ((line = in.readLine()) != null) {
+                    check(stop);
+                    if (line.startsWith("error:")) throw new IOException("llama-server: " + line.substring(6).trim());
+                    if (!line.startsWith("data:")) continue;
+                    String d = line.substring(5).trim();
+                    if (d.isEmpty() || d.equals("[DONE]")) continue;
+                    Map<String, Object> o = Json.obj(d);
+                    out.append(Json.str(o, "content", ""));
+                    if (row != null) for (int at; (at = out.indexOf(SEP, from)) >= 0; from = at + SEP.length())
+                        row.done(k++, out.substring(from, at));
+                    if (Json.bool(o, "stop", false)) { finished = true; break; }
+                }
+            }
+            check(stop);
+            if (!finished) throw new IOException("llama-server ngắt giữa chừng");
+            return out.toString().trim();
         } catch (InterruptedException e) {
-            throw new IOException("Đã dừng");
+            throw new Net.Stopped();
         }
     }
 
@@ -539,7 +586,7 @@ public final class HyMt implements Mt {
         return han;
     }
 
-    /** Bản dịch hỏng rõ ràng: rỗng, còn chữ Hán/kana/Hangul, hoặc chép y câu gốc (câu từ 3 từ). */
+    /** Bản dịch hỏng rõ ràng: rỗng, dài bất thường, còn chữ Hán/kana/Hangul, hoặc chép y câu gốc (câu từ 3 từ). */
     public static boolean bad(String src, String tr) {
         if (tr == null || tr.trim().isEmpty()) return true;
         for (int i = 0; i < tr.length(); i++) {
@@ -547,6 +594,13 @@ public final class HyMt implements Mt {
             if (u == Character.UnicodeScript.HAN || u == Character.UnicodeScript.HIRAGANA
                     || u == Character.UnicodeScript.KATAKANA || u == Character.UnicodeScript.HANGUL) return true;
         }
+        // dài bất thường: mô hình dịch luôn cả câu hướng dẫn trong lời nhắc vào phụ đề
+        boolean cjk = false;
+        for (int i = 0; i < src.length() && !cjk; i++) cjk = Character.isIdeographic(src.charAt(i))
+                || Character.UnicodeScript.of(src.charAt(i)) == Character.UnicodeScript.HANGUL
+                || Character.UnicodeScript.of(src.charAt(i)) == Character.UnicodeScript.HIRAGANA
+                || Character.UnicodeScript.of(src.charAt(i)) == Character.UnicodeScript.KATAKANA;
+        if (tr.length() > src.trim().length() * (cjk ? 9 : 3) + 40) return true;
         String a = letters(src), b = letters(tr);
         return !a.isEmpty() && a.equals(b) && src.trim().split("\\s+").length >= 3;
     }
@@ -566,5 +620,5 @@ public final class HyMt implements Mt {
         return t;
     }
 
-    @Override public void close() { }
+    @Override public void close() { if (using) { using = false; USERS.decrementAndGet(); } }
 }

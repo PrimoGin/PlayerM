@@ -159,6 +159,7 @@ fun main(args: Array<String>) {
             exitApplication()
         }
 
+        LaunchedEffect(Unit) { app.ai.prepare() }
         // lưu chỗ xem dở mỗi 30 giây: máy tắt ngang hay app văng cũng chỉ mất tối đa 30 giây
         LaunchedEffect(Unit) {
             while (true) {

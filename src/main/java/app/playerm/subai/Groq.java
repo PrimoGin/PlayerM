@@ -104,33 +104,33 @@ public final class Groq implements Mt {
         synchronized (TURN) {
             long wait = lastCall + GAP_MS - System.currentTimeMillis();
             if (wait > 0) {
-                try { Thread.sleep(wait); } catch (InterruptedException e) { throw new IOException("Đã dừng"); }
+                Net.sleep(wait, stop);
             }
             if (stop.getAsBoolean()) throw new IOException("Đã dừng");
             lastCall = System.currentTimeMillis();
             String out;
             try {
-                out = post(body);
+                out = post(body, stop);
             } catch (Refused e) {
                 // vài mô hình không nhận response_format hay reasoning_effort: gửi lại một lần không có chúng
                 String m = e.getMessage() == null ? "" : e.getMessage().toLowerCase(Locale.ROOT);
                 if (!e.daily && !e.badKey && (m.contains("response_format") || m.contains("json") || m.contains("reasoning"))) {
                     body.remove("response_format");
                     body.remove("reasoning_effort");
-                    out = post(body);
+                    out = post(body, stop);
                 } else throw e;
             }
             return parse(out, lines.size());
         }
     }
 
-    private String post(Map<String, Object> body) throws IOException {
+    private String post(Map<String, Object> body, BooleanSupplier stop) throws IOException {
         count();
         try {
-            HttpResponse<String> r = HTTP.send(HttpRequest.newBuilder(URI.create(API)).timeout(Duration.ofSeconds(90))
+            HttpResponse<String> r = Net.send(HTTP, HttpRequest.newBuilder(URI.create(API)).timeout(Duration.ofSeconds(90))
                     .header("Authorization", "Bearer " + key).header("Content-Type", "application/json; charset=utf-8")
                     .POST(HttpRequest.BodyPublishers.ofString(Json.write(body), StandardCharsets.UTF_8)).build(),
-                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8), stop);
             if (r.statusCode() / 100 != 2) throw refused(r.statusCode(), r.body(), r.headers().firstValue("Retry-After").orElse(null));
             List<Object> ch = Json.list(Json.obj(r.body()), "choices");
             if (ch.isEmpty()) throw new IOException("Groq không trả bản dịch");

@@ -25,7 +25,17 @@ public abstract class Asr {
     /** Chữ nghe được và tiếng (mã hai chữ, "" nếu mô hình không nói). */
     public static final class Heard {
         public final String text, lang;
-        Heard(String text, String lang) { this.text = text; this.lang = lang; }
+        /** Giờ (giây, tính từ đầu đoạn tiếng) của từng mẩu chữ; null khi mô hình không cho. */
+        public final String[] tokens;
+        public final float[] times;
+        Heard(String text, String lang) { this(text, lang, null, null); }
+        Heard(String text, String lang, String[] tokens, float[] times) {
+            this.text = text;
+            this.lang = lang;
+            boolean ok = tokens != null && times != null && tokens.length > 0 && tokens.length == times.length;
+            this.tokens = ok ? tokens : null;
+            this.times = ok ? times : null;
+        }
     }
 
     /** Tên ngắn để đặt tên file .srt: sensevoice, parakeet, zipformer… */
@@ -243,7 +253,7 @@ public abstract class Asr {
                 if ("vietCase".equals(pack.fix)) text = vietCase(text);
                 String l = r.getLang() == null ? "" : r.getLang().replaceAll("[<|>]", "").trim();
                 if (l.isEmpty() && fixedLang() != null) l = fixedLang();
-                return new Heard(text, l);
+                return new Heard(text, l, r.getTokens(), r.getTimestamps());
             } finally {
                 os.release();
             }

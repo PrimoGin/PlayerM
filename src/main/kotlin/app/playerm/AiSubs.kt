@@ -145,7 +145,16 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
     }
 
     fun toggle() {
-        if (app.aiOn) off() else on()
+        if (app.aiOn) { off(); Settings.putString("aiUsed", "0") } else on()
+    }
+
+    /** Lần trước có dùng phụ đề AI thì mở sẵn SubAI lúc mở PlayerM, để bật lên là nghe ngay. */
+    fun prepare() {
+        if (Settings.string("aiUsed") != "1") return
+        scope.launch {
+            delay(2500) // để cửa sổ và phim mở xong đã
+            withContext(Dispatchers.IO) { runCatching { SubAi.get("/health", 30) } }
+        }
     }
 
     fun on() {
@@ -154,6 +163,7 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
             return
         }
         app.aiOn = true
+        Settings.putString("aiUsed", "1")
         restart()
         scope.launch { loadGpus() }
     }
@@ -299,13 +309,13 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
     }
 
     private suspend fun poll() {
-        var lastPos = player.time()
+        var lastPos = player.smoothTime()
         var lastWall = System.currentTimeMillis()
         var lastNet = 0L
         var seekFlag = false
         while (scope.isActive && running) {
             val now = System.currentTimeMillis()
-            val pos = player.time()
+            val pos = player.smoothTime()
             // tua: vị trí khác hẳn chỗ đáng lẽ phải tới
             val expect = lastPos + if (app.playing && !waiting) ((now - lastWall) * app.speed).toLong() else 0L
             if (kotlin.math.abs(pos - expect) > 3000) {
@@ -318,7 +328,7 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
             if (now - lastNet >= 700 || seekFlag) {
                 lastNet = now
                 val id = sessionId
-                val q = "/session/cues?id=$id&pos=$pos&from=${pos - 20_000}&to=${pos + 40_000}" + if (seekFlag) "&seek=1" else ""
+                val q = "/session/cues?id=$id&pos=$pos&from=${pos - 20_000}&to=${pos + 40_000}&playing=${if (app.playing) 1 else 0}" + if (seekFlag) "&seek=1" else ""
                 seekFlag = false
                 try {
                     val r = withContext(Dispatchers.IO) { SubAi.get(q, 10) }
@@ -338,7 +348,7 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
             }
             checkWait(pos)
             render(pos - app.subDelayMs)
-            delay(120)
+            delay(50) // chỉ so giờ và đổi chữ khi cần, rất nhẹ
         }
     }
 
@@ -388,7 +398,7 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
         val list = cues
         for (i in list.indices.reversed()) {
             val l = list[i]
-            if (l.start > p + 150) continue
+            if (l.start > p + 80) continue
             var until = l.end + 800
             if (i + 1 < list.size) until = minOf(until, maxOf(l.end, list[i + 1].start))
             if (p <= until) cur = l

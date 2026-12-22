@@ -97,9 +97,9 @@ public final class OpenAi {
                             Json.of("role", "user", "content", Json.write(Json.of("context", ctx, "lines", ls)))));
             if (stop.getAsBoolean()) throw new IOException("Đã dừng");
             try {
-                HttpResponse<String> r = HTTP.send(req(c, "/v1/chat/completions").header("Content-Type", "application/json")
+                HttpResponse<String> r = Net.send(HTTP, req(c, "/v1/chat/completions").header("Content-Type", "application/json")
                         .POST(HttpRequest.BodyPublishers.ofString(Json.write(body), StandardCharsets.UTF_8)).build(),
-                        HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+                        HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8), stop);
                 if (r.statusCode() / 100 != 2) throw new IOException(name() + " trả " + r.statusCode());
                 List<Object> ch = Json.list(Json.obj(r.body()), "choices");
                 if (ch.isEmpty()) throw new IOException(name() + " không trả bản dịch");

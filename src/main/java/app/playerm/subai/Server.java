@@ -297,6 +297,7 @@ public final class Server {
             }
             case "/session/cues": {
                 Session s = session(needQ(q, "id"));
+                s.playing = "1".equals(q.get("playing"));
                 long pos = Long.parseLong(q.getOrDefault("pos", "-1"));
                 if (pos >= 0) s.position(pos, "1".equals(q.get("seek")));
                 else s.lastTouch = System.currentTimeMillis();
