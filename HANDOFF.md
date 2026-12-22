@@ -793,3 +793,10 @@ Sơn: "uh em viết code sẵn đi, chưa dựng, để a test rồi có gì a l
 - Đã nhờ Sơn: ảnh Task Manager xếp theo CPU, và chạy `llama-bench` bản CUDA lúc PlayerM đóng (nạp đầy cuda-cache, đo tốc độ RTX 2060).
 - **22:43 `llama-bench` CUDA lúc PlayerM đóng:** RTX 2060 đọc 1704 token/giây, viết 98 (±29); cuda-cache từ 5 lên 13 file. Card và gói CUDA tốt. Còn chờ Sơn mở lại PlayerM xem có lên CUDA không.
 - Máy Sơn là **PC**, phim lúc bị chậm là **4K**. PlayerM không chọn card để vẽ (`skiko.gpu.priority` chưa đặt), nên có thể đang vẽ bằng Intel: nghi giải mã 4K + thu nhỏ khung trên CPU + vẽ trên Intel. Chưa có bằng chứng, chờ ảnh Task Manager. Thử không cần dựng: Windows > Cài đặt > Màn hình > Đồ hoạ > PlayerM.exe > Hiệu suất cao.
+
+### 41c. 22:47 — Đã rõ: phim 4K giải mã bằng CPU ở cách vẽ "PlayerM vẽ hình"
+- Ảnh Task Manager (phim 4K, phụ đề AI bật): CPU 97 %, riêng tiến trình PlayerM.exe **59 %**, 2 GB RAM; **Video Decode 0 % ở cả Intel lẫn RTX**; Intel 3D 94 % (vẽ khung hình); RTX 3D gần 0 %.
+- Nguyên nhân: cách vẽ `direct` dùng libVLC video callbacks (vmem); VLC 3 khi đó không giải mã bằng card (diễn đàn VideoLAN t=148022 cũng báo vậy). Có từ khi có cách vẽ này, không phải lỗi mới của build-29. Mục 170 đã ghi "4K nên dùng cách native". Hệ quả: SubAI và llama-server (ưu tiên thấp) đói CPU.
+- Lần này CUDA đã lên: bật 22:46:27, sẵn sàng 22:47:44 (77 giây, vì CPU đầy). llama-bench nạp cuda-cache có tác dụng.
+- Đã nhờ Sơn thử Cài đặt → "VLC vẽ trực tiếp" (phụ đề AI hiện bằng marquee của VLC). Bộ thử GitHub chưa thử cách này.
+- **Hướng sửa hẳn, chờ Sơn chọn, chưa viết:** VLC tự vẽ trong khung native (giải mã bằng card), giao diện và phụ đề AI vẽ ở một cửa sổ trong suốt nằm trên. Việc lớn, phải thử trên Windows (di chuyển / đổi cỡ cửa sổ, toàn màn hình, chuột, bàn phím, kéo thả). Cách khác cần thử: ép `avcodec-hw=d3d11va` với vmem (chưa biết có chạy không).
