@@ -816,3 +816,10 @@ Sơn: chia build-30 / build-31 được, "nhưng thử ép trước". **Chưa d�
 - Log trên Windows của GitHub (không card): phim 8-bit xin RV32 thì VLC tự nối card → I420 → RV32; phim 10-bit xin RV32 hiện "chain error: Too high level of recursion" (cả khi giải mã bằng CPU). Nghi phim 4K của Sơn là HEVC 10-bit nên rơi về CPU.
 - `tools/hwtest/` (thu.ps1, THU.bat): so `none / any / d3d11va / dxva2` × `RV32 / I420 / NV12 / P010` trên hai đoạn 4K tự tạo, ghi hình/giây, CPU, card giải mã, vào `ket-qua.txt`. Dùng libvlc của PlayerM. Workflow `test-hw.yml` chỉ để kiểm file thử chạy được.
 - Nếu P010 / NV12 giải mã được bằng card: PlayerM phải tự đổi YUV sang màu lúc vẽ (shader của Skia), và xin đúng cỡ gốc.
+
+### 43a. 23:29 — Sơn chạy lần 1: mọi cách đều CPU, vì lệnh ép bị ghi đè
+- Máy Sơn: i7-1165G7 (NUC), màn hình **3840×1600 @143 Hz đang chạy bằng card Intel**, RTX 2060 không nối màn hình nào.
+- Đoạn 4K 30 hình/giây tự tạo: H.264 8-bit 10–12 % CPU, HEVC 10-bit 17–25 %. PlayerM chiếm 59 % với phim của Sơn: chưa rõ phim đó bao nhiêu hình/giây và dạng gì, và phần chép / vẽ khung chiếm bao nhiêu.
+- **Nguyên nhân gốc:** `libvlc_video_set_callbacks` tự đặt `avcodec-hw=none` cho trình phát (lib/media_player.c, 3.0.21), đè tham số `--avcodec-hw` của libVLC. Đặt ở **tuỳ chọn của từng phim** (`:avcodec-hw=…`) thì thắng: log trên Windows của GitHub cho thấy VLC tìm "d3d11va" và mở thiết bị D3D11; không có card thì tự về CPU, phim vẫn chạy.
+- Thấy thêm (máy GitHub 4 nhân, HEVC 10-bit 4K): xin RV32 chỉ 17 hình/giây, xin NV12 / P010 được 30 → bước đổi sang RV32 trên CPU cũng nặng.
+- Đã gửi Sơn `thu.ps1` bản 2. Chờ kết quả.
