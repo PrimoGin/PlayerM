@@ -808,3 +808,11 @@ Sơn: "uh em viết code sẵn đi, chưa dựng, để a test rồi có gì a l
 - **Nguyên nhân (Sơn xác nhận 23:04: bấm Alt+PgUp lên 250% thì thấy chữ, vẫn nhỏ và lỗi font):** cỡ marquee đặt cứng 26 điểm ảnh **của phim**, sát đáy. Dựng lại bằng libVLC 3.0 trên Linux với đúng chuỗi lệnh: chữ có vẽ, nhưng trên khung 2160 chỉ cao ~24 điểm ảnh.
 - **Sửa** (`VideoPlayer.setOverlayText`, `overlayStyle`): cỡ = 4,8 % chiều cao phim (build-29 ở 250 % mới được 3 % trên phim 4K) × cỡ chọn, cách đáy theo "Kiểu chữ", màu theo dòng trên (marquee chỉ một màu), dấu % được thoát. Thử trên Linux: 1 dòng, 2 dòng, câu dài tự xuống dòng, ký hiệu %: hiện đúng. Chưa thử trên Windows. Bộ thử thêm bước `t_native`.
 - **Lỗi font (23:04):** không phải phông chữ mà là bảng mã. JNA 5.14 trên Java 17 / Windows gửi chuỗi theo bảng mã Windows; thử với đúng JNA 5.14 và `file.encoding=windows-1252`: "Anh ấy đã ở đâu vậy?" → "Anh ?y ?? ? ??u v?y?", chữ Nhật → toàn "?". Sửa: `jna.encoding=UTF-8` ở dòng đầu `main()`; thử lại thì đúng. Có lợi thêm: đường dẫn phụ đề có dấu khi "Nạp phụ đề từ file", tên luồng tiếng / phụ đề đọc từ VLC. Chưa thử trên Windows.
+
+## 43. 22/12/2026 23:07 — Thử ép VLC giải mã 4K bằng card ở cách "PlayerM vẽ hình" — CHỜ SƠN CHẠY FILE THỬ
+
+Sơn: chia build-30 / build-31 được, "nhưng thử ép trước". **Chưa dựng build-30 cho tới khi có kết quả này hoặc Sơn nói "build".**
+- Mã VLC 3.0.21: không có cửa sổ thì d3d11va / dxva2 vẫn tự mở card được. Bộ chuyển từ card ra bộ nhớ (`d3d11_surface.c`) chỉ ra **I420 / YV12 / NV12 với phim 8-bit, I420_10L / P010 với phim 10-bit**, và không đổi cỡ. PlayerM đang xin RV32.
+- Log trên Windows của GitHub (không card): phim 8-bit xin RV32 thì VLC tự nối card → I420 → RV32; phim 10-bit xin RV32 hiện "chain error: Too high level of recursion" (cả khi giải mã bằng CPU). Nghi phim 4K của Sơn là HEVC 10-bit nên rơi về CPU.
+- `tools/hwtest/` (thu.ps1, THU.bat): so `none / any / d3d11va / dxva2` × `RV32 / I420 / NV12 / P010` trên hai đoạn 4K tự tạo, ghi hình/giây, CPU, card giải mã, vào `ket-qua.txt`. Dùng libvlc của PlayerM. Workflow `test-hw.yml` chỉ để kiểm file thử chạy được.
+- Nếu P010 / NV12 giải mã được bằng card: PlayerM phải tự đổi YUV sang màu lúc vẽ (shader của Skia), và xin đúng cỡ gốc.

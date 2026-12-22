@@ -75,7 +75,7 @@ foreach ($clip in "h264-4k.mp4", "hevc10-4k.mp4") {
     $txt = if (Test-Path $log) { Get-Content $log -Encoding UTF8 } else { @() }
     $use = ($txt | Select-String 'Using (.+) for hardware decoding' | Select-Object -Last 1); $use = if ($use) { "card: " + $use.Matches[0].Groups[1].Value } else { "CPU giải mã" }
     Ghi ("{0,-8} {1} {2}x{3} · {4,5:N1} hình/giây · CPU {5,4:N0}% · {6} · {7}" -f $t[0], $t[1], $t[2], $t[3], [V]::Fps, [V]::Cpu, $use, [V]::Gpu)
-    $bad = $txt | Select-String 'error|Failed|cannot|too late|unsupported' | ForEach-Object { $_.Line.Trim() } | Group-Object { $_ -replace '\d+','#' } | Select-Object -First 4 | ForEach-Object { "      ($($_.Count)x) " + $_.Group[0].Substring(0, [Math]::Min(170, $_.Group[0].Length)) }
+    $bad = $txt | Select-String 'error|Failed|cannot|too late|unsupported' | Where-Object { $_.Line -notmatch 'mmdevice|directory-extractor|set on top|audio' } | ForEach-Object { $_.Line.Trim() } | Group-Object { $_ -replace '\d+','#' } | Select-Object -First 4 | ForEach-Object { "      ($($_.Count)x) " + $_.Group[0].Substring(0, [Math]::Min(170, $_.Group[0].Length)) }
     foreach ($b in $bad) { Add-Content -Path $out -Value $b -Encoding UTF8 }
   }
 }
