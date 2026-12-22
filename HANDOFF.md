@@ -16,7 +16,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Bắt đầu 19/12/2026, cập
 - **Kế hoạch build-30:** mục 38 (Sơn 22/12 16:14 bảo nghiên cứu dần). Phần A đã viết; phần B chờ Sơn chọn, chưa viết.
 - **Tạm dừng:** ý 7 "Xem gần đây" (Sơn 22/12 16:11: "tạm dừng để đó"), chưa viết gì.
 - **Chờ Sơn chọn (mục 35):** ý 4 chỉ theo chương, ý 5 để sau (mục 35).
-- **Chờ Sơn thử:** Hy-MT3 mở lần hai trên RTX 2060 (mục 28a); phim HDR có bị nhạt màu không (mục 35).
+- **Sơn chưa thử bản nào từ sau build-24, bắt đầu thử từ build-29** (22/12 16:23). Đã nhờ thử: Hy-MT3 trên RTX 2060 (mở lần đầu / lần hai, giây/câu, tua xa), 4K + phụ đề AI, hộp Kiểu chữ, ảnh xem trước trên phim NAS, PikPak, nhớ chỗ xem dở khi tắt ngang, phim HDR có nhạt màu không, còn tiến trình sót không.
 - build-25 (mục 28: bộ nhớ đệm CUDA 4 GB cho Hy-MT3, báo "đang mở"). Workflow tự xoá build-23.
 - Bản trước: build-24 (mục 26: sherpa-dml vá đúng chỗ, nghe mặc định CPU, Job Object dọn tiến trình) và build-23 (mục 25: đo tốc độ tiến trình riêng, chọn thư mục mô hình…). Sơn đã thử build-24: card nghe đúng RTX 2060 nhưng CPU vẫn nhanh hơn; SenseVoice, Zipformer, Moonshine văng trên DirectML (tự về CPU) → nghe tiếng để CPU (mục 27).
 - **GitHub Releases của repo:** `build-29`, `build-27`, `build-26`, `test-win` (ảnh và kết quả bộ thử, ghi đè mỗi lần) (workflow giữ 3 bản `build-*` mới nhất, tự xoá bản cũ), `sherpa-dml-v2.0.4` (sherpa-onnx DirectML, **vá lần 3**, run 50845214646, 17,7 MB), `ffmpeg-win` (ffmpeg rút gọn, 5,7 MB). Hai release sau không bị tự xoá.
