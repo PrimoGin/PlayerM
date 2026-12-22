@@ -838,3 +838,4 @@ Card giải mã là Intel Iris Xe (Video Decode ~13 %). Chưa đo với phim th�
 - Bớt một lần chép khung: chép thẳng vào bộ nhớ của Skia (`peekPixels().addr`).
 - **Chưa:** biên dịch với Compose, chạy trên Windows, xem màu / HDR. Bước sau nếu vẫn nặng: xin NV12 / P010 rồi đổi màu bằng shader Skia (CPU còn 4–5 %).
 - Intel 3D trên 90 % vẫn chưa rõ: màn hình 3840×1600 143 Hz chạy bằng Intel.
+- **Máy Sơn gần như chắc là NUC11PHKi7C** (i7-1165G7 + RTX 2060 6 GB, có NucSoftwareStudioService; chưa xác nhận): theo trang hỗ trợ ASUS và bài thử của NUC Blog, HDMI và mini DisplayPort phía sau nối RTX 2060, hai cổng Thunderbolt (USB-C) nối Intel. Màn hình đang chạy bằng Intel → chắc đang cắm USB-C. Đã chỉ Sơn chuyển sang mini DisplayPort.
