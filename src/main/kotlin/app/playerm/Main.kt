@@ -204,7 +204,7 @@ fun main(args: Array<String>) {
                         // Windows không cho chương trình nền tự lên trước: bật "luôn nằm trên" một nhịp rồi trả lại
                         window.isAlwaysOnTop = true
                         window.toFront()
-                        window.requestFocus()
+                        focusInside(window)
                         window.isAlwaysOnTop = app.onTop
                         actions.openPaths(fs)
                     }
@@ -278,7 +278,7 @@ fun main(args: Array<String>) {
                 LaunchedEffect(app.focusSearch) {
                     if (app.focusSearch > 0) {
                         window.toFront()
-                        window.requestFocus()
+                        focusInside(window)
                     }
                 }
                 LaunchedEffect(showList) {
@@ -346,7 +346,7 @@ fun main(args: Array<String>) {
                 LaunchedEffect(window) {
                     FileDrop.install(window) { actions.openPaths(it) }
                     window.toFront()
-                    window.requestFocus()
+                    focusInside(window)
                 }
                 MaterialTheme(colors = PlayerMColors) {
                     CompositionLocalProvider(LocalMenu provides fsMenu) {
@@ -580,6 +580,18 @@ private const val ABOUT =
         "Dữ liệu và cài đặt lưu ở %LOCALAPPDATA%\\PlayerM, hoặc thư mục data cạnh PlayerM.exe khi bật portable (Cài đặt)."
 
 /** Phím tắt khi cửa sổ giao diện có tiêu điểm (bảng phím ở Shortcuts.kt). */
+/**
+ * Đưa bàn phím vào phần Compose vẽ của [w]. Gọi thẳng requestFocus() trên cửa sổ đang ở trước thì khung ngoài giữ bàn phím,
+ * Compose không nhận phím nào cho tới khi bấm chuột (thử trên Windows 22/12, HANDOFF mục 37).
+ */
+private fun focusInside(w: java.awt.Window) {
+    fun find(c: java.awt.Component): java.awt.Component? {
+        if (c !== w && c.isShowing && c.isFocusable && c.keyListeners.isNotEmpty()) return c
+        return (c as? java.awt.Container)?.components?.firstNotNullOfOrNull { find(it) }
+    }
+    SwingUtilities.invokeLater { (find(w) ?: w.mostRecentFocusOwner ?: w).requestFocus() }
+}
+
 private fun handleKey(ev: KeyEvent, app: AppState, a: Actions, typingHere: Boolean): Boolean {
     if (ev.type != KeyEventType.KeyDown) return false
     return Shortcuts.handle(ev.key.nativeKeyCode, ev.isCtrlPressed, ev.isShiftPressed, ev.isAltPressed, app, a, typingHere)

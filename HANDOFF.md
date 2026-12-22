@@ -11,13 +11,13 @@ Tài liệu bàn giao cho phiên làm việc sau. Bắt đầu 19/12/2026, cập
 **Câu mở đầu Sơn dán vào chat mới:** "Anh đang làm app PlayerM cho Windows. Repo private PrimoGin/PlayerM, nhánh main. Em đọc HANDOFF.md (mục 0 trước) rồi làm tiếp với anh. Nhớ: viết tiếng Việt, bàn với anh trước, chỉ dựng bản khi anh nói build; commit chưa dựng thì thêm [skip ci]. Mã lõi lấy từ repo PrimoGin/readerPM nhánh claude/project-thread-4u05yu." Nếu chat không đọc được repo thì Sơn tải `HANDOFF.md` lên chat.
 
 ### 0a. Đang ở đâu
-- **Bản mới nhất: build-27** (22/12/2026, run 50980030748, commit eb4848f). Gồm mục 32 (14 lỗi rà + lỗi mất file) và mục 34 (SubAI mượt hơn). Đã chạy thử tự động trên Windows của GitHub: 19/26 mục đạt, xem mục 36. **Sơn thử bản này, đừng thử build-26.**
-- **Chưa dựng, chờ Sơn nói "build":** mục 36 — việc 1–4 của mục 35 (phim 4K nhẹ hơn, ảnh xem trước, danh sách câu, kiểu chữ) và các lỗi bộ thử tìm ra. Commit 53052f6.
-- **Lượt dựng số 28 bị huỷ** (run 50982434880): Claude bấm nhầm khi Sơn chưa duyệt, huỷ giữa chừng, không ra release. Bản kế sẽ mang số **build-29**.
+- **Bản mới nhất: build-29** (22/12/2026 15:1x giờ VN, run 51008063823, commit 7fff642). Gồm mục 32, 34 và 36 (phim 4K, ảnh xem trước, danh sách câu, kiểu chữ, sửa toàn màn hình). Đã thử tự động trên Windows, kết quả ở mục 37. **Sơn thử bản này.** Không có build-28 (lượt dựng bị huỷ).
+- **Chưa dựng, chờ Sơn nói "build":** mục 37b (Space sau khi mở từ Windows, ô Tìm nhanh, mất lô dịch khi bị ngắt, thanh điều khiển khi rất hẹp).
+- **Chờ Sơn chọn:** ý 7 "Xem gần đây" (em đề nghị làm trước), ý 4 chỉ theo chương, ý 5 để sau (mục 35).
 - **Chờ Sơn thử:** Hy-MT3 mở lần hai trên RTX 2060 (mục 28a); phim HDR có bị nhạt màu không (mục 35).
 - build-25 (mục 28: bộ nhớ đệm CUDA 4 GB cho Hy-MT3, báo "đang mở"). Workflow tự xoá build-23.
 - Bản trước: build-24 (mục 26: sherpa-dml vá đúng chỗ, nghe mặc định CPU, Job Object dọn tiến trình) và build-23 (mục 25: đo tốc độ tiến trình riêng, chọn thư mục mô hình…). Sơn đã thử build-24: card nghe đúng RTX 2060 nhưng CPU vẫn nhanh hơn; SenseVoice, Zipformer, Moonshine văng trên DirectML (tự về CPU) → nghe tiếng để CPU (mục 27).
-- **GitHub Releases của repo:** `build-27`, `build-26`, `build-25`, `test-win` (ảnh và kết quả bộ thử, ghi đè mỗi lần) (workflow giữ 3 bản `build-*` mới nhất, tự xoá bản cũ), `sherpa-dml-v2.0.4` (sherpa-onnx DirectML, **vá lần 3**, run 50845214646, 17,7 MB), `ffmpeg-win` (ffmpeg rút gọn, 5,7 MB). Hai release sau không bị tự xoá.
+- **GitHub Releases của repo:** `build-29`, `build-27`, `build-26`, `test-win` (ảnh và kết quả bộ thử, ghi đè mỗi lần) (workflow giữ 3 bản `build-*` mới nhất, tự xoá bản cũ), `sherpa-dml-v2.0.4` (sherpa-onnx DirectML, **vá lần 3**, run 50845214646, 17,7 MB), `ffmpeg-win` (ffmpeg rút gọn, 5,7 MB). Hai release sau không bị tự xoá.
 
 ### 0b. Cách dựng (chỉ khi Sơn nói "build")
 - Workflow chỉ chạy khi bấm tay (workflow_dispatch), push không tự dựng. Trên GitHub: tab **Actions** → chọn workflow → **Run workflow** (nhánh main). Claude chat không có quyền chạy thì Sơn bấm; phiên có `gh` thì `gh api -X POST repos/PrimoGin/PlayerM/actions/workflows/<tệp>/dispatches -f ref=main`.
@@ -682,7 +682,7 @@ Công cụ thử (không nằm trong repo): kotlinc 2.0.21 từ GitHub để b�
 7. **Mục "Xem gần đây"** (mpv memo): đã lưu chỗ xem dở nhưng chưa có danh sách.
 Phim HDR: chưa biết cách vẽ mặc định có bị nhạt màu không; MPC-HC có chuyển HDR → SDR. Nhờ Sơn thử một phim HDR rồi tính.
 
-## 36. 22/12/2026 12:20 — Thử build-27 trên Windows; phim 4K, ảnh xem trước, danh sách câu, kiểu chữ — CHƯA DỰNG
+## 36. 22/12/2026 12:20 — Thử build-27 trên Windows; phim 4K, ảnh xem trước, danh sách câu, kiểu chữ — ĐÃ DỰNG build-29, thử ở mục 37
 
 Sơn: "em build thử phần đã sửa và tự chạy test, xong rồi làm tiếp 1 đến 4".
 
@@ -711,3 +711,21 @@ Sơn: "em build thử phần đã sửa và tự chạy test, xong rồi làm ti
 - Đã: mã Java biên dịch được; cú pháp Kotlin so với bản trước chỉ thêm lỗi thiếu thư viện Compose; phép tính cỡ khung; tách ảnh từ file 4K 133–196 ms (Linux).
 - **Chưa:** chưa dựng, nên cả 36b và 36c chưa chạy lần nào trên Windows. Bộ thử đã thêm bước cho các phần này, cũng chưa chạy.
 - Còn xem: `PlayerM.exe` cũng hiện ưu tiên BELOW_NORMAL trong lần thử, chưa rõ do máy GitHub hay do app.
+
+## 37. 22/12/2026 15:12 — Dựng build-29, thử trên Windows, sửa tiếp — PHẦN SỬA CHƯA DỰNG
+
+### 37a. Kết quả thử build-29 (Sơn: "dựng build-29"; run thử 51008717634 và 51011705703)
+- **Đạt:** toàn màn hình không còn mất cửa sổ, hộp thoại nằm trên, kéo thả trong toàn màn hình; phim hết bấm Space phát lại; ảnh xem trước thanh tua; danh sách câu, bấm câu để tua; Alt+PgUp, Alt+↑ được lưu; Hy-MT3 dịch 32/36 câu và hiện lên hình; portable; đóng app không sót tiến trình.
+- **Phim 4K:** CPU 184% → 77–125% một nhân (hai lần đo), RAM 1023 → 688–778 MB. Máy thử 2 nhân, không card.
+- **Không đạt, lỗi của app:** Space ngay sau khi mở phim từ Windows; ô Tìm nhanh (Ctrl+K) để phím lọt ra ngoài (Enter thành toàn màn hình, chữ thành phím tắt). Ở lần thử đầu, một lô Hy-MT3 dịch xong mà mất hết.
+- **Chưa thử được:** hộp Kiểu chữ, nhớ chỗ xem dở khi tắt ngang, đóng rồi mở lại (lần hai; lần đầu đạt): kẹt theo lỗi ô Tìm nhanh.
+- Lần thử đầu, khi vừa phát vừa chạy AI hình bị xám / nhoè vài giây; lần hai các ảnh đã xem không thấy. Đoán là CPU 2 nhân quá tải, VLC bỏ khung. Theo dõi trên máy Sơn.
+
+### 37b. Đã sửa, chưa dựng
+1. `HyMt.one`: bản dịch có dòng trống là mô hình dịch cả câu hướng dẫn (hay gặp khi câu đầu là "Please…"), chỉ lấy đoạn cuối. Dựng lại được ở máy Claude với đúng câu đó.
+2. `Net.Stopped.done`: bị ngắt lúc dịch lại câu hỏng thì vẫn giữ các câu tốt của lô.
+3. `Shortcuts.handle`: ô Tìm nhanh đang mở thì coi như đang gõ chữ.
+4. `Main.kt focusInside`: đưa bàn phím vào phần Compose thay vì khung cửa sổ. Nguyên nhân là suy đoán (cửa sổ đã ở trước mà phím không ăn), bản kế mới biết chắc.
+5. Thanh điều khiển dưới 460 px (cửa sổ nhỏ, mở cả hai danh sách): chỉ còn nút phát, CC, AI, Câu, ☰, ⛶.
+
+Đã kiểm: Java biên dịch được, `one` chạy đúng với câu mẫu, cú pháp Kotlin. Chưa chạy trên Windows.

@@ -183,7 +183,7 @@ def t_look():
     if w:
         h, _, l, t, r, b = w[0]; pyautogui.moveTo(l + 200, t + 210); pyautogui.dragTo(l + 330, t + 210, .5, button="left"); pyautogui.click(l + 181, t + 330); time.sleep(.6); shot("kieu-chu-da-doi"); key("esc")
     a0 = settings().get("subStyle"); key("alt", "pageup"); key("alt", "up"); a1 = settings().get("subStyle"); ok("đổi kiểu chữ và phím Alt+PgUp, Alt+↑ được lưu", bool(a1) and a0 != a1, f"{a0} → {a1}")
-step("kiểu chữ", t_look)
+step("kiểu chữ", t_look); key("esc"); key("esc")
 
 def t_resume():
     subprocess.Popen([EXE, A], cwd=APP); time.sleep(6); place(); click(.65, .4); time.sleep(.6); key("backspace"); time.sleep(45); shot("truoc-khi-tat-ngang"); kill(); r = settings().get("resume", {})
