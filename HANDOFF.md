@@ -791,4 +791,5 @@ Sơn: "uh em viết code sẵn đi, chưa dựng, để a test rồi có gì a l
 - Log: mở phim 22:31:10, Haas-ja sẵn sàng sau 75 giây (lần trước 10 giây); CUDA quá hạn chờ 3 phút lúc 22:34:21 ("mở quá lâu"), cuda-cache không thêm file nào; Vulkan mở 76 giây (lần trước 15 giây), dịch 2,7–7,9 token/giây. Task Manager: Intel Iris Xe 97 %, RTX 2060 0 %.
 - Chưa biết cái gì chiếm máy (chưa có ảnh CPU). Đã loại: ảnh nhỏ thư viện (xong từ 22:31), giao diện không có hình động chạy mãi lúc phát phim. Nghi: giải mã / vẽ phim trên Intel, cộng việc SubAI và llama-server chạy ưu tiên thấp (từ build-27) nên bị đói CPU khi máy đầy. Có bằng chứng rồi mới sửa ưu tiên.
 - Đã nhờ Sơn: ảnh Task Manager xếp theo CPU, và chạy `llama-bench` bản CUDA lúc PlayerM đóng (nạp đầy cuda-cache, đo tốc độ RTX 2060).
-
+- **22:43 `llama-bench` CUDA lúc PlayerM đóng:** RTX 2060 đọc 1704 token/giây, viết 98 (±29); cuda-cache từ 5 lên 13 file. Card và gói CUDA tốt. Còn chờ Sơn mở lại PlayerM xem có lên CUDA không.
+- Máy Sơn là **PC**, phim lúc bị chậm là **4K**. PlayerM không chọn card để vẽ (`skiko.gpu.priority` chưa đặt), nên có thể đang vẽ bằng Intel: nghi giải mã 4K + thu nhỏ khung trên CPU + vẽ trên Intel. Chưa có bằng chứng, chờ ảnh Task Manager. Thử không cần dựng: Windows > Cài đặt > Màn hình > Đồ hoạ > PlayerM.exe > Hiệu suất cao.
