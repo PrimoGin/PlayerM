@@ -1,0 +1,69 @@
+name: Thử PlayerM trên Windows
+
+# Chạy tay sau khi build: tải bản build-N, chạy app thật trên máy Windows của GitHub, bấm phím / chuột / kéo thả, chụp
+# màn hình. Kết quả đăng ở release "test-win" (ghi đè mỗi lần). Máy này không có card đồ hoạ.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Bản cần thử (build-N)"
+        required: true
+      ai:
+        description: "Thử cả phụ đề AI (tải ~1,6 GB mô hình)"
+        default: "1"
+
+permissions:
+  contents: write
+
+env:
+  PYTHONIOENCODING: utf-8
+  PYTHONUTF8: "1"
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tải bản dựng và công cụ
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "${{ inputs.tag }}" --repo "$GITHUB_REPOSITORY" -p PlayerM-portable.zip
+          7z x PlayerM-portable.zip > /dev/null
+          pip install pyautogui psutil pywin32 pillow > /dev/null
+          curl -sL -o ff.zip https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip
+          7z e ff.zip -off "*/bin/ffmpeg.exe" -r > /dev/null
+      - name: Làm phim thử (có tiếng nói tiếng Anh)
+        shell: pwsh
+        run: |
+          mkdir vid | Out-Null
+          Add-Type -AssemblyName System.Speech
+          $s = New-Object System.Speech.Synthesis.SpeechSynthesizer
+          $s.SetOutputToWaveFile("$pwd\noi.wav")
+          $t = "Good morning, everyone. The ship will arrive at the port tonight.", "We need two more trucks before midnight.", "Please call your brother and tell him the truth.", "I have never seen such a beautiful place.", "Do you remember what happened last summer?", "Nobody knows where the money is.", "Close the door and sit down, please.", "She said that she would come back tomorrow.", "The weather is getting worse, so we should leave now.", "Thank you very much for your help."
+          foreach ($r in 1..3) { foreach ($x in $t) { $s.Speak($x); $p = New-Object System.Speech.Synthesis.PromptBuilder; $p.AppendBreak([TimeSpan]::FromSeconds(1.2)); $s.Speak($p) } }
+          $s.Dispose()
+          $v = "drawtext=fontfile='C\:/Windows/Fonts/arial.ttf':text='%{pts\:hms}':fontsize=h/8:fontcolor=white:x=(w-tw)/2:y=h/3"
+          ff/ffmpeg -v error -y -f lavfi -i testsrc2=s=1280x720:r=30 -i noi.wav -shortest -vf $v -c:v libx264 -preset veryfast -c:a aac vid/phim-a.mp4
+          ff/ffmpeg -v error -y -f lavfi -i testsrc2=s=1280x720:r=30 -f lavfi -i sine=300 -t 90 -vf "hue=h=90,$v" -c:v libx264 -preset veryfast -c:a aac vid/phim-b.mp4
+          ff/ffmpeg -v error -y -f lavfi -i testsrc2=s=1280x720:r=30 -f lavfi -i sine=300 -t 7 -vf $v -c:v libx264 -preset veryfast -c:a aac vid/ngan.mp4
+          ff/ffmpeg -v error -y -f lavfi -i testsrc2=s=3840x2160:r=30 -f lavfi -i sine=300 -t 30 -vf $v -c:v libx264 -preset ultrafast -c:a aac vid/phim-4k.mp4
+          dir vid
+      - name: Tải mô hình qua SubAI (SenseVoice, Hy-MT3)
+        if: ${{ inputs.ai == '1' }}
+        shell: bash
+        run: python tools/wintest/models.py PlayerM sensevoice silero-vad hy-mt3
+      - name: Chạy thử
+        shell: bash
+        run: python tools/wintest/test.py PlayerM ${{ inputs.ai == '1' && 'ai' || '' }}
+      - name: Đăng kết quả
+        if: always()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          7z a ket-qua.zip out > /dev/null
+          gh release delete test-win --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes 2>/dev/null || true
+          gh release create test-win --repo "$GITHUB_REPOSITORY" --title "Kết quả thử ${{ inputs.tag }}" --notes "Ảnh chụp và kết quả thử tự động." --prerelease ket-qua.zip

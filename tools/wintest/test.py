@@ -1,0 +1,209 @@
+"""Chạy PlayerM thật trên máy Windows của GitHub: bấm phím, bấm chuột, kéo thả, chụp màn hình (HANDOFF mục 36)."""
+import json, os, shutil, subprocess, sys, time, traceback
+import psutil, pyautogui, win32con, win32gui, win32process
+pyautogui.FAILSAFE = False
+pyautogui.PAUSE = 0.15
+APP = os.path.abspath(sys.argv[1]); EXE = os.path.join(APP, "PlayerM.exe")
+VID = os.path.abspath("vid"); OUT = os.path.abspath("out"); os.makedirs(OUT, exist_ok=True)
+DATA = os.path.join(os.environ["LOCALAPPDATA"], "PlayerM")
+HERE = os.path.dirname(os.path.abspath(__file__))
+WITH_AI = "ai" in sys.argv[2:]
+results = []
+n = 0
+
+def ok(name, good, note=""):
+    results.append((name, good, note)); print(("ĐẠT  " if good else "HỎNG ") + name + ("  · " + str(note) if note != "" else ""), flush=True)
+
+def shot(name):
+    global n; n += 1
+    im = pyautogui.screenshot(); im.save(os.path.join(OUT, f"{n:02d}-{name}.png")); return im
+
+def procs():
+    return [p for p in psutil.process_iter(["name", "pid"]) if (p.info["name"] or "").lower() == "playerm.exe"]
+
+def wins(title=None):
+    pids = {p.info["pid"] for p in procs()}; for_ = []
+    def cb(h, _):
+        if win32gui.IsWindowVisible(h) and win32process.GetWindowThreadProcessId(h)[1] in pids:
+            t = win32gui.GetWindowText(h); l, tt, r, b = win32gui.GetWindowRect(h)
+            if r - l > 60 and b - tt > 60: for_.append((h, t, l, tt, r, b))
+    win32gui.EnumWindows(cb, None)
+    return [w for w in for_ if title is None or title in w[1]]
+
+def main_win(): 
+    w = [w for w in wins() if w[1].startswith("PlayerM")]
+    return w[0] if w else None
+
+def wait(f, t=20):
+    e = time.time() + t
+    while time.time() < e:
+        r = f()
+        if r: return r
+        time.sleep(.25)
+    return f()
+
+def click(fx, fy, button="left"):
+    h, _, l, t, r, b = main_win(); pyautogui.click(int(l + (r - l) * fx), int(t + (b - t) * fy), button=button)
+
+def key(*k): pyautogui.hotkey(*k) if len(k) > 1 else pyautogui.press(k[0]); time.sleep(.5)
+
+def settings():
+    try: return json.load(open(os.path.join(DATA, "settings.json"), encoding="utf-8"))
+    except Exception: return {}
+
+def region():
+    """Phần hình video (giữa khung), để so phim đang chạy hay đứng."""
+    h, _, l, t, r, b = main_win(); w = r - l; hh = b - t
+    return pyautogui.screenshot(region=(int(l + w * .45), int(t + hh * .3), int(w * .4), int(hh * .25))).convert("L").resize((80, 40))
+
+def moving():
+    a = region(); time.sleep(.9); c = region()
+    d = sum(abs(x - y) for x, y in zip(a.tobytes(), c.tobytes())) / 3200
+    return d > .6, round(d, 2)
+
+def start(*args):
+    subprocess.Popen([EXE, *args], cwd=APP); r = wait(main_win, 40); time.sleep(3); return r
+
+def step(name, f):
+    try: f()
+    except Exception as e:
+        ok(name, False, "lỗi khi thử: " + repr(e)); traceback.print_exc(); shot("loi-" + name.replace(" ", "-")[:30])
+
+def kill():
+    for p in procs():
+        try: p.kill()
+        except Exception: pass
+    time.sleep(2)
+
+A, B = os.path.join(VID, "phim-a.mp4"), os.path.join(VID, "phim-b.mp4")
+os.makedirs(DATA, exist_ok=True)
+json.dump({"folders": [VID], "volume": 30}, open(os.path.join(DATA, "settings.json"), "w", encoding="utf-8"))
+
+def t_open():
+    t0 = time.time(); w = start(); ok("mở app", bool(w), f"{time.time() - t0 - 3:.1f} giây, cửa sổ {w and w[2:]}"); shot("mo-app")
+step("mở app", t_open)
+for w in [main_win()]:
+    if w: win32gui.MoveWindow(w[0], 0, 0, 1010, 720, True); time.sleep(1.5)
+
+def t_second():
+    subprocess.Popen([EXE, A], cwd=APP); time.sleep(9)
+    k = [x for x in wins() if x[1].startswith("PlayerM")]
+    ok("mở file khi app đang mở: vẫn một cửa sổ", len(k) == 1 and len(procs()) <= 2, f"{len(k)} cửa sổ, {len(procs())} tiến trình")
+    ok("phim được phát trong cửa sổ đó", "phim-a" in k[0][1] and moving()[0], k[0][1]); shot("mo-bang-playerm")
+step("mở bằng PlayerM", t_second)
+
+def t_space():
+    key("space"); time.sleep(.8); m = moving(); key("space"); time.sleep(.8); m2 = moving()
+    ok("Space dừng / phát", not m[0] and m2[0], f"dừng {m[1]}, phát {m2[1]}")
+step("Space", t_space)
+
+def t_find():
+    key("ctrl", "f"); pyautogui.write("phim", interval=.05); time.sleep(.5); shot("ctrl-f")
+    click(.65, .4); time.sleep(1.2); m0 = moving()[0]; key("space"); time.sleep(.8); m = moving()
+    ok("gõ ô tìm, bấm lên video, Space vẫn dừng phim", m0 != m[0], f"trước {m0}, sau {m}"); shot("sau-space")
+    if not m[0]: key("space")
+    key("tab"); key("tab"); time.sleep(.8); m0 = moving()[0]; key("space"); time.sleep(.8); m1 = moving()[0]
+    ok("ẩn / hiện danh sách không giành con trỏ", m0 != m1)
+    if not m1: key("space")
+step("Ctrl+F", t_find)
+
+def dialogs(): return [w for w in wins() if not w[1].startswith("PlayerM")]
+
+def t_dialog():
+    key("ctrl", "t"); key("f5"); w = wait(lambda: wins("Cài đặt"), 8); time.sleep(1); shot("cai-dat-luon-nam-tren")
+    good = False
+    if w:
+        h, _, l, t, r, b = w[0]; top = win32gui.GetAncestor(win32gui.WindowFromPoint(((l + r) // 2, (t + b) // 2)), win32con.GA_ROOT); good = top == h
+    ok("hộp Cài đặt nằm trên khi 'luôn nằm trên'", good, w and w[0][2:]); key("esc"); time.sleep(.6)
+    ok("Esc đóng hộp thoại", not wins("Cài đặt")); click(.65, .4); key("ctrl", "t")
+step("hộp thoại", t_dialog)
+
+def t_picker():
+    key("f3"); w = wait(lambda: wins("Mở video"), 8); time.sleep(1.2); shot("hop-chon-file"); ok("hộp chọn file hiện", bool(w))
+    if w:
+        h, _, l, t, r, b = w[0]; pyautogui.click(l + 200, t + 75); key("ctrl", "a"); pyautogui.write(B, interval=.01); key("enter"); time.sleep(5)
+        ok("gõ đường dẫn + Enter thì phát", "phim-b" in main_win()[1], main_win()[1])
+step("hộp chọn file", t_picker)
+
+def t_jump():
+    click(.65, .4); time.sleep(.6); key("g"); w = wait(lambda: wins("Tới thời điểm"), 8); time.sleep(.6)
+    pyautogui.write("0:20", interval=.05); time.sleep(.2); shot("toi-thoi-diem"); key("enter"); time.sleep(1.5)
+    ok("G: gõ giờ + Enter", bool(w) and not wins("Tới thời điểm")); shot("sau-khi-toi-0-20")
+step("G", t_jump)
+
+def t_menu():
+    click(.55, .35, "right"); time.sleep(1); shot("menu-1"); click(.93, .55, "right"); time.sleep(1); shot("menu-2-cho-khac"); key("esc")
+step("menu", t_menu)
+
+def drag(to_x, to_y, name):
+    keep = os.path.join(VID, "keo.mp4"); shutil.copy(A, keep); res = os.path.join(OUT, name + ".txt")
+    p = subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-STA", "-File", os.path.join(HERE, "dragsrc.ps1"), "-File", keep, "-Out", res, "-X", "700", "-Y", "620"])
+    time.sleep(6); pyautogui.moveTo(760, 650); pyautogui.mouseDown(); time.sleep(.4)
+    for i in range(1, 16): pyautogui.moveTo(760 + (to_x - 760) * i // 15, 650 + (to_y - 650) * i // 15); time.sleep(.06)
+    time.sleep(.8); shot(name + "-dang-keo"); pyautogui.mouseUp(); time.sleep(6)
+    eff = open(res).read().strip() if os.path.exists(res) else "(chưa thả)"; p.kill()
+    ws = " | ".join(w[1] for w in wins()); shot(name + "-da-tha")
+    ok(name + ": nhận file và phát", "keo" in ws, ws); ok(name + ": chỉ chép, file gốc còn", eff == "Copy" and os.path.exists(keep), eff)
+step("kéo thả", lambda: drag(600, 250, "keo-tha"))
+
+def t_full():
+    click(.65, .4); time.sleep(.5); key("enter"); time.sleep(2.5); shot("toan-man-hinh")
+    big = [w for w in wins() if w[4] - w[2] >= pyautogui.size()[0] - 2 and w[5] - w[3] >= pyautogui.size()[1] - 2]; ok("Enter: toàn màn hình", bool(big), pyautogui.size())
+    drag(500, 300, "keo-tha-toan-man-hinh"); key("f5"); time.sleep(1.5); shot("cai-dat-toan-man-hinh"); w = wins("Cài đặt")
+    good = False
+    if w:
+        h, _, l, t, r, b = w[0]; good = win32gui.GetAncestor(win32gui.WindowFromPoint(((l + r) // 2, (t + b) // 2)), win32con.GA_ROOT) == h
+    ok("hộp thoại nằm trên toàn màn hình", good); key("esc"); time.sleep(.5); key("esc"); time.sleep(1.5); shot("thoat-toan-man-hinh")
+step("toàn màn hình", t_full)
+
+def t_end():
+    subprocess.Popen([EXE, os.path.join(VID, "ngan.mp4")], cwd=APP); time.sleep(4); click(.65, .4); time.sleep(9); a = moving(); key("space"); time.sleep(2); b = moving()
+    ok("phim hết, Space phát lại", not a[0] and b[0], f"hết {a}, phát lại {b}"); shot("phat-lai")
+step("phát lại", t_end)
+
+def t_resume():
+    subprocess.Popen([EXE, A], cwd=APP); time.sleep(55); kill(); r = settings().get("resume", {})
+    ok("tắt ngang vẫn nhớ chỗ xem dở", any("phim-a" in k and v > 15000 for k, v in r.items()), r)
+step("tắt ngang", t_resume)
+
+def t_reopen():
+    start(); w = main_win(); win32gui.PostMessage(w[0], win32con.WM_CLOSE, 0, 0); time.sleep(.15); subprocess.Popen([EXE], cwd=APP); time.sleep(14)
+    ok("đóng rồi mở lại ngay vẫn hiện", bool(main_win()), f"{len(procs())} tiến trình"); shot("mo-lai-ngay")
+step("mở lại ngay", t_reopen)
+
+def cpu(path, sec=12):
+    subprocess.Popen([EXE, path], cwd=APP); time.sleep(8); p = max(procs(), key=lambda x: x.memory_info().rss); t0 = p.cpu_times(); w0 = time.time(); time.sleep(sec); t1 = p.cpu_times()
+    return round(100 * ((t1.user + t1.system) - (t0.user + t0.system)) / (time.time() - w0)), round(p.memory_info().rss / 1e6)
+def t_4k():
+    for f in ["phim-a.mp4", "phim-4k.mp4"]:
+        c, m = cpu(os.path.join(VID, f)); ok("tải CPU " + f, True, f"{c}% của một nhân, RAM {m} MB, máy {psutil.cpu_count()} nhân"); shot("cpu-" + f)
+step("4K", t_4k)
+
+def t_ai():
+    s = settings(); s.update({"aiMode": "hear", "aiAsr": "sensevoice", "aiTarget": "vi", "aiTranslator": "hy-mt3", "aiGpuCard": "cpu", "aiAsrCard": "0", "aiDenoise": "0"})
+    kill(); json.dump(s, open(os.path.join(DATA, "settings.json"), "w", encoding="utf-8")); start(A); time.sleep(4); click(.65, .4); key("alt", "i")
+    seen = time.time()
+    for i in range(6): time.sleep(8); shot(f"phu-de-ai-{8 * (i + 1)}s")
+    pr = {q.info["name"]: q.nice() for q in psutil.process_iter(["name"]) if (q.info["name"] or "").lower() in ("javaw.exe", "java.exe", "llama-server.exe", "ffmpeg.exe", "playerm.exe")}
+    ok("SubAI chạy ưu tiên thấp", any(k.lower().startswith("java") and v == psutil.BELOW_NORMAL_PRIORITY_CLASS for k, v in pr.items()), {k: str(v) for k, v in pr.items()})
+    c = [f for f in os.listdir(os.path.join(DATA, "cache"))] if os.path.isdir(os.path.join(DATA, "cache")) else []
+    w = main_win(); win32gui.PostMessage(w[0], win32con.WM_CLOSE, 0, 0); time.sleep(8)
+    left = [q.info["name"] for q in psutil.process_iter(["name"]) if (q.info["name"] or "").lower() in ("javaw.exe", "llama-server.exe", "playerm.exe")]
+    ok("đóng app không sót tiến trình", not left, left)
+    lines = []
+    for f in os.listdir(os.path.join(DATA, "cache")): lines += json.load(open(os.path.join(DATA, "cache", f), encoding="utf-8")).get("lines", [])
+    ok("có câu nghe được và câu dịch", any(l.get("vi") for l in lines), f"{len(lines)} câu, {sum(1 for l in lines if l.get('vi'))} đã dịch; vd. {[(l['t'], l.get('vi')) for l in lines[:3]]}")
+if WITH_AI: step("phụ đề AI", t_ai)
+
+def t_portable():
+    kill(); d = os.path.join(APP, "data"); os.makedirs(d, exist_ok=True); open(os.path.join(d, "import-from.txt"), "w").write(DATA)
+    start(A); time.sleep(3); ok("portable: chép cài đặt và phát được", os.path.isfile(os.path.join(d, "settings.json")) and not os.path.exists(os.path.join(d, "import-from.txt")) and "phim-a" in main_win()[1], os.listdir(d)); shot("portable")
+step("portable", t_portable)
+kill()
+for f in ("subai.log", "llama-server.log"):
+    for base in (DATA, os.path.join(APP, "data")):
+        p = os.path.join(base, f)
+        if os.path.isfile(p): shutil.copy(p, os.path.join(OUT, f))
+bad = [r for r in results if not r[1]]
+open(os.path.join(OUT, "ket-qua.txt"), "w", encoding="utf-8").write("\n".join(("ĐẠT  " if g else "HỎNG ") + a + "  · " + str(c) for a, g, c in results))
+print(f"\n{len(results) - len(bad)}/{len(results)} đạt")
