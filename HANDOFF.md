@@ -12,7 +12,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Bắt đầu 19/12/2026, cập
 
 ### 0a. Đang ở đâu
 - **Bản mới nhất: build-29** (22/12/2026 15:1x giờ VN, run 51008063823, commit 7fff642). Gồm mục 32, 34 và 36 (phim 4K, ảnh xem trước, danh sách câu, kiểu chữ, sửa toàn màn hình). Đã thử tự động trên Windows, kết quả ở mục 37. **Sơn thử bản này.** Không có build-28 (lượt dựng bị huỷ).
-- **Chưa dựng, chờ Sơn nói "build":** mục 40 (giữ màn hình sáng, Home / End / R theo câu, lăn chuột trên thanh tua, bảng tên riêng) và mục 37b (Space sau khi mở từ Windows, ô Tìm nhanh, mất lô dịch khi bị ngắt, thanh điều khiển khi rất hẹp).
+- **Chưa dựng, chờ Sơn nói "build":** mục 41 (Hy-MT3 tụt về Vulkan khi đổi phim lúc đang mở CUDA), mục 40 (giữ màn hình sáng, Home / End / R theo câu, lăn chuột trên thanh tua, bảng tên riêng) và mục 37b (Space sau khi mở từ Windows, ô Tìm nhanh, mất lô dịch khi bị ngắt, thanh điều khiển khi rất hẹp).
 - **Build-30:** Sơn chốt 22/12 16:39: viết sẵn, **chưa dựng**, đợi Sơn thử build-29 rồi gom thêm. Đã viết hết (mục 37b, 40). Để build-31: vạch chương + nút Bỏ qua, lặp A–B, phụ đề có sẵn của YouTube (mục 38, 39).
 - **Tạm dừng:** ý 7 "Xem gần đây" (Sơn 22/12 16:11: "tạm dừng để đó"), chưa viết gì.
 - **Chờ Sơn chọn (mục 35):** ý 4 chỉ theo chương, ý 5 để sau (mục 35).
@@ -778,3 +778,11 @@ Sơn: "uh em viết code sẵn đi, chưa dựng, để a test rồi có gì a l
 - Nhảy câu / lặp câu: chạy mã trích từ `Actions.kt` với trình phát giả lập.
 - **Chưa:** Gemini, Groq, máy chủ AI với bảng tên (không có khoá ở đây); mọi phần giao diện Kotlin chưa biên dịch với Compose (mạng ở đây chặn kho Maven), nên lần dựng tới có thể lỗi biên dịch, đọc log rồi sửa.
 - Bộ thử `tools/wintest/test.py` đã thêm: `powercfg /requests` lúc phát / dừng, lăn chuột trên thanh tua, Home / End / R. Chưa chạy.
+
+## 41. 22/12/2026 22:30 — Sơn thử build-29: Hy-MT3 chạy Vulkan thay vì CUDA — ĐÃ SỬA, CHƯA DỰNG
+
+- **Log của Sơn:** 22:25:38 mở phim, bật Hy-MT3, bắt đầu mở CUDA; 22:26:45 đổi phim → "llama-server CUDA không chạy: Đã dừng" → 22:27:00 "sẵn sàng (Vulkan)". Gói llama-cuda có đủ, thấy card CUDA0. cuda-cache mới có 5 file (đang dịch mã lần đầu thì bị ngắt).
+- **Nguyên nhân:** `HyMt.ensureServer` coi việc phiên cũ bị đóng (đổi phim, đổi cài đặt phụ đề AI) là CUDA hỏng, thử tiếp Vulkan rồi giữ luôn cho tới khi llama-server tắt.
+- **Sửa:** bị ngắt vẫn mở cho xong, phiên mới chờ rồi dùng tiếp; chỉ bỏ khi phiên mới chọn kiểu chạy khác (`want`). Hạn chờ mở CUDA 3 → 6 phút (đã đo 2 phút 8 giây lần đầu).
+- **Đã thử trên Linux** với llama-server giả "CUDA" mở chậm: đổi phim lúc đang mở → phim sau chạy CUDA, chỉ mở một lần; đổi sang "Chỉ CPU" lúc đang mở → bỏ ngay. Chưa thử trên RTX 2060.
+- Cách tránh ở build-29: đóng PlayerM, mở lại một phim, bật Hy-MT3 rồi không đổi phim / cài đặt phụ đề AI tới khi có chữ Việt.

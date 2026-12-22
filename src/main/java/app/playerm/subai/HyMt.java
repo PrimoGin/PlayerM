@@ -118,9 +118,29 @@ public final class HyMt implements Mt {
 
     // ------------------------------------------------------------------ llama-server
 
+    private String key() { return model.getAbsolutePath() + "|" + gpuMode + "|" + gpuCard + "|" + (cudaDir != null); }
+
+    /** Kiểu chạy mà phiên mới nhất muốn: llama-server đang mở dở cho kiểu khác thì bỏ, không bắt phiên mới chờ. */
+    private static volatile String want = "";
+
+    /**
+     * Đổi phim giữa lúc đang mở thì vẫn mở cho xong để phim sau dùng tiếp (phiên mới chờ ở LOCK). Trước đây lần ngắt đó bị
+     * coi là "CUDA không chạy" nên cả buổi chạy bằng Vulkan (Sơn gặp 22/12, HANDOFF mục 41).
+     */
     private void ensureServer() throws IOException {
-        String key = model.getAbsolutePath() + "|" + gpuMode + "|" + gpuCard + "|" + (cudaDir != null);
-        if (proc != null && proc.isAlive() && modeKey.equals(key)) return;
+        boolean was = Thread.interrupted();
+        try {
+            was |= openServer();
+        } finally {
+            opening = "";
+            if (was || Thread.interrupted()) Thread.currentThread().interrupt();
+        }
+    }
+
+    /** true = luồng này bị ngắt trong lúc mở (nơi gọi tự dừng ở bước sau). */
+    private boolean openServer() throws IOException {
+        String key = key();
+        if (proc != null && proc.isAlive() && modeKey.equals(key)) return false;
         stopServer();
         if (!model.isFile()) throw new Fatal("chưa tải Hy-MT3");
         // thứ tự thử: CUDA (gói tải thêm) → Vulkan (đi kèm) → CPU
@@ -138,6 +158,7 @@ public final class HyMt implements Mt {
             if (cpu != null) tries.add(new Object[]{cpu, "CPU"});
         }
         IOException last = null;
+        boolean cut = false;
         for (Object[] t : tries) {
             File exe = (File) t[0];
             String kind = (String) t[1];
@@ -147,7 +168,7 @@ public final class HyMt implements Mt {
                     throw new IOException("auto".equals(gpuCard) ? "không thấy card đồ hoạ nào cho " + kind : kind + " không thấy card " + gpuCard);
                 opening = "CPU".equals(kind) ? "đang mở bằng CPU…"
                         : "đang mở trên card (" + kind + ")… lần đầu có thể mất vài phút";
-                start(exe, pick == null ? null : pick[0], kind);
+                cut |= start(exe, pick == null ? null : pick[0], kind, key);
                 String dev = "CPU".equals(kind) ? "" : gpuName(kind);
                 if (dev != null && pick != null) dev = pick[1];
                 if (!"CPU".equals(kind) && dev == null) throw new IOException("llama-server " + kind + " không đưa được mô hình lên card");
@@ -156,7 +177,11 @@ public final class HyMt implements Mt {
                 modeKey = key;
                 opening = "";
                 Log.i("Hy-MT3 chạy bằng " + device);
-                return;
+                return cut;
+            } catch (Net.Stopped e) {
+                Log.i("thôi mở llama-server " + kind + ": đã chọn kiểu chạy khác");
+                stopServer();
+                throw e;
             } catch (IOException e) {
                 last = e;
                 Log.w("llama-server " + kind + " không chạy: " + e.getMessage());
@@ -204,7 +229,8 @@ public final class HyMt implements Mt {
             Process p = new ProcessBuilder(exe.getAbsolutePath(), "--list-devices").directory(exe.getParentFile())
                     .redirectErrorStream(true).start();
             String txt = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-            p.waitFor(30, java.util.concurrent.TimeUnit.SECONDS);
+            try { p.waitFor(30, java.util.concurrent.TimeUnit.SECONDS); }
+            catch (InterruptedException e) { Thread.currentThread().interrupt(); } // đã đọc xong chữ, vẫn dùng được
             java.util.regex.Matcher m = java.util.regex.Pattern
                     .compile("(?m)^\\s*([A-Za-z]+\\d+):\\s*(.+?)\\s*\\((\\d+) MiB").matcher(txt);
             while (m.find()) out.add(new Dev(m.group(1), m.group(2).trim(), Long.parseLong(m.group(3))));
@@ -294,7 +320,8 @@ public final class HyMt implements Mt {
         return 2;
     }
 
-    private void start(File exe, String gpuDevice, String kind) throws IOException {
+    /** true = bị ngắt trong lúc chờ mở. */
+    private boolean start(File exe, String gpuDevice, String kind, String key) throws IOException {
         boolean useGpu = gpuDevice != null;
         int p;
         try (ServerSocket s = new ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress())) { p = s.getLocalPort(); }
@@ -325,8 +352,11 @@ public final class HyMt implements Mt {
         proc = pr;
         port = p;
         modelPath = model.getAbsolutePath();
-        long until = System.currentTimeMillis() + 180_000;
+        // CUDA lần đầu: driver dịch mã cho card, đã đo 2 phút 8 giây trên RTX 2060; để dư kẻo hụt mất
+        long until = System.currentTimeMillis() + ("CUDA".equals(kind) ? 360_000 : 180_000);
+        boolean cut = false;
         while (System.currentTimeMillis() < until) {
+            if (!key.equals(want)) throw new Net.Stopped();
             if (!pr.isAlive()) throw new IOException("llama-server dừng (mã " + pr.exitValue() + ", xem llama-server.log)");
             try {
                 HttpResponse<String> r = HTTP.send(HttpRequest.newBuilder(URI.create(base() + "/health"))
@@ -334,13 +364,13 @@ public final class HyMt implements Mt {
                 if (r.statusCode() == 200) {
                     Log.i("llama-server sẵn sàng (" + (useGpu ? kind + " " + gpuDevice : "CPU") + ", cổng " + p + ")");
                     watchIdle();
-                    return;
+                    return cut;
                 }
             } catch (IOException ignored) {
             } catch (InterruptedException e) {
-                throw new IOException("Đã dừng");
+                cut = true;
             }
-            try { Thread.sleep(500); } catch (InterruptedException e) { throw new IOException("Đã dừng"); }
+            try { Thread.sleep(500); } catch (InterruptedException e) { cut = true; }
         }
         throw new IOException("llama-server mở quá lâu");
     }
@@ -416,6 +446,7 @@ public final class HyMt implements Mt {
 
     /** Mở llama-server trước khi có câu đầu (chạy song song với bộ nghe). */
     @Override public void warm() throws IOException {
+        want = key();
         synchronized (LOCK) {
             ensureServer();
             lastUse = System.currentTimeMillis();
@@ -429,6 +460,7 @@ public final class HyMt implements Mt {
     @Override
     public String[] translate(List<Item> context, List<String> lines, List<String> spoken, String target, BooleanSupplier stop,
                               Each each) throws IOException {
+        want = key();
         synchronized (LOCK) {
             check(stop);
             ensureServer();
