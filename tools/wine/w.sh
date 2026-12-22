@@ -1,0 +1,2 @@
+#!/bin/bash
+exec env -i HOME=/root PATH=$PATH DISPLAY=:77 WINEPREFIX=/tmp/wp WINEDEBUG=-all LANG=C.UTF-8 SKIKO_RENDER_API=SOFTWARE "$@"

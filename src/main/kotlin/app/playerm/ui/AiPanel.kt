@@ -57,7 +57,7 @@ import org.json.JSONObject
  */
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
-fun AiPanel(app: AppState, actions: Actions, onClose: () -> Unit) {
+fun AiPanel(app: AppState, actions: Actions, maxHeight: androidx.compose.ui.unit.Dp?, onClose: () -> Unit) {
     val ai = app.ai
     val scope = rememberCoroutineScope()
     // gói đã tải: id -> (ready, đang tải %, cỡ cần tải)
@@ -103,7 +103,8 @@ fun AiPanel(app: AppState, actions: Actions, onClose: () -> Unit) {
 
     val pk = app.current?.src == "pk"
     Box(Modifier.width(420.dp)) {
-        Column(Modifier.heightIn(max = 620.dp).verticalScroll(rememberScrollState()).padding(8.dp)) {
+        val scroll = rememberScrollState()
+        Column((if (maxHeight == null) Modifier else Modifier.heightIn(max = maxHeight).verticalScroll(scroll)).padding(start = 8.dp, top = 8.dp, bottom = 8.dp, end = if (maxHeight == null) 8.dp else 16.dp)) {
             // ---- đầu: tên + công tắc
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -119,13 +120,17 @@ fun AiPanel(app: AppState, actions: Actions, onClose: () -> Unit) {
                 }
                 Spacer(Modifier.width(10.dp))
                 Toggle(app.aiOn, enabled = app.current != null) { actions.ai() }
+                if (app.aiPanel) Text(
+                    "✕", color = Pal.muted, fontSize = 14.sp,
+                    modifier = Modifier.padding(start = 8.dp).clip(RoundedCornerShape(6.dp)).clickable(onClick = onClose).padding(horizontal = 9.dp, vertical = 5.dp),
+                )
             }
 
             // ---- làm gì
             Section("Làm gì")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Chip("Nghe tiếng phim", ai.mode == "hear") { ai.mode = "hear"; ai.changed(); if (!app.aiOn) ai.on() }
-                Chip("Dịch phụ đề có sẵn…", ai.mode == "subs", enabled = app.current != null) { app.dialog = Dlg.AiSubPick }
+                Chip("Dịch phụ đề có sẵn…", ai.mode == "subs", enabled = app.current != null) { onClose(); app.dialog = Dlg.AiSubPick }
                 if (pk) Chip("Phụ đề AI PikPak", ai.mode == "pikpak") { ai.mode = "pikpak"; ai.changed(); if (!app.aiOn) ai.on() }
             }
 
@@ -222,12 +227,12 @@ fun AiPanel(app: AppState, actions: Actions, onClose: () -> Unit) {
                 when {
                     ai.translator == "gemini" && !hasKey -> Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
                         Text("Chưa có khoá Gemini", color = Pal.accent, fontSize = 11.sp, modifier = Modifier.weight(1f))
-                        PmButton("Nhập khoá", { app.dialog = Dlg.Gemini; tick++ })
+                        PmButton("Nhập khoá", { onClose(); app.dialog = Dlg.Gemini })
                     }
                     ai.translator == "gemini" -> Hint("Gemini miễn phí theo khoá AI Studio, tự đổi mô hình khi hết lượt trong ngày; hết hẳn thì sang Groq (nếu có khoá), rồi Hy-MT3.")
                     ai.translator == "groq" && !hasGroq -> Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
                         Text("Chưa có khoá Groq", color = Pal.accent, fontSize = 11.sp, modifier = Modifier.weight(1f))
-                        PmButton("Nhập khoá", { app.dialog = Dlg.Groq; tick++ })
+                        PmButton("Nhập khoá", { onClose(); app.dialog = Dlg.Groq })
                     }
                     ai.translator == "groq" -> Hint("Groq dịch qua mạng (mặc định gpt-oss-120b); hết lượt thì sang Gemini (nếu có khoá), rồi Hy-MT3.")
                     ai.translator == "hy-mt3" -> {
@@ -296,6 +301,7 @@ fun AiPanel(app: AppState, actions: Actions, onClose: () -> Unit) {
                 PmButton("Nạp phụ đề từ file…", { onClose(); actions.subtitleFile() })
             }
         }
+        if (maxHeight != null) Box(Modifier.matchParentSize()) { PmScrollbar(scroll) }
     }
 }
 

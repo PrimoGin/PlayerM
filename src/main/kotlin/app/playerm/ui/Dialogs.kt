@@ -37,6 +37,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,7 +58,6 @@ import androidx.compose.foundation.window.WindowDraggableArea
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogWindow
-import androidx.compose.ui.window.rememberDialogState
 import app.playerm.AppState
 import app.playerm.core.Nas
 import app.playerm.core.NasFs
@@ -111,7 +112,8 @@ fun AppDialogs(app: AppState) {
         Dlg.AsrBench -> AsrBenchDialog(app)
         Dlg.SubLook -> SubLookDialog(app)
         Dlg.NameTable -> NameTableDialog(app)
-        Dlg.AiPanel -> PmDialog("Phụ đề AI", 470.dp, 700.dp, { app.dialog = null }) { AiPanel(app, app.actions) { app.dialog = null } }
+        // cả bảng cao theo nội dung, chỉ hộp thoại cuộn (hai lớp cuộn lồng nhau thì khó lăn tới cuối)
+        Dlg.AiPanel -> PmDialog("Phụ đề AI", 470.dp, 760.dp, { app.dialog = null }) { AiPanel(app, app.actions, null) { app.dialog = null } }
         is Dlg.ConnEdit -> ConnEditDialog(app, d.conn)
         is Dlg.Info -> PmDialog(d.title, 460.dp, 380.dp, { app.dialog = null }) {
             Text(d.text, color = Pal.text, fontSize = 13.sp, lineHeight = 20.sp)
@@ -121,8 +123,19 @@ fun AppDialogs(app: AppState) {
     }
 }
 
-/** Hộp thoại phải nằm trên cùng (cửa sổ chính đang "luôn nằm trên" hoặc toàn màn hình), không thì nó bị che. */
+/** Cửa sổ chính đang "luôn nằm trên" (Ctrl+T) thì hộp thoại cũng vậy. */
 val LocalDialogTop = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+/**
+ * Cửa sổ mà hộp thoại thuộc về (cửa sổ chính, cửa sổ toàn màn hình, hay hộp thoại đã mở hộp chọn file). Có chủ thì Windows
+ * luôn giữ hộp thoại phía trước chủ, thu nhỏ và hiện lại cùng chủ. Trước đây không có chủ: bấm lại vào PlayerM, hay sang
+ * chương trình khác rồi quay lại, là hộp chìm ra sau (HANDOFF mục 45).
+ */
+val LocalDialogOwner = androidx.compose.runtime.compositionLocalOf<java.awt.Window?> { null }
+
+/** Hộp thoại (AppDialogs) đang mở, để hộp chọn file mở từ đó nằm trên nó. */
+var openDialogWindow by mutableStateOf<java.awt.Window?>(null)
+    private set
 
 @Composable
 internal fun PmDialog(
@@ -132,17 +145,39 @@ internal fun PmDialog(
     onClose: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val owner = LocalDialogOwner.current
+    val top = LocalDialogTop.current
+    val close by rememberUpdatedState(onClose)
+    val inPicker = LocalInPicker.current
     // Hộp thoại không dùng khung Windows (HANDOFF mục 30): thanh tiêu đề riêng màu PlayerM, kéo được, nút ×, Esc đóng.
-    DialogWindow(
-        onCloseRequest = onClose,
-        state = rememberDialogState(
-            position = androidx.compose.ui.window.WindowPosition(Alignment.Center),
-            size = DpSize(width, height),
-        ),
-        title = title,
-        icon = AppIcon.painter,
-        undecorated = true,
-        alwaysOnTop = LocalDialogTop.current,
+    // Không khoá cửa sổ chính: đang mở hộp vẫn tua, dừng phim được.
+    key(owner) { DialogWindow(
+        create = {
+            androidx.compose.ui.awt.ComposeDialog(owner, java.awt.Dialog.ModalityType.MODELESS).apply {
+                isUndecorated = true
+                this.title = title
+                defaultCloseOperation = javax.swing.JDialog.DO_NOTHING_ON_CLOSE
+                addWindowListener(object : java.awt.event.WindowAdapter() {
+                    override fun windowClosing(e: java.awt.event.WindowEvent) = close()
+                })
+                bounds = dialogBounds(owner, width.value.toInt(), height.value.toInt())
+                if (!inPicker) openDialogWindow = this
+            }
+        },
+        dispose = {
+            if (openDialogWindow === it) openDialogWindow = null
+            // trả bàn phím về cửa sổ chủ trước khi hộp biến mất, để Esc và phím tắt dùng được ngay; đóng trước thì có khi
+            // hệ thống đưa sang chương trình khác
+            if (it.isActive && owner != null && owner.isShowing) {
+                owner.toFront()
+                app.playerm.focusInside(owner)
+            }
+            it.dispose()
+        },
+        update = {
+            it.title = title
+            if (it.isAlwaysOnTop != top) it.isAlwaysOnTop = top
+        },
         onKeyEvent = {
             if (it.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && it.key == androidx.compose.ui.input.key.Key.Escape) {
                 onClose()
@@ -150,6 +185,8 @@ internal fun PmDialog(
             } else false
         },
     ) {
+        // mở bằng phím từ cửa sổ danh sách tách riêng thì hộp cũng phải lên trước cửa sổ đó
+        LaunchedEffect(Unit) { window.toFront() } // không gọi window.requestFocus(): khung ngoài sẽ giữ bàn phím, Esc không tới Compose
         MaterialTheme(colors = PlayerMColors) {
             Column(Modifier.fillMaxSize().background(Pal.surface).border(1.dp, Pal.line)) {
                 WindowDraggableArea {
@@ -164,14 +201,37 @@ internal fun PmDialog(
                         DialogCloseButton(onClose)
                     }
                 }
-                Column(
-                    Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
-                ) {
-                    content()
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    val scroll = rememberScrollState()
+                    Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(20.dp)) { content() }
+                    PmScrollbar(scroll)
                 }
             }
         }
-    }
+    } }
+}
+
+/** true trong hộp chọn file: hộp này nằm trên hộp thoại đã gọi nó. */
+internal val LocalInPicker = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+/** Giữa cửa sổ [owner], không ra khỏi màn hình chứa nó; màn hình thấp thì hộp thấp lại (bên trong cuộn được). */
+private fun dialogBounds(owner: java.awt.Window?, w: Int, h: Int): java.awt.Rectangle {
+    val gc = owner?.graphicsConfiguration
+        ?: java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.defaultConfiguration
+    val ins = runCatching { java.awt.Toolkit.getDefaultToolkit().getScreenInsets(gc) }.getOrDefault(java.awt.Insets(0, 0, 0, 0))
+    val s = gc.bounds
+    val left = s.x + ins.left
+    val top = s.y + ins.top
+    val maxW = s.width - ins.left - ins.right
+    val maxH = s.height - ins.top - ins.bottom
+    val ww = minOf(w, maxW)
+    val hh = minOf(h, maxH - 16)
+    val o = owner?.bounds ?: java.awt.Rectangle(left, top, maxW, maxH)
+    return java.awt.Rectangle(
+        (o.x + (o.width - ww) / 2).coerceIn(left, left + maxW - ww),
+        (o.y + (o.height - hh) / 2).coerceIn(top, top + maxH - hh),
+        ww, hh,
+    )
 }
 
 /** Nút × đỏ khi trỏ chuột, giống nút đóng của thanh tiêu đề cửa sổ chính. */
@@ -790,7 +850,7 @@ private fun PrefsDialog(app: AppState) {
         "direct" to ("PlayerM vẽ hình (mặc định)" to "Vẽ đè được chip AI, phụ đề AI, thông báo và thanh điều khiển tự ẩn khi toàn màn hình. Tốn CPU hơn một chút."),
         "native" to ("VLC vẽ trực tiếp" to "Nhẹ nhất, hợp với phim 4K trên máy yếu. Không vẽ đè được gì lên video."),
     )
-    PmDialog("Cài đặt", 500.dp, 500.dp, { app.dialog = null }) {
+    PmDialog("Cài đặt", 560.dp, 780.dp, { app.dialog = null }) {
         Text("Cách vẽ video", color = Pal.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         options.forEach { (id, label) ->

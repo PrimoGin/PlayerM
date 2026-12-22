@@ -58,6 +58,8 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
@@ -241,6 +243,7 @@ private fun MenuPanel(
             .clip(shape)
             .background(Pal.surface)
             .border(1.dp, Pal.line, shape)
+            .verticalScroll(rememberScrollState()) // cửa sổ thấp hơn menu: cuộn, không để mất các mục cuối
             .padding(vertical = 5.dp)
             .width(IntrinsicSize.Max)
             .widthIn(min = 230.dp),

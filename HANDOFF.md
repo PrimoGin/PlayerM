@@ -12,7 +12,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Bắt đầu 19/12/2026, cập
 
 ### 0a. Đang ở đâu
 - **Bản mới nhất: build-30** (23/12/2026 00:03 giờ VN, run 51116539060, commit 3bdbe10). Gồm mục 37b, 40, 41, 42, 43b. Đã thử tự động trên Windows: 34/35 mục đạt (mục 44). **Sơn chưa thử.** Trước đó: build-29 (22/12 15:1x, commit 7fff642), Sơn đã thử một phần (mục 41–43).
-- **Chưa dựng:** không còn mã app nào chờ dựng (sau 3bdbe10 chỉ sửa bộ thử và HANDOFF).
+- **Chưa dựng, chờ Sơn nói "build":** mục 45 (rà lỗi giao diện: hộp thoại chìm, khung AI, menu, cửa sổ nhỏ). **GitHub Actions đang không chạy được** vì hết hạn mức (mục 45d): kiểm trước khi dựng.
 - **Để build-31, chờ Sơn chọn:** vạch chương + nút Bỏ qua, lặp A–B, phụ đề có sẵn của YouTube (mục 38, 39), chốt chặn khi thoát app (mục 44).
 - **Tạm dừng:** ý 7 "Xem gần đây" (Sơn 22/12 16:11: "tạm dừng để đó"), chưa viết gì.
 - **Chờ Sơn chọn (mục 35):** ý 4 chỉ theo chương, ý 5 để sau (mục 35).
@@ -865,3 +865,31 @@ Sơn nói "Build" lúc 23:58 ngày 22/12. Run 51116539060, commit 3bdbe10, thàn
 
 ### 44c. Nhờ Sơn thử
 Cùng phim 4K, tắt phụ đề AI, "PlayerM vẽ hình", màn hình ở RTX. Mốc của build-29: CPU 63%, Video Decode 0%, RTX 3D 31%.
+
+## 45. 23/12/2026 05:28 — Sơn: "rà lại xem còn lỗi gì, nhất là lỗi giao diện" — ĐÃ SỬA, CHƯA DỰNG
+
+Sơn kể: mở khung phụ đề AI (chuột phải), sang cửa sổ Claude đọc hướng dẫn, quay lại thì không thao tác được, hoá ra kẹt ở khung đó.
+
+### 45a. Đã tái hiện trên build-30 (chạy bằng Wine, mục 45c)
+- **Hộp thoại không có cửa sổ chủ** (`AppDialogs` gọi ngoài `Window`): bấm lại PlayerM, hay sang chương trình khác rồi về, là hộp chìm ra sau. Ở "VLC vẽ trực tiếp" khung AI là hộp thoại nên dính lỗi này nặng nhất: có lần vừa mở đã chìm.
+- **Khung AI ở "PlayerM vẽ hình"** giữ chuột cả cửa sổ: cú bấm đầu ở chỗ khác bị nuốt. Khung không có nút ×. Menu chuột phải cũng vậy khi sang cửa sổ khác rồi về.
+
+### 45b. Đã sửa
+- `Dialogs.kt PmDialog`: tự tạo `ComposeDialog(owner, MODELESS)`, chủ là cửa sổ chính hoặc cửa sổ toàn màn hình (`LocalDialogOwner`); hộp chọn file thuộc về hộp thoại đã gọi nó. Mở giữa cửa sổ chủ, không quá màn hình. Đóng thì trả bàn phím về chủ. **Không gọi `window.requestFocus()`** trong hộp: Esc sẽ không tới Compose.
+- Khung AI: `focusable = false` (bấm ra ngoài thì đóng và cú bấm vẫn có tác dụng), nút ×, Esc đóng khung trước rồi mới thoát toàn màn hình, cao vừa cửa sổ, có thanh cuộn. Toàn màn hình: đang mở khung thì thanh điều khiển không tự ẩn (trước đây 3 giây là khung biến mất). "Dịch phụ đề có sẵn…" và "Nhập khoá" đóng khung trước khi mở hộp.
+- Menu chuột phải và Tìm nhanh tự đóng khi sang cửa sổ khác (`CloseOnLeave`); menu cuộn được khi cửa sổ thấp; Tìm nhanh bớt dòng cho vừa.
+- Toàn màn hình: Tab / nút Thư viện trước đây ẩn danh sách mà không thấy gì, thoát ra mới biết mất; giờ thoát toàn màn hình và hiện danh sách. Chuột nằm trên thanh điều khiển thì thanh không ẩn.
+- Cài đặt cao hơn (560×780), mọi hộp có thanh cuộn (trước đây nút Lưu bị khuất mà không biết là cuộn được).
+- Cửa sổ nhỏ: mở cả hai danh sách thì hai cột hẹp lại; chữ "Toàn màn hình" bị cắt ở 900–960 dp thành ⛶.
+- Chú thích nút ẩn khi nút biến mất. Kéo thanh trượt mà nhả chuột ở cửa sổ khác thì kết thúc kéo (**chưa thử được**).
+
+### 45c. Thử tại chỗ bằng Wine (không tốn phút Actions) — `tools/wine/`
+- Lấy thư viện Compose từ `PlayerM-portable.zip` của build mới nhất, biên dịch thật bằng `kotlin-compiler-embeddable-2.0.21` (trong `/opt/gradle*/lib`) + `/tmp/kotlinc/lib/compose-compiler.jar`, ~30 giây: `bien-dich.sh`, `ghep.sh`. Bắt được lỗi biên dịch Compose trước khi dựng.
+- Chạy: `apt install wine xvfb openbox xdotool`; môi trường sạch (`w.sh`, thiếu `env -i` thì Wine chết "free(): invalid pointer"); font đổi tên thành Segoe UI trong `/usr/local/share/fonts`; `SKIKO_RENDER_API=SOFTWARE`; **`hwDecode` = "0"** (Wine sập ở d3d11va). `explorer /desktop=pm,1280x900` cho màn hình kiểu Windows, `W.java` đọc thứ tự cửa sổ.
+- Đường dẫn trong các script trỏ vào `/tmp` của phiên này, phải sửa lại khi dùng.
+- Kết quả bản sửa: khung AI, menu, Esc, Space, trả bàn phím đều đạt (17 mục), build-30 hỏng ở các mục đó. Wine xác nhận hộp thoại đã có chủ là cửa sổ PlayerM.
+- **Chưa chắc:** Wine không giữ hộp nằm trên cửa sổ chủ như Windows (8 mục báo hỏng vì vậy, hoặc vì Wine không chuyển phím vào cửa sổ toàn màn hình). Windows có luật này sẵn, nhưng phải thử lại trên Windows thật.
+- `tools/wintest/gui.py` + `test-gui.yml` viết để thử việc này trên Windows, **chưa chạy lần nào**, chỗ bấm nút AI phải đo lại.
+
+### 45d. GitHub Actions bị chặn
+Run 51186915605 (test-gui) không khởi động: "recent account payments have failed or your spending limit needs to be increased". Riêng PlayerM tháng 12 đã chạy khoảng 269 phút, máy Windows tính gấp đôi; trong đó 58 phút là lượt đo thoát app đêm 22/12 (mục 44b). Chưa rõ các repo khác dùng bao nhiêu. Sơn xem Billing & plans. Từ nay thử bằng Wine trước, chỉ dùng Actions khi dựng và thử lượt cuối.

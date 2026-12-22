@@ -51,6 +51,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -102,7 +103,10 @@ fun PaletteLayer(open: Boolean, onClose: () -> Unit, items: () -> List<PaletteIt
         reveal.animateTo(1f, tween(600, easing = UxEase))
     }
     val fq = fold(q.trim())
-    val results = (if (fq.isEmpty()) all else all.filter { fold(it.title).contains(fq) || fold(it.path).contains(fq) }).take(MAX_ROWS)
+    // cửa sổ thấp thì ít dòng hơn, không để dòng cuối nằm khuất dưới mép
+    var maxRows by remember { mutableStateOf(MAX_ROWS) }
+    val rowPx = with(androidx.compose.ui.platform.LocalDensity.current) { ROW_H.toPx() }
+    val results = (if (fq.isEmpty()) all else all.filter { fold(it.title).contains(fq) || fold(it.path).contains(fq) }).take(maxRows)
     if (sel >= results.size) sel = (results.size - 1).coerceAtLeast(0)
     val selY by animateFloatAsState(sel.toFloat(), tween(400, easing = UxSpring))
 
@@ -116,6 +120,7 @@ fun PaletteLayer(open: Boolean, onClose: () -> Unit, items: () -> List<PaletteIt
         Box(
             Modifier
                 .fillMaxSize()
+                .onSizeChanged { maxRows = ((it.height - rowPx * 3.2f) / rowPx).toInt().coerceIn(2, MAX_ROWS) }
                 .background(Color.Black.copy(alpha = 0.35f * reveal.value.coerceIn(0f, 1f)))
                 .pointerInput(Unit) {
                     awaitEachGesture {

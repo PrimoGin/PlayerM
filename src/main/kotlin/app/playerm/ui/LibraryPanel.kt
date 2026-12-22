@@ -396,6 +396,7 @@ private fun SortBar(app: AppState, actions: Actions) {
                 color = if (on) Pal.text else Pal.muted,
                 fontSize = 11.sp,
                 fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
+                maxLines = 1, softWrap = false,
                 modifier = Modifier
                     .clip(shape)
                     .background(if (on) Pal.surface2 else Color.Transparent)

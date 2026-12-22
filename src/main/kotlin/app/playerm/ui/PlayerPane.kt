@@ -23,6 +23,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -95,10 +98,13 @@ fun PlayerPane(app: AppState, player: VideoPlayer, actions: Actions, modifier: M
         }
     }
     // Hiện điều khiển khi rê chuột; tự ẩn sau 3 giây khi đang phát (chỉ ở toàn màn hình).
+    // Chuột đang ở trên thanh điều khiển hay bảng AI đang mở thì không ẩn.
     var showOverlay by remember { mutableStateOf(true) }
-    LaunchedEffect(app.lastMove, app.playing) {
+    val barSrc = remember { MutableInteractionSource() }
+    val onBar by barSrc.collectIsHoveredAsState()
+    LaunchedEffect(app.lastMove, app.playing, onBar, app.aiPanel) {
         showOverlay = true
-        if (app.playing) {
+        if (app.playing && !onBar && !app.aiPanel) {
             delay(3000)
             showOverlay = false
         }
@@ -198,7 +204,7 @@ fun PlayerPane(app: AppState, player: VideoPlayer, actions: Actions, modifier: M
 
                 if (overlayControls) {
                     SlideUp(showOverlay || !app.playing, Modifier.align(Alignment.BottomCenter)) {
-                        Controls(app, player, actions, Pal.surface.copy(alpha = 0.88f))
+                        Box(Modifier.hoverable(barSrc)) { Controls(app, player, actions, Pal.surface.copy(alpha = 0.88f)) }
                     }
                 }
             } else {
@@ -370,7 +376,9 @@ private fun Controls(app: AppState, player: VideoPlayer, actions: Actions, bg: C
         // chật (có danh sách hai bên, màn hình nhỏ) thì rút gọn nút, không để nút cuối bị cắt mất
         BoxWithConstraints {
         val tight = maxWidth < 900.dp
+        val narrow = maxWidth < 960.dp // chữ "Toàn màn hình" bị cắt ở khoảng 900–960
         val tiny = maxWidth < 700.dp
+        val snug = maxWidth < 520.dp
         val mini = maxWidth < 460.dp // cửa sổ nhỏ mà mở cả hai danh sách: chỉ còn các nút bấm
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -380,7 +388,7 @@ private fun Controls(app: AppState, player: VideoPlayer, actions: Actions, bg: C
             if (!tiny) PmButton("−10 s", { actions.seek(-10_000) }, enabled = has, modifier = Modifier.tip("Tua lùi 10 giây"))
             PmButton(if (mini) (if (app.playing) "❚❚" else "▶") else if (app.playing) "❚❚ Dừng" else "▶ Phát", { actions.toggle() }, primary = true, enabled = has, modifier = Modifier.width(if (mini) 46.dp else 96.dp).tip(if (app.playing) "Tạm dừng" else "Phát", "Space"))
             if (!tiny) PmButton("+10 s", { actions.seek(10_000) }, enabled = has, modifier = Modifier.tip("Tua tới 10 giây"))
-            if (!mini) PmButton("${app.speed}x", { actions.nextSpeed() }, modifier = Modifier.tip("Đổi tốc độ · lăn chuột: nhanh / chậm · chuột phải: về 1x").wheel(app, { actions.speedStep(it) }, { actions.speedStep(0) }))
+            if (!snug) PmButton("${app.speed}x", { actions.nextSpeed() }, modifier = Modifier.tip("Đổi tốc độ · lăn chuột: nhanh / chậm · chuột phải: về 1x").wheel(app, { actions.speedStep(it) }, { actions.speedStep(0) }))
             if (!mini) Spacer(Modifier.width(4.dp))
             if (!tight) Text("Âm lượng", color = Pal.muted, fontSize = 12.sp)
             if (!mini) BubbleSlider(
@@ -400,7 +408,7 @@ private fun Controls(app: AppState, player: VideoPlayer, actions: Actions, bg: C
             AiButton(app, player, actions)
             PmButton("Câu", { actions.cueList() }, on = app.cueList && !app.fullscreen, enabled = has, modifier = Modifier.tip("Danh sách câu phụ đề AI", "Alt+E"))
             PmButton(if (tight) "☰" else "Thư viện", { actions.lib() }, on = app.libVisible && !app.fullscreen, modifier = Modifier.tip("Hiện / ẩn danh sách", "Tab"))
-            PmButton(if (tight) "⛶" else if (app.fullscreen) "Thoát toàn màn" else "Toàn màn hình", { actions.fs() }, modifier = Modifier.tip("Toàn màn hình", "Enter"))
+            PmButton(if (narrow) "⛶" else if (app.fullscreen) "Thoát toàn màn" else "Toàn màn hình", { actions.fs() }, modifier = Modifier.tip("Toàn màn hình", "Enter"))
         }
         }
     }
@@ -429,18 +437,30 @@ private fun SeekPreview(app: AppState, e: Entry, ms: Long, len: Long) {
 /** Nút AI: ở cách vẽ trực tiếp mở menu nở (Lucian #475) phía trên nút; ở cách native mở hộp thoại (menu nổi sẽ bị video che). */
 @Composable
 private fun AiButton(app: AppState, player: VideoPlayer, actions: Actions) {
-    var open by remember { mutableStateOf(false) }
     val lift = with(LocalDensity.current) { 40.dp.roundToPx() }
-    Box {
-        PmButton("AI", { if (player.direct) open = !open else app.dialog = Dlg.AiPanel }, on = app.aiOn || open, modifier = Modifier.tip("Phụ đề AI", "Alt+I"))
+    val src = remember { MutableInteractionSource() }
+    val hovered by src.collectIsHoveredAsState()
+    var room by remember { mutableStateOf(620.dp) }
+    val density = LocalDensity.current
+    // nút biến mất (vào / ra toàn màn hình) thì bảng đóng theo, không để trạng thái "đang mở" mà không thấy gì
+    DisposableEffect(Unit) { onDispose { app.aiPanel = false } }
+    Box(
+        Modifier.hoverable(src).onGloballyPositioned {
+            // bảng nằm trên nút: cao tối đa bằng khoảng trống từ mép trên cửa sổ tới nút
+            room = with(density) { it.boundsInWindow().top.toDp() - 48.dp }.coerceIn(200.dp, 620.dp)
+        },
+    ) {
+        PmButton("AI", { if (player.direct) app.aiPanel = !app.aiPanel else app.dialog = Dlg.AiPanel }, on = app.aiOn || app.aiPanel, modifier = if (app.aiPanel) Modifier else Modifier.tip("Phụ đề AI", "Alt+I"))
+        // Không giữ chuột và bàn phím của cả cửa sổ: trước đây mở bảng rồi bấm chỗ khác thì cú bấm bị nuốt (HANDOFF mục 45)
         MorphPopover(
-            open = open,
-            onDismiss = { open = false },
+            open = app.aiPanel,
+            onDismiss = { if (!hovered) app.aiPanel = false }, // bấm chính nút AI thì để nút tự đóng
             alignment = Alignment.BottomEnd,
             offset = IntOffset(10, -lift),
             origin = TransformOrigin(1f, 1f),
+            focusable = false,
         ) {
-            AiPanel(app, actions) { open = false }
+            AiPanel(app, actions, room) { app.aiPanel = false }
         }
     }
 }

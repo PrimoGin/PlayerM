@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -104,6 +105,8 @@ fun Modifier.tip(text: String, hint: String = "", below: Boolean = false): Modif
         if (host == null) return@LaunchedEffect
         if (hovered) host.enter(me, text, hint, rect, below) else host.leave(me)
     }
+    // nút biến mất lúc chuột còn ở trên (vào toàn màn hình, mở bảng): chú thích ẩn theo, không thì đứng mãi trên màn hình
+    DisposableEffect(host) { onDispose { host?.leave(me) } }
     onGloballyPositioned { rect = it.boundsInRoot() }.hoverable(src)
 }
 

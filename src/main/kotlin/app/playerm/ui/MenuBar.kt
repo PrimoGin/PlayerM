@@ -80,6 +80,8 @@ fun MorphPopover(
     alignment: Alignment,
     offset: IntOffset,
     origin: TransformOrigin,
+    /** false: không giữ bàn phím và không nuốt chuột; bấm ra ngoài thì bảng đóng và cú bấm vẫn tới đúng chỗ. */
+    focusable: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val state = remember { MutableTransitionState(false) }
@@ -89,7 +91,7 @@ fun MorphPopover(
         alignment = alignment,
         offset = offset,
         onDismissRequest = onDismiss,
-        properties = PopupProperties(focusable = true),
+        properties = PopupProperties(focusable = focusable, dismissOnClickOutside = true),
     ) {
         AnimatedVisibility(
             visibleState = state,

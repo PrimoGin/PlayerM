@@ -1,0 +1,6 @@
+import com.sun.jna.*; import com.sun.jna.platform.win32.*; import com.sun.jna.platform.win32.WinDef.*; import java.nio.file.*; import java.util.*;
+public class W { static String t(HWND h){ char[] b=new char[300]; User32.INSTANCE.GetWindowText(h,b,300); return Native.toString(b);} 
+ public static void main(String[] a) throws Exception { Path q=Path.of("Z:\\tmp\\wh\\cmd"), out=Path.of("Z:\\tmp\\wh\\out");
+  while(true){ if(Files.exists(q)){ String l=Files.readString(q).strip(); Files.delete(q); if(l.startsWith("act ")){ HWND h=User32.INSTANCE.FindWindow(null,l.substring(4)); if(h!=null) User32.INSTANCE.SetForegroundWindow(h);} }
+   List<String> x=new ArrayList<>(), own=new ArrayList<>(); User32.INSTANCE.EnumWindows((h,p)->{ if(User32.INSTANCE.IsWindowVisible(h)){ RECT r=new RECT(); User32.INSTANCE.GetWindowRect(h,r); String n=t(h); if(!n.isEmpty()&&r.right-r.left>60) { HWND ow=User32.INSTANCE.GetWindow(h,new DWORD(4)); x.add(n); own.add(n+" <- "+(ow==null?"KHONG CHU":t(ow))); }} return true;},null);
+   HWND f=User32.INSTANCE.GetForegroundWindow(); Path tmp=Path.of("Z:\\tmp\\wh\\out.t"); Files.writeString(tmp,(f==null?"(không)":t(f))+"\n"+String.join("|",x)+"\n"+String.join("|",own)); Files.move(tmp,out,StandardCopyOption.REPLACE_EXISTING); Thread.sleep(150); } } }

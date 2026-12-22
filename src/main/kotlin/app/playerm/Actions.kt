@@ -318,7 +318,10 @@ class Actions(
         }
     }
 
-    fun lib() { app.libVisible = !app.libVisible }
+    /** Tab: hiện / ẩn danh sách. Toàn màn hình không có danh sách, nên lúc đó là thoát ra để xem nó (như Alt+E). */
+    fun lib() {
+        if (app.fullscreen) { app.fullscreen = false; app.libVisible = true } else app.libVisible = !app.libVisible
+    }
 
     fun fs() { app.fullscreen = !app.fullscreen }
 
@@ -533,6 +536,7 @@ class Actions(
         app.time = 0
         app.length = 0
         app.playing = false
+        app.dragging = false
     }
 
     // ---------------------------------------------------------------- danh sách, sắp xếp, tìm nhanh

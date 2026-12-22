@@ -19,6 +19,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -132,7 +133,7 @@ fun PmField(
                     .border(1.dp, Pal.line, shape)
                     .padding(horizontal = 10.dp, vertical = 8.dp),
             ) {
-                if (value.isEmpty() && placeholder.isNotEmpty()) Text(placeholder, color = Pal.muted, fontSize = 13.sp)
+                if (value.isEmpty() && placeholder.isNotEmpty()) Text(placeholder, color = Pal.muted, fontSize = 13.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 inner()
             }
         },
@@ -165,6 +166,19 @@ fun LabeledField(
             placeholder, password,
         )
     }
+}
+
+/** Thanh cuộn mảnh ở mép phải: nhìn là biết bên dưới còn nữa. Không hiện khi mọi thứ đã vừa khung. */
+@Composable
+fun androidx.compose.foundation.layout.BoxScope.PmScrollbar(state: androidx.compose.foundation.ScrollState) {
+    if (state.maxValue in 1 until Int.MAX_VALUE) androidx.compose.foundation.VerticalScrollbar(
+        androidx.compose.foundation.rememberScrollbarAdapter(state),
+        Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(vertical = 4.dp, horizontal = 2.dp),
+        style = androidx.compose.foundation.ScrollbarStyle(
+            minimalHeight = 32.dp, thickness = 6.dp, shape = RoundedCornerShape(3.dp), hoverDurationMillis = 200,
+            unhoverColor = Pal.muted.copy(alpha = 0.35f), hoverColor = Pal.muted.copy(alpha = 0.8f),
+        ),
+    )
 }
 
 @Composable

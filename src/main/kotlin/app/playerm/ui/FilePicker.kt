@@ -77,13 +77,13 @@ object PickExt {
 @Composable
 fun FilePickerHost(app: AppState) {
     val req = app.pick ?: return
-    FilePicker(req, onDone = { f ->
+    androidx.compose.runtime.CompositionLocalProvider(LocalInPicker provides true) { FilePicker(req, onDone = { f ->
         app.pick = null
         if (f != null) {
             runCatching { Settings.putString("pick." + req.kind, (if (f.isDirectory) f else f.parentFile ?: f).absolutePath) }
             req.onPick(f)
         }
-    })
+    }) }
 }
 
 private class Row1(val file: File, val dir: Boolean, val label: String = file.name.ifEmpty { file.path }, val size: Long = 0)

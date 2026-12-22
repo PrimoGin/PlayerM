@@ -51,7 +51,7 @@ import kotlinx.coroutines.delay
  * được tô và danh sách tự chạy theo; Sơn cuộn thì thôi chạy theo 6 giây. Bấm một câu là tua tới câu đó.
  */
 @Composable
-fun CueList(app: AppState, actions: Actions) {
+fun CueList(app: AppState, actions: Actions, width: androidx.compose.ui.unit.Dp = 320.dp) {
     val ai = app.ai
     var query by remember { mutableStateOf("") }
     val focus = LocalFocusManager.current
@@ -72,7 +72,7 @@ fun CueList(app: AppState, actions: Actions) {
         list.animateScrollToItem(now, -list.layoutInfo.viewportSize.height / 3)
     }
 
-    Column(Modifier.width(320.dp).fillMaxHeight().background(Pal.surface)) {
+    Column(Modifier.width(width).fillMaxHeight().background(Pal.surface)) {
         Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Danh sách câu", color = Pal.text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.width(8.dp))

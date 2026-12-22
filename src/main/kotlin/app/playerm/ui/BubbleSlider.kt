@@ -107,6 +107,12 @@ fun BubbleSlider(
                             }
                             PointerEventType.Move -> {
                                 hoverX = x
+                                // nhả chuột lúc đang ở cửa sổ khác thì không có báo nhả: kết thúc kéo ở đây, không thì
+                                // thanh tua dính theo chuột và giờ phim đứng yên
+                                if (dragging && !ch.pressed) {
+                                    dragging = false
+                                    finish(dragFrac)
+                                }
                                 if (dragging) {
                                     dragFrac = (x / widthPx).coerceIn(0f, 1f)
                                     change(dragFrac)

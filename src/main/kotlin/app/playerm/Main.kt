@@ -5,6 +5,8 @@ import androidx.compose.ui.window.WindowPosition
 import app.playerm.ui.CueList
 import app.playerm.data.DataMove
 import app.playerm.ui.LocalDialogTop
+import app.playerm.ui.LocalDialogOwner
+import app.playerm.ui.openDialogWindow
 import app.playerm.ui.FileDrop
 import app.playerm.ui.AppIcon
 import app.playerm.data.AppDirs
@@ -157,6 +159,8 @@ fun main(args: Array<String>) {
         val dock = remember { Dock() }
         val mainMenu = remember { MenuHost() }
         val fsMenu = remember { MenuHost() }
+        var fsWindow by remember { mutableStateOf<java.awt.Window?>(null) }
+        var mainWindow by remember { mutableStateOf<java.awt.Window?>(null) }
         val mainTips = remember { TipHost(scope) }
         val listTips = remember { TipHost(scope) }
 
@@ -195,10 +199,12 @@ fun main(args: Array<String>) {
             undecorated = player.direct,
             alwaysOnTop = app.onTop,
             // ô tìm / ô link nằm trong danh sách: danh sách tách riêng thì chữ đang gõ là ở cửa sổ kia
-            onPreviewKeyEvent = { handleKey(it, app, actions, typingHere = (app.typing && !app.libDetached) || app.typingCue) },
+            onPreviewKeyEvent = { handleKey(it, app, actions, typingHere = (app.typing && !app.libDetached) || app.typingCue, menu = mainMenu) },
         ) {
             frameRef[0] = window
             dock.main = window
+            DisposableEffect(window) { mainWindow = window; onDispose { mainWindow = null } }
+            CloseOnLeave(window, app, mainMenu)
             // kéo thả file / thư mục / phụ đề vào cửa sổ; file truyền vào lúc mở; PlayerM mở sau gửi sang
             LaunchedEffect(window) {
                 FileDrop.install(window) { actions.openPaths(it) }
@@ -347,8 +353,10 @@ fun main(args: Array<String>) {
                     size = DpSize(fsAt.width.dp, fsAt.height.dp),
                 ),
                 // toàn màn hình không có danh sách nên không bao giờ "đang gõ chữ"
-                onPreviewKeyEvent = { handleKey(it, app, actions, typingHere = false) },
+                onPreviewKeyEvent = { handleKey(it, app, actions, typingHere = false, menu = fsMenu) },
             ) {
+                DisposableEffect(window) { fsWindow = window; onDispose { fsWindow = null } }
+                CloseOnLeave(window, app, fsMenu)
                 LaunchedEffect(window) {
                     FileDrop.install(window) { actions.openPaths(it) }
                     window.toFront()
@@ -363,26 +371,32 @@ fun main(args: Array<String>) {
                 }
             }
         }
-        CompositionLocalProvider(LocalDialogTop provides (app.onTop || app.fullscreen)) {
+        // hộp thoại là cửa sổ con của cửa sổ đang xem, để không chìm ra sau nó
+        val owner = if (directFs) fsWindow else mainWindow
+        if (owner != null) CompositionLocalProvider(LocalDialogTop provides app.onTop, LocalDialogOwner provides owner) {
             AppDialogs(app)
-            FilePickerHost(app)
+            CompositionLocalProvider(LocalDialogOwner provides (openDialogWindow ?: owner)) { FilePickerHost(app) }
         }
     }
 }
 
 @Composable
 private fun MainScreen(app: AppState, player: VideoPlayer, actions: Actions) {
-    Row(Modifier.fillMaxSize().background(Pal.bg)) {
-        if (app.libVisible && !app.fullscreen && !app.libDetached) {
-            LibraryPanel(app, actions)
+    androidx.compose.foundation.layout.BoxWithConstraints {
+        val lib = app.libVisible && !app.fullscreen && !app.libDetached
+        // cửa sổ nhỏ mà mở cả hai danh sách: hai cột hẹp lại, không để các nút dưới hình bị cắt mất
+        val squeeze = lib && app.cueList && maxWidth < 1000.dp
+        Row(Modifier.fillMaxSize().background(Pal.bg)) {
+        if (lib) {
+            LibraryPanel(app, actions, Modifier.width(if (squeeze) 262.dp else 300.dp))
             Box(Modifier.width(1.dp).fillMaxHeight().background(Pal.line))
         }
         PlayerPane(app, player, actions, Modifier.weight(1f))
         if (app.cueList && !app.fullscreen) {
             Box(Modifier.width(1.dp).fillMaxHeight().background(Pal.line))
-            CueList(app, actions)
+            CueList(app, actions, if (squeeze) 230.dp else 320.dp)
         }
-    }
+    } }
 }
 
 /** Menu kiểu PotPlayer: một cột, nhóm có menu con. Dựng lại mỗi lần mở để dấu chọn và danh sách track luôn đúng. */
@@ -594,7 +608,7 @@ private const val ABOUT =
  * Đưa bàn phím vào phần Compose vẽ của [w]. Gọi thẳng requestFocus() trên cửa sổ đang ở trước thì khung ngoài giữ bàn phím,
  * Compose không nhận phím nào cho tới khi bấm chuột (thử trên Windows 22/12, HANDOFF mục 37).
  */
-private fun focusInside(w: java.awt.Window) {
+internal fun focusInside(w: java.awt.Window) {
     fun find(c: java.awt.Component): java.awt.Component? {
         if (c !== w && c.isShowing && c.isFocusable && c.keyListeners.isNotEmpty()) return c
         return (c as? java.awt.Container)?.components?.firstNotNullOfOrNull { find(it) }
@@ -602,8 +616,28 @@ private fun focusInside(w: java.awt.Window) {
     SwingUtilities.invokeLater { (find(w) ?: w.mostRecentFocusOwner ?: w).requestFocus() }
 }
 
-private fun handleKey(ev: KeyEvent, app: AppState, a: Actions, typingHere: Boolean): Boolean {
+/** Sang cửa sổ khác thì menu chuột phải và ô Tìm nhanh tự đóng, như menu của Windows (HANDOFF mục 45). */
+@Composable
+private fun CloseOnLeave(w: java.awt.Window, app: AppState, menu: MenuHost) {
+    DisposableEffect(w) {
+        val l = object : java.awt.event.WindowAdapter() {
+            override fun windowLostFocus(e: java.awt.event.WindowEvent) {
+                menu.close()
+                app.paletteOpen = false
+            }
+        }
+        w.addWindowFocusListener(l)
+        onDispose { w.removeWindowFocusListener(l) }
+    }
+}
+
+private fun handleKey(ev: KeyEvent, app: AppState, a: Actions, typingHere: Boolean, menu: MenuHost? = null): Boolean {
     if (ev.type != KeyEventType.KeyDown) return false
+    // Esc đóng thứ đang nổi trước, rồi lần sau mới thoát toàn màn hình
+    if (ev.key == androidx.compose.ui.input.key.Key.Escape && !app.paletteOpen) {
+        if (menu?.open == true) { menu.close(); return true }
+        if (app.aiPanel) { app.aiPanel = false; return true }
+    }
     return Shortcuts.handle(ev.key.nativeKeyCode, ev.isCtrlPressed, ev.isShiftPressed, ev.isAltPressed, app, a, typingHere)
 }
 

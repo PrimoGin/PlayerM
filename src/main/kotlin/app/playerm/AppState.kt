@@ -95,6 +95,9 @@ class AppState {
     // ---- danh sách tách ra cửa sổ riêng
     var libDetached by mutableStateOf(Settings.string("libDetached") == "1")
 
+    /** Bảng phụ đề AI phía trên nút AI đang mở (cách vẽ "PlayerM vẽ hình"). */
+    var aiPanel by mutableStateOf(false)
+
     /** Ô tìm nhanh Ctrl+K (Lucian #046). */
     var paletteOpen by mutableStateOf(false)
 
