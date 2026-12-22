@@ -145,6 +145,12 @@ class AppState {
     /** Danh sách câu phụ đề AI bên phải hình (Alt+E); [typingCue] = đang gõ ở ô tìm của nó. */
     var cueList by mutableStateOf(Settings.string("cueList") == "1")
     var typingCue by mutableStateOf(false)
+    /** Câu phụ đề đang lặp lại (phím R); null = không lặp. */
+    var loopCue by mutableStateOf<AiCue?>(null)
+    /** Chuột đang ở thanh tua / âm lượng / tốc độ: lăn chuột ở đó không đổi âm lượng của khung video. */
+    var wheelOver = false
+    /** Thư mục PikPak của danh sách đang phát (PikPak không cho biết thư mục của một file), để tìm bảng tên riêng. */
+    var pkFolder: Entry? = null
 
     val speed: Float get() = SPEEDS[speedIdx]
 

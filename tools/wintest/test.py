@@ -177,6 +177,25 @@ def t_preview():
     for i, f in enumerate((.45, .75, .93)): pyautogui.moveTo(int(l + (r - l) * f), y); time.sleep(.2); pyautogui.moveRel(2, 0); time.sleep(1.8); shot(f"xem-truoc-{i + 1}")
 step("ảnh xem trước", t_preview)
 
+def awake():
+    """Yêu cầu giữ màn hình đang bật (powercfg /requests, máy GitHub chạy quyền quản trị): có PlayerM ở mục DISPLAY không."""
+    out = subprocess.run(["powercfg", "/requests"], capture_output=True, text=True, errors="replace").stdout
+    return "playerm" in out.split("SYSTEM:")[0].lower(), " ".join(out.split())[:160]
+
+def t_awake():
+    subprocess.Popen([EXE, A], cwd=APP); time.sleep(6); place(); click(.65, .4); time.sleep(.8)
+    if not moving()[0]: key("space"); time.sleep(.8)
+    a = awake(); key("space"); time.sleep(1); b = awake(); key("space")
+    ok("đang phát thì giữ màn hình sáng, dừng thì thôi", a[0] and not b[0], f"phát: {a[1]} | dừng: {b[0]}")
+step("giữ màn hình sáng", t_awake)
+
+def t_wheel():
+    h, _, l, t, r, b = main_win(); v0 = settings().get("volume"); pyautogui.moveTo(int(l + (r - l) * .6), b - 71); time.sleep(.4); shot("lan-thanh-tua-truoc")
+    for _ in range(4): pyautogui.scroll(120); time.sleep(.3)
+    time.sleep(.6); shot("lan-thanh-tua-sau"); v1 = settings().get("volume"); ok("lăn chuột trên thanh tua không đổi âm lượng", v0 == v1, f"{v0} → {v1}")
+    click(.65, .4); time.sleep(.6); pyautogui.scroll(120); time.sleep(.6); v2 = settings().get("volume"); ok("lăn chuột trên hình vẫn đổi âm lượng", v2 != v1, f"{v1} → {v2}"); shot("am-luong")
+step("lăn chuột", t_wheel)
+
 def t_look():
     click(.65, .4); key("ctrl", "k"); time.sleep(.6)
     import pyperclip; pyperclip.copy("Kiểu chữ"); key("ctrl", "v"); time.sleep(.6); key("enter"); w = wait(lambda: wins("Kiểu chữ"), 6); time.sleep(.8); shot("kieu-chu"); ok("hộp Kiểu chữ mở từ ô tìm nhanh", bool(w))
@@ -209,7 +228,9 @@ def t_ai():
     for i in range(3): time.sleep(10); shot(f"phu-de-ai-{10 * (i + 1)}s")
     key("alt", "e"); time.sleep(4); shot("danh-sach-cau")
     pyautogui.click(850, 420); time.sleep(3); shot("bam-mot-cau"); key("tab"); time.sleep(1); shot("danh-sach-cau-rong")
-    click(.4, .4); time.sleep(.6); key("backspace"); time.sleep(1)
+    click(.4, .4); time.sleep(.6); key("home"); time.sleep(1.2); shot("home-ve-dau-cau"); key("end"); time.sleep(1.2); shot("end-cau-ke")
+    key("r"); time.sleep(9); shot("lap-cau-9s"); key("r"); time.sleep(.5)
+    key("backspace"); time.sleep(1)
     for i in range(3): time.sleep(20); shot(f"dich-{20 * (i + 1)}s")
     key("backspace"); time.sleep(50); shot("phu-de-ai-cuoi")
     pr = {q.info["name"]: q.nice() for q in psutil.process_iter(["name"]) if (q.info["name"] or "").lower() in ("javaw.exe", "java.exe", "llama-server.exe", "ffmpeg.exe", "playerm.exe")}

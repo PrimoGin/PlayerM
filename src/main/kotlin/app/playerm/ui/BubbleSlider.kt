@@ -3,6 +3,7 @@
 // thôi kéo 90 ms thì bật thẳng lại bằng lò xo .55 s. Chuyển sang Compose cho thanh tua và âm lượng.
 package app.playerm.ui
 
+import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -96,7 +97,7 @@ fun BubbleSlider(
                         val ch = ev.changes.first()
                         val x = ch.position.x
                         when (ev.type) {
-                            PointerEventType.Press -> {
+                            PointerEventType.Press -> if (!ch.isConsumed && !ev.buttons.isSecondaryPressed) {
                                 dragging = true
                                 dragFrac = (x / widthPx).coerceIn(0f, 1f)
                                 change(dragFrac)

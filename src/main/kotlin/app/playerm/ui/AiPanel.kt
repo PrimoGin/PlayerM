@@ -265,6 +265,7 @@ fun AiPanel(app: AppState, actions: Actions, onClose: () -> Unit) {
             Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 PmButton("Kiểu chữ…", { onClose(); app.dialog = Dlg.SubLook })
                 PmButton("Danh sách câu", { onClose(); actions.cueList() }, on = app.cueList)
+                if (ai.target == "vi" && ai.mode != "pikpak") PmButton("Tên riêng…", { onClose(); app.dialog = Dlg.NameTable }, enabled = app.current != null)
             }
             if (ai.mode == "hear") {
                 Spacer(Modifier.height(10.dp))

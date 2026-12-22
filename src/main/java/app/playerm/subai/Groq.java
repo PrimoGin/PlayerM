@@ -87,6 +87,10 @@ public final class Groq implements Mt {
 
     // ------------------------------------------------------------------ dịch
 
+    private volatile Names names = Names.NONE;
+
+    @Override public void names(Names n) { names = n; }
+
     @Override
     public String[] translate(List<Item> context, List<String> lines, List<String> spoken, String target, BooleanSupplier stop)
             throws IOException {
@@ -96,7 +100,7 @@ public final class Groq implements Mt {
                 "messages", List.of(
                         Json.of("role", "system", "content", Gemini.system(target)
                                 + " Wrap the array as {\"items\": [...]} so the reply is one JSON object."),
-                        Json.of("role", "user", "content", Gemini.input(context, lines))),
+                        Json.of("role", "user", "content", Gemini.input(context, lines, names))),
                 "response_format", Json.of("type", "json_object"));
         // gpt-oss và các mô hình "nghĩ": nghĩ ít nhất có thể
         if (model.contains("gpt-oss")) body.put("reasoning_effort", "low");

@@ -1,5 +1,8 @@
 package app.playerm.ui
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.foundation.text.selection.SelectionContainer
 import app.playerm.SubStyle
 import app.playerm.data.DataMove
 import app.playerm.data.Thumbs
@@ -86,6 +89,7 @@ sealed class Dlg {
     object AsrBench : Dlg()
     object AiPanel : Dlg()
     object SubLook : Dlg()
+    object NameTable : Dlg()
     data class ConnEdit(val conn: SubAi.Conn?) : Dlg()
     data class Info(val title: String, val text: String) : Dlg()
 }
@@ -106,6 +110,7 @@ fun AppDialogs(app: AppState) {
         Dlg.AiSubPick -> AiSubPickDialog(app)
         Dlg.AsrBench -> AsrBenchDialog(app)
         Dlg.SubLook -> SubLookDialog(app)
+        Dlg.NameTable -> NameTableDialog(app)
         Dlg.AiPanel -> PmDialog("Phụ đề AI", 470.dp, 700.dp, { app.dialog = null }) { AiPanel(app, app.actions) { app.dialog = null } }
         is Dlg.ConnEdit -> ConnEditDialog(app, d.conn)
         is Dlg.Info -> PmDialog(d.title, 460.dp, 380.dp, { app.dialog = null }) {
@@ -864,6 +869,72 @@ private fun PrefsDialog(app: AppState) {
                 if (render != start) app.status = "Đã lưu. Mở lại PlayerM để đổi cách vẽ video."
                 app.dialog = null
             }, primary = true)
+        }
+    }
+}
+
+/** Bảng tên riêng khi dịch: tên trong tiếng gốc → cách viết tiếng Việt, dùng chung cho cả thư mục phim. */
+@Composable
+private fun NameTableDialog(app: AppState) {
+    val e = app.current
+    if (e == null) { app.dialog = null; return }
+    val ai = app.ai
+    val (scope, place) = remember { ai.nameScope(e) }
+    val rows = remember { mutableStateListOf<Pair<String, String>>().apply { addAll(Settings.names(scope)); repeat((4 - size).coerceAtLeast(1)) { add("" to "") } } }
+    LaunchedEffect(Unit) { ai.loadAll() }
+    val list = ai.allCues
+    // vài câu quanh chỗ đang xem, để bôi đen chép tên (chữ Trung, Nhật, Hàn khó gõ tay)
+    val near = remember(list) {
+        val at = lastStarted(list, app.time - app.subDelayMs)
+        list.subList((at - 9).coerceIn(0, list.size), (at + 4).coerceIn(0, list.size))
+    }
+
+    fun save() {
+        val clean = rows.map { it.first.trim() to it.second.trim() }.filter { it.first.isNotEmpty() && it.second.isNotEmpty() }.distinctBy { it.first }
+        val changed = clean != Settings.names(scope)
+        app.dialog = null
+        if (!changed) return
+        Settings.setNames(scope, clean)
+        app.status = if (clean.isEmpty()) "Đã xoá bảng tên riêng" else "Đã lưu ${clean.size} tên riêng, các câu có tên sẽ được dịch lại"
+        if (app.aiOn && ai.target == "vi" && ai.mode != "pikpak") ai.changed()
+    }
+
+    PmDialog("Tên riêng khi dịch", 640.dp, 620.dp, { app.dialog = null }) {
+        NoteText("Nhập tên nhân vật, địa danh một lần, bản dịch tiếng Việt sẽ luôn viết đúng như vậy. Dùng chung cho $place.")
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Tên trong phụ đề gốc", color = Pal.muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
+            Text("Viết trong bản dịch", color = Pal.muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
+            Spacer(Modifier.width(30.dp))
+        }
+        Column(Modifier.fillMaxWidth().height(190.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            rows.forEachIndexed { i, (a, b) ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    PmField(a, { rows[i] = it to rows[i].second }, Modifier.weight(1f), placeholder = if (i == 0) "沈长风" else "")
+                    PmField(b, { rows[i] = rows[i].first to it }, Modifier.weight(1f), placeholder = if (i == 0) "Thẩm Trường Phong" else "")
+                    Text("✕", color = Pal.muted, fontSize = 13.sp, modifier = Modifier.width(30.dp).clip(RoundedCornerShape(4.dp))
+                        .clickable { rows.removeAt(i); if (rows.isEmpty()) rows.add("" to "") }.padding(horizontal = 9.dp, vertical = 4.dp))
+                }
+            }
+        }
+        Row(Modifier.padding(top = 8.dp)) { PmButton("+ Thêm tên", { rows.add("" to "") }) }
+        Text(
+            if (near.isEmpty()) "Bật phụ đề AI thì các câu vừa nghe hiện ở đây để chép tên." else "Câu gần chỗ đang xem (bôi đen, Ctrl+C để chép tên)",
+            color = Pal.muted, fontSize = 11.sp, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
+        )
+        Box(Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(8.dp)).background(Pal.bg).padding(10.dp)) {
+            SelectionContainer {
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                    for (c in near) {
+                        Text(c.text, color = Pal.text, fontSize = 13.sp)
+                        if (!c.tr.isNullOrBlank()) Text(c.tr, color = Pal.accent2, fontSize = 12.sp)
+                        Spacer(Modifier.height(6.dp))
+                    }
+                }
+            }
+        }
+        ButtonRow {
+            PmButton("Huỷ", { app.dialog = null })
+            PmButton("Lưu", { save() }, primary = true)
         }
     }
 }

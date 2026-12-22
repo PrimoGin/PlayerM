@@ -1,5 +1,7 @@
 package app.playerm
 
+import kotlinx.coroutines.delay
+import app.playerm.ui.lastStarted
 import kotlinx.coroutines.Job
 import app.playerm.core.Web
 import app.playerm.ui.PickExt
@@ -31,6 +33,8 @@ class Actions(
     /** Phát [e]; [queue] là danh sách để chuyển tập trước/sau (mặc định: các video cùng thư mục). */
     fun play(e: Entry, queue: List<Entry>? = null) {
         if (queue != null) app.queue = queue.filter { !it.dir }
+        if (queue != null || e.src != "pk") app.pkFolder = if (e.src == "pk") app.stack("pk").lastOrNull() else null
+        app.loopCue = null
         ended = false
         linkSeq++
         // bấm phim khác khi phim trước còn đang lấy link: bỏ lần trước, chỉ mở phim bấm sau cùng
@@ -243,6 +247,75 @@ class Actions(
     fun cueList() {
         if (app.fullscreen) { app.fullscreen = false; app.cueList = true } else app.cueList = !app.cueList
         Settings.putString("cueList", if (app.cueList) "1" else "0")
+    }
+
+    // ---- nhảy và lặp theo câu phụ đề AI (HANDOFF mục 40; ý từ mpv và asbplayer)
+
+    /** Câu vừa nhảy tới và lúc nhảy: VLC mất một chút mới báo giờ mới, bấm liền mấy cái thì tính từ câu này. */
+    private var cueAim = 0L
+    private var cueAimAt = 0L
+    private var loopJob: Job? = null
+
+    private fun cuePos(): Long =
+        if (System.currentTimeMillis() - cueAimAt < 900) cueAim else player.smoothTime() - app.subDelayMs
+
+    private fun toCue(c: AiCue) {
+        cueAim = c.start
+        cueAimAt = System.currentTimeMillis()
+        player.seekTo((c.start + app.subDelayMs - 150).coerceAtLeast(0)) // sớm hơn một chút để không mất chữ đầu
+    }
+
+    private suspend fun cueLines(): List<AiCue>? {
+        if (app.current == null) return null
+        if (!app.aiOn) { app.status = "Bật phụ đề AI (Alt+I) để nhảy theo câu"; return null }
+        aiSubs.loadAll()
+        val all: List<AiCue> = aiSubs.allCues
+        if (all.isEmpty()) { app.status = "Chưa nghe được câu nào"; return null }
+        return all
+    }
+
+    /** Home / End: về đầu câu đang nói (vừa mới vào câu thì về câu trước) / tới câu kế. */
+    fun cueJump(next: Boolean) {
+        scope.launch {
+            val l = cueLines() ?: return@launch
+            app.loopCue = null
+            val p = cuePos()
+            val i = lastStarted(l, p)
+            val c: AiCue? = when {
+                next -> l.firstOrNull { it.start > p + 300 }
+                i >= 0 && p - l[i].start > 1500 -> l[i]
+                else -> l.getOrNull(i - 1) ?: l.getOrNull(i)
+            }
+            if (c != null) toCue(c)
+            else app.status = if (next) "Chưa nghe tới câu kế" else "Chưa tới câu nào"
+        }
+    }
+
+    /** R: lặp lại câu đang nói tới khi bấm R lần nữa, nhảy câu, tua đi chỗ khác hoặc đổi phim. */
+    fun cueRepeat() {
+        if (app.loopCue != null) { app.loopCue = null; app.status = "Thôi lặp câu"; return }
+        scope.launch {
+            val l = cueLines() ?: return@launch
+            val c = l.getOrNull(lastStarted(l, cuePos()))
+            if (c == null) { app.status = "Chưa tới câu nào để lặp"; return@launch }
+            app.loopCue = c
+            app.status = "Đang lặp câu này · bấm R để thôi"
+            toCue(c)
+            loopJob?.cancel()
+            loopJob = scope.launch { loop(c) }
+        }
+    }
+
+    private suspend fun loop(c: AiCue) {
+        val end = maxOf(c.end, c.start + 600) + 250
+        while (app.loopCue === c) {
+            if (System.currentTimeMillis() - cueAimAt > 900) {
+                val p = player.smoothTime() - app.subDelayMs
+                if (p < c.start - 2500 || p > end + 3000) { app.loopCue = null; app.status = "Thôi lặp câu"; return }
+                if (p >= end) toCue(c)
+            }
+            delay(40)
+        }
     }
 
     fun lib() { app.libVisible = !app.libVisible }

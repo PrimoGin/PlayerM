@@ -1,5 +1,6 @@
 package app.playerm
 
+import app.playerm.data.KeepAwake
 import androidx.compose.ui.window.WindowPosition
 import app.playerm.ui.CueList
 import app.playerm.data.DataMove
@@ -158,6 +159,7 @@ fun main(args: Array<String>) {
 
         fun quit() {
             SingleInstance.release()
+            KeepAwake.set(false)
             actions.saveResume()
             runCatching { app.ai.off() }
             SubAi.hold = true // không để lệnh đóng phiên chạy nền mở lại SubAI lúc đang thoát
@@ -167,6 +169,7 @@ fun main(args: Array<String>) {
         }
 
         LaunchedEffect(Unit) { app.ai.prepare() }
+        LaunchedEffect(app.playing, winState.isMinimized) { KeepAwake.set(app.playing, !winState.isMinimized) }
         // lưu chỗ xem dở mỗi 30 giây: máy tắt ngang hay app văng cũng chỉ mất tối đa 30 giây
         LaunchedEffect(Unit) {
             while (true) {
@@ -560,6 +563,10 @@ private fun aiMenu(app: AppState, a: Actions): MenuEntry {
             MenuEntry("Dừng chờ phụ đề khi tua", checked = ai.waitOnSeek) { ai.waitOnSeek = !ai.waitOnSeek; ai.changed(restart = false) },
             MenuEntry("Danh sách câu", "Alt+E", checked = app.cueList) { a.cueList() },
             MenuEntry("Kiểu chữ (cỡ, vị trí, màu)…") { app.dialog = Dlg.SubLook },
+            MenuEntry("Tên riêng khi dịch…", enabled = has) { app.dialog = Dlg.NameTable },
+            MenuEntry("Về đầu câu / câu trước", "Home", enabled = has && app.aiOn) { a.cueJump(false) },
+            MenuEntry("Tới câu kế", "End", enabled = has && app.aiOn) { a.cueJump(true) },
+            MenuEntry("Lặp lại câu đang nói", "R", enabled = has && app.aiOn, checked = app.loopCue != null) { a.cueRepeat() },
             MenuEntry(sep = true),
             MenuEntry("Đo tốc độ nghe (card / CPU)…", enabled = has) { app.dialog = Dlg.AsrBench },
             MenuEntry("Lọc nhạc nền (DPDFNet)", checked = ai.denoise) { ai.denoise = !ai.denoise; ai.changed() },

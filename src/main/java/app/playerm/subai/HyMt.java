@@ -422,6 +422,10 @@ public final class HyMt implements Mt {
         }
     }
 
+    private volatile Names names = Names.NONE;
+
+    @Override public void names(Names n) { names = n; }
+
     @Override
     public String[] translate(List<Item> context, List<String> lines, List<String> spoken, String target, BooleanSupplier stop,
                               Each each) throws IOException {
@@ -439,11 +443,14 @@ public final class HyMt implements Mt {
                 if (idx.isEmpty()) continue;
                 boolean zh = pass == 0;
                 String bg = background(context, zh);
+                final Names nm = names;
+                List<String> some = new ArrayList<>();
+                for (int i : idx) some.add(lines.get(i));
                 if (idx.size() > 1) {
                     StringBuilder src = new StringBuilder();
                     for (int i : idx) src.append(src.length() == 0 ? "" : "\n" + SEP + "\n").append(oneLine(lines.get(i)));
                     // từng câu báo ra ngay khi mô hình viết xong dấu "|||" sau nó; cuối lô đếm đủ số câu mới là bản chắc
-                    String r = run(prompt(src.toString(), target, zh, true, bg), 64 + src.length() * 2, 0.7f, stop, (k, row) -> {
+                    String r = run(nm.hyMt(some, zh) + prompt(src.toString(), target, zh, true, bg), 64 + src.length() * 2, 0.7f, stop, (k, row) -> {
                         if (k >= idx.size()) return;
                         String t = one(row);
                         if (!bad(oneLine(lines.get(idx.get(k))), t)) each.done(idx.get(k), t);
@@ -457,14 +464,14 @@ public final class HyMt implements Mt {
                 } else if (!bg.isEmpty()) {
                     int i = idx.get(0);
                     String src = oneLine(lines.get(i));
-                    out[i] = one(run(prompt(src, target, zh, false, bg), 32 + src.length() * 3, 0f, stop, null));
+                    out[i] = one(run(nm.hyMt(some, zh) + prompt(src, target, zh, false, bg), 32 + src.length() * 3, 0f, stop, null));
                 }
                 for (int i : idx) {
                     String src = oneLine(lines.get(i));
                     if (out[i] != null && !bad(src, out[i])) continue;
                     String t;
                     try {
-                        t = one(run(prompt(src, target, zh, false, ""), 32 + src.length() * 3, 0f, stop, null));
+                        t = one(run(nm.hyMt(List.of(src), zh) + prompt(src, target, zh, false, ""), 32 + src.length() * 3, 0f, stop, null));
                     } catch (Net.Stopped e) {
                         // bị ngắt lúc dịch lại vài câu hỏng: các câu tốt của lô vẫn giữ, khỏi dịch lại từ đầu
                         for (int j = 0; j < n; j++) if (out[j] != null && bad(oneLine(lines.get(j)), out[j])) out[j] = null;

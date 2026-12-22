@@ -101,6 +101,9 @@ public final class Session {
     private int langVoteN;
 
     // ---- dịch
+    /** Bảng tên riêng (chỉ khi dịch sang tiếng Việt), và bảng đã dùng cho các bản dịch trong bộ nhớ đệm. */
+    private final Names names;
+    private Names cacheNames = Names.NONE;
     private volatile Mt mt;
     private volatile boolean trOn;
     /** Tăng khi tua ra khỏi chỗ đang dịch: lô đang dịch dở bị bỏ. */
@@ -126,6 +129,7 @@ public final class Session {
         mode = Json.str(o, "mode", HEAR);
         url = Json.str(o, "url", "");
         title = Json.str(o, "title", "");
+        names = "vi".equals(Json.str(o, "target", "")) ? Names.of(Json.map(o, "names")) : Names.NONE;
         filmKey = Json.str(o, "key", url.replaceAll("\\?.*$", ""));
         target = Json.str(o, "target", "");                 // "", "vi", "en"
         asrChoice = Json.str(o, "asr", "auto");             // auto | <gói> | conn:<id>
@@ -827,6 +831,7 @@ public final class Session {
     private void trLoop() {
         try {
             mt = makeMt();
+            mt.names(names);
         } catch (IOException e) {
             if (toHyMt(e.getMessage())) { trLoopRun(); return; }
             trOn = false;
@@ -968,6 +973,7 @@ public final class Session {
         }
         if (next == null) return false;
         Mt old = mt;
+        next.names(names);
         mt = next;
         if (old != null) old.close();
         trNote = "";
@@ -1129,6 +1135,22 @@ public final class Session {
                     if (a.size() == 2) addDone(new long[]{((Number) a.get(0)).longValue(), ((Number) a.get(1)).longValue()});
                 }
                 String trKey = target.isEmpty() ? "" : target;
+                cacheNames = Names.of(Json.map(j, "names"));
+                boolean renamed = false;
+                // bảng tên đã đổi: chỉ câu có tên đó mới phải dịch lại
+                if ("vi".equals(target)) {
+                    Names diff = names.changedFrom(cacheNames);
+                    if (!diff.isEmpty()) {
+                        for (Object o : Json.list(j, "lines")) {
+                            Map<String, Object> m = (Map<String, Object>) o;
+                            String t = Json.str(m, "t", "");
+                            if (!diff.in(List.of(t)).isEmpty()) m.remove("vi");
+                        }
+                        cacheNames = names;
+                        renamed = true;
+                        dirty = true;
+                    }
+                }
                 for (Object o : Json.list(j, "lines")) {
                     Map<String, Object> m = (Map<String, Object>) o;
                     Line l = new Line();
@@ -1145,6 +1167,7 @@ public final class Session {
                 // các bản dịch tiếng khác giữ lại để không mất khi lưu
                 for (Object o : Json.list(j, "lines")) other.add((Map<String, Object>) o);
                 srtKind = Json.str(j, "srt_kind", "");
+                if (renamed && srtKind.equals(target)) srtKind = "orig"; // dịch lại xong thì lưu lại file .srt
                 srtSaved = !srtKind.isEmpty();
                 String hl = Json.str(j, "heard_lang", "");
                 if (Langs.SV.contains(hl) || Langs.PK.contains(hl) || "vi".equals(hl)) heardLang = hl;
@@ -1181,6 +1204,8 @@ public final class Session {
             if (srtSaved) j.put("srt_kind", srtKind);
             if (!"auto".equals(heardLang)) j.put("heard_lang", heardLang);
             if (!cacheAsr.isEmpty()) j.put("asr", cacheAsr);
+            Names nm = "vi".equals(target) ? names : cacheNames;
+            if (!nm.isEmpty()) j.put("names", nm.json());
             dirty = false;
             out = Json.write(j);
         }

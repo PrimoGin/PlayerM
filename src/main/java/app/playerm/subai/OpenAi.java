@@ -79,6 +79,10 @@ public final class OpenAi {
 
         @Override public String name() { return c.title.isEmpty() ? "máy chủ AI" : c.title; }
 
+        private volatile Names names = Names.NONE;
+
+        @Override public void names(Names n) { names = n; }
+
         @Override
         public String[] translate(List<Item> context, List<String> lines, List<String> spoken, String target, BooleanSupplier stop)
                 throws IOException {
@@ -87,14 +91,17 @@ public final class OpenAi {
                     + "\"context\" holds earlier lines with their translations (reference only, do not return them), "
                     + "\"lines\" holds the lines to translate, each with an index i. Keep each translation short like a "
                     + "subtitle and keep names. Answer with only a JSON array of objects {\"i\": index, \"t\": translation}, "
-                    + "one per input line, in the same order.";
+                    + "one per input line, in the same order." + Names.RULE;
             List<Object> ctx = new ArrayList<>();
             for (Item it : context) ctx.add(Json.of("text", it.text, "translation", it.done == null ? "" : it.done));
             List<Object> ls = new ArrayList<>();
             for (int i = 0; i < lines.size(); i++) ls.add(Json.of("i", i, "text", lines.get(i)));
+            Map<String, Object> in = Json.of("context", ctx, "lines", ls);
+            List<Object> nm = names.list(lines);
+            if (!nm.isEmpty()) in.put("names", nm);
             Map<String, Object> body = Json.of("model", c.model, "temperature", 0.3, "stream", false,
                     "messages", List.of(Json.of("role", "system", "content", sys),
-                            Json.of("role", "user", "content", Json.write(Json.of("context", ctx, "lines", ls)))));
+                            Json.of("role", "user", "content", Json.write(in))));
             if (stop.getAsBoolean()) throw new IOException("Đã dừng");
             try {
                 HttpResponse<String> r = Net.send(HTTP, req(c, "/v1/chat/completions").header("Content-Type", "application/json")

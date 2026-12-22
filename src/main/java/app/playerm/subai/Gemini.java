@@ -207,12 +207,16 @@ public final class Gemini implements Mt {
 
     // ------------------------------------------------------------------ dịch
 
+    private volatile Names names = Names.NONE;
+
+    @Override public void names(Names n) { names = n; }
+
     @Override
     public String[] translate(List<Item> context, List<String> lines, List<String> spoken, String target, BooleanSupplier stop)
             throws IOException {
         if (key.isEmpty()) throw new Refused("Chưa có khoá Gemini", false, true, 0);
         if (chain().isEmpty()) pickModel();
-        String body = request(context, lines, target);
+        String body = request(context, lines, target, names);
         boolean picked = false;
         synchronized (TURN) {
             while (true) {
@@ -295,11 +299,11 @@ public final class Gemini implements Mt {
                 + "keep names as they are"
                 + ("vi".equals(target) ? ", and pick Vietnamese pronouns that fit the speakers when the context shows them" : "")
                 + ". Return a JSON array with exactly one object {\"i\": index, \"t\": translation} for every input line, "
-                + "in the same order, and nothing else.";
+                + "in the same order, and nothing else." + Names.RULE;
     }
 
     /** Dữ liệu gửi đi: câu trước (ngữ cảnh) và câu cần dịch, dạng JSON. */
-    static String input(List<Item> context, List<String> lines) {
+    static String input(List<Item> context, List<String> lines, Names names) {
         List<Object> ctx = new ArrayList<>();
         for (Item it : context) {
             Map<String, Object> o = Json.of("text", it.text);
@@ -308,12 +312,15 @@ public final class Gemini implements Mt {
         }
         List<Object> ls = new ArrayList<>();
         for (int i = 0; i < lines.size(); i++) ls.add(Json.of("i", i, "text", lines.get(i)));
-        return Json.write(Json.of("context", ctx, "lines", ls));
+        Map<String, Object> in = Json.of("context", ctx, "lines", ls);
+        List<Object> nm = names.list(lines);
+        if (!nm.isEmpty()) in.put("names", nm);
+        return Json.write(in);
     }
 
-    private static String request(List<Item> context, List<String> lines, String target) {
+    private static String request(List<Item> context, List<String> lines, String target, Names names) {
         String sys = system(target);
-        String in = input(context, lines);
+        String in = input(context, lines, names);
         Map<String, Object> item = Json.of("type", "OBJECT",
                 "properties", Json.of("i", Json.of("type", "INTEGER"), "t", Json.of("type", "STRING")),
                 "required", List.of("i", "t"));

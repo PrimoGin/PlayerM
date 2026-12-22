@@ -128,7 +128,7 @@ fun PlayerPane(app: AppState, player: VideoPlayer, actions: Actions, modifier: M
                             // bấm vào khung video: thôi gõ ở ô tìm / ô link để phím tắt dùng được ngay
                             if (ev.type == PointerEventType.Press && (app.typing || app.typingCue)) focus.clearFocus()
                             // cuộn chuột trên hình: lên = to hơn, xuống = nhỏ hơn (mỗi nấc 5%)
-                            if (ev.type == PointerEventType.Scroll && app.current != null) {
+                            if (ev.type == PointerEventType.Scroll && app.current != null && !app.wheelOver) {
                                 val dy = ev.changes.firstOrNull()?.scrollDelta?.y ?: 0f
                                 if (dy != 0f) {
                                     actions.volume(if (dy < 0) 5 else -5)
@@ -360,7 +360,8 @@ private fun Controls(app: AppState, player: VideoPlayer, actions: Actions, bg: C
                     }
                     app.dragging = false
                 },
-                modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+                // lăn chuột trên thanh tua: lên = tới 5 giây, xuống = lùi 5 giây
+                modifier = Modifier.weight(1f).padding(horizontal = 12.dp).wheel(app, { actions.seek(it * 5_000L) }),
                 preview = if (player.direct && len > 0 && Thumbs.canPreview(app.current)) peek else null,
             )
             Text(fmtTime(len), color = Pal.muted, fontSize = 12.sp)
@@ -379,7 +380,7 @@ private fun Controls(app: AppState, player: VideoPlayer, actions: Actions, bg: C
             if (!tiny) PmButton("−10 s", { actions.seek(-10_000) }, enabled = has, modifier = Modifier.tip("Tua lùi 10 giây"))
             PmButton(if (mini) (if (app.playing) "❚❚" else "▶") else if (app.playing) "❚❚ Dừng" else "▶ Phát", { actions.toggle() }, primary = true, enabled = has, modifier = Modifier.width(if (mini) 46.dp else 96.dp).tip(if (app.playing) "Tạm dừng" else "Phát", "Space"))
             if (!tiny) PmButton("+10 s", { actions.seek(10_000) }, enabled = has, modifier = Modifier.tip("Tua tới 10 giây"))
-            if (!mini) PmButton("${app.speed}x", { actions.nextSpeed() }, modifier = Modifier.tip("Đổi tốc độ phát"))
+            if (!mini) PmButton("${app.speed}x", { actions.nextSpeed() }, modifier = Modifier.tip("Đổi tốc độ · lăn chuột: nhanh / chậm · chuột phải: về 1x").wheel(app, { actions.speedStep(it) }, { actions.speedStep(0) }))
             if (!mini) Spacer(Modifier.width(4.dp))
             if (!tight) Text("Âm lượng", color = Pal.muted, fontSize = 12.sp)
             if (!mini) BubbleSlider(
@@ -388,7 +389,8 @@ private fun Controls(app: AppState, player: VideoPlayer, actions: Actions, bg: C
                 label = { f -> "${(f * 200).toInt()}%" },
                 onChange = { f -> app.volume = (f * 200).toInt(); player.setVolume(app.volume) },
                 onFinish = { f -> app.volume = (f * 200).toInt(); player.setVolume(app.volume); Settings.volume = app.volume },
-                modifier = Modifier.width(if (tiny) 80.dp else 120.dp),
+                modifier = Modifier.width(if (tiny) 80.dp else 120.dp)
+                    .wheel(app, { actions.volume(it * 5) }, { actions.volume(100 - app.volume) }),
                 color = Pal.accent2,
                 hoverBubble = false,
             )

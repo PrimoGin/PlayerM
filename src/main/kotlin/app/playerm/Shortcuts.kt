@@ -85,6 +85,10 @@ object Shortcuts {
             a.style(app.subStyle.copy(bottom = SubStyle().bottom, scale = 100), "Phụ đề AI về cỡ và chỗ mặc định"); true
         },
         Bind("Phụ đề", "Danh sách câu phụ đề AI", listOf(k(AwtKey.VK_E, alt = true))) { _, a -> a.cueList(); true },
+        // Sơn duyệt 22/12 16:39: Home / End còn trống, R = lặp lại
+        Bind("Phụ đề", "Về đầu câu / câu trước", listOf(k(AwtKey.VK_HOME))) { _, a -> a.cueJump(false); true },
+        Bind("Phụ đề", "Tới câu kế", listOf(k(AwtKey.VK_END))) { _, a -> a.cueJump(true); true },
+        Bind("Phụ đề", "Lặp lại câu đang nói", listOf(k(AwtKey.VK_R))) { _, a -> a.cueRepeat(); true },
         // ---- xem
         Bind("Xem", "Toàn màn hình", listOf(k(AwtKey.VK_ENTER), k(AwtKey.VK_ENTER, alt = true))) { _, a -> a.fs(); true },
         Bind("Xem", "Thoát toàn màn hình", listOf(k(AwtKey.VK_ESCAPE))) { app, a -> if (app.fullscreen) { a.fs(); true } else false },
@@ -138,7 +142,7 @@ object Shortcuts {
             for (b in list) append(b.keys.joinToString(" / ") { it.text }).append(": ").append(b.label).append('\n')
         }
         append("\nCHUỘT\n")
-        append("Cuộn trên hình: âm lượng\nNhấp đúp vào hình: toàn màn hình\nChuột phải lên hình: menu (chuột phải chỗ khác trên hình: mở lại menu ở đó)\n")
+        append("Cuộn trên hình: âm lượng\nCuộn trên thanh tua: tới / lùi 5 giây\nCuộn trên nút tốc độ, chuột phải: về 1x (âm lượng: về 100%)\nNhấp đúp vào hình: toàn màn hình\nChuột phải lên hình: menu (chuột phải chỗ khác trên hình: mở lại menu ở đó)\n")
         append("Nút Back bên hông chuột (trên danh sách): lùi thư mục\nKéo thả video, thư mục hoặc phụ đề vào cửa sổ: phát / mở / nạp phụ đề")
     }
 

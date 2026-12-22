@@ -47,6 +47,9 @@ public interface Mt {
         return translate(context, lines, spoken, target, stop);
     }
 
+    /** Bảng tên riêng của phim (gọi trước khi dịch). */
+    default void names(Names n) { }
+
     /** Chuẩn bị trước khi có câu đầu tiên (Hy-MT3: mở mô hình). */
     default void warm() throws IOException { }
 

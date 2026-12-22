@@ -290,6 +290,11 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
             o.put("geminiKey", Settings.secret("gemini"))
             o.put("groqKey", Settings.secret("groq"))
             o.put("groqModel", Settings.string("groqModel"))
+            if (target == "vi") {
+                val names = JSONObject()
+                for ((a, b) in Settings.names(nameScope(e).first)) names.put(a, b)
+                if (names.length() > 0) o.put("names", names)
+            }
         }
         if (mode == "subs") {
             if (subSource.isEmpty()) throw IllegalStateException("chưa chọn phụ đề để dịch")
@@ -323,7 +328,8 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
             if (kotlin.math.abs(pos - expect) > 3000) {
                 seekFlag = true
                 heardTo = -1
-                if (waitOnSeek && mode == "hear" && app.playing) startWait()
+                // đã có câu ở đó (nhảy theo câu, lặp câu, tua lại chỗ đã nghe) thì khỏi dừng chờ
+                if (waitOnSeek && mode == "hear" && app.playing && !cueNear(pos)) startWait()
             }
             lastPos = pos
             lastWall = now
@@ -410,9 +416,11 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
         app.status = "Đang nghe phụ đề cho đoạn này…"
     }
 
+    private fun cueNear(pos: Long) = cues.any { it.start >= pos && it.start < pos + 15_000 }
+
     private fun checkWait(pos: Long) {
         if (!waiting) return
-        val ready = heardTo == Long.MAX_VALUE || heardTo >= pos + 5000 || cues.any { it.start >= pos && it.start < pos + 15_000 }
+        val ready = heardTo == Long.MAX_VALUE || heardTo >= pos + 5000 || cueNear(pos)
         if (ready || System.currentTimeMillis() - waitStart > 90_000) {
             waiting = false
             if (!app.playing) player.togglePlay()
@@ -449,6 +457,24 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
         app.subLine1 = a
         app.subLine2 = b
         if (!player.direct) player.setOverlayText(listOf(a, b).filter { it.isNotEmpty() }.joinToString("\n"))
+    }
+
+    // ------------------------------------------------------------------ bảng tên riêng
+
+    /**
+     * Bảng tên riêng của phim [e] dùng chung cho cả thư mục (phim bộ nhập một lần): khoá để lưu và tên để hiện.
+     * Link web và phim ở gốc PikPak thì theo từng phim.
+     */
+    fun nameScope(e: Entry): Pair<String, String> {
+        val cut = e.loc.trimEnd('/', '\\').lastIndexOfAny(charArrayOf('/', '\\'))
+        val dir = if (cut > 0) e.loc.substring(0, cut) else ""
+        val pk = app.pkFolder
+        return when {
+            e.src == "pk" && pk != null -> "pk::${pk.loc}" to "thư mục ${pk.name}"
+            (e.src == "local" || e.src == "nas") && dir.isNotEmpty() ->
+                "${e.src}:${e.nasId}:$dir" to "thư mục " + dir.substring(dir.lastIndexOfAny(charArrayOf('/', '\\')) + 1).ifEmpty { dir }
+            else -> e.key to "phim này"
+        }
     }
 
     // ------------------------------------------------------------------ chọn phụ đề để dịch

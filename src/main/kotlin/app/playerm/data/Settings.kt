@@ -115,6 +115,21 @@ object Settings {
         save()
     }
 
+    /** Bảng tên riêng khi dịch của một thư mục phim: (tên trong tiếng gốc, cách viết tiếng Việt). */
+    @Synchronized
+    fun names(scope: String): List<Pair<String, String>> {
+        val a = o.optJSONObject("names")?.optJSONArray(scope) ?: return emptyList()
+        return (0 until a.length()).mapNotNull { i -> a.optJSONArray(i)?.let { it.optString(0) to it.optString(1) } }
+    }
+
+    @Synchronized
+    fun setNames(scope: String, list: List<Pair<String, String>>) {
+        val all = o.optJSONObject("names") ?: JSONObject().also { o.put("names", it) }
+        if (list.isEmpty()) all.remove(scope)
+        else all.put(scope, org.json.JSONArray().also { a -> for ((x, y) in list) a.put(org.json.JSONArray().put(x).put(y)) })
+        save()
+    }
+
     @Synchronized
     fun removeResume(key: String?) {
         if (key == null) return

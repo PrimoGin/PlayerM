@@ -12,8 +12,8 @@ Tài liệu bàn giao cho phiên làm việc sau. Bắt đầu 19/12/2026, cập
 
 ### 0a. Đang ở đâu
 - **Bản mới nhất: build-29** (22/12/2026 15:1x giờ VN, run 51008063823, commit 7fff642). Gồm mục 32, 34 và 36 (phim 4K, ảnh xem trước, danh sách câu, kiểu chữ, sửa toàn màn hình). Đã thử tự động trên Windows, kết quả ở mục 37. **Sơn thử bản này.** Không có build-28 (lượt dựng bị huỷ).
-- **Chưa dựng, chờ Sơn nói "build":** mục 37b (Space sau khi mở từ Windows, ô Tìm nhanh, mất lô dịch khi bị ngắt, thanh điều khiển khi rất hẹp).
-- **Kế hoạch build-30:** mục 38 (Sơn 22/12 16:14 bảo nghiên cứu dần). Phần A đã viết; phần B và mục 39 (ý từ player mã nguồn mở) chờ Sơn chọn, chưa viết.
+- **Chưa dựng, chờ Sơn nói "build":** mục 40 (giữ màn hình sáng, Home / End / R theo câu, lăn chuột trên thanh tua, bảng tên riêng) và mục 37b (Space sau khi mở từ Windows, ô Tìm nhanh, mất lô dịch khi bị ngắt, thanh điều khiển khi rất hẹp).
+- **Build-30:** Sơn chốt 22/12 16:39: viết sẵn, **chưa dựng**, đợi Sơn thử build-29 rồi gom thêm. Đã viết hết (mục 37b, 40). Để build-31: vạch chương + nút Bỏ qua, lặp A–B, phụ đề có sẵn của YouTube (mục 38, 39).
 - **Tạm dừng:** ý 7 "Xem gần đây" (Sơn 22/12 16:11: "tạm dừng để đó"), chưa viết gì.
 - **Chờ Sơn chọn (mục 35):** ý 4 chỉ theo chương, ý 5 để sau (mục 35).
 - **Sơn chưa thử bản nào từ sau build-24, bắt đầu thử từ build-29** (22/12 16:23). Đã nhờ thử: Hy-MT3 trên RTX 2060 (mở lần đầu / lần hai, giây/câu, tua xa), 4K + phụ đề AI, hộp Kiểu chữ, ảnh xem trước trên phim NAS, PikPak, nhớ chỗ xem dở khi tắt ngang, phim HDR có nhạt màu không, còn tiến trình sót không.
@@ -761,3 +761,20 @@ Sơn: "tìm hiểu thêm các open source player xem mình có thể cóp nhặt
 **Để sau:** tự khớp giờ phụ đề ngoài bị lệch (cách của ffsubsync: chia 10 ms, so chỗ có tiếng nói với chỗ có chữ; đã có Silero VAD và câu AI nghe được để làm mốc); tua nhanh đoạn không có lời thoại (asbplayer).
 
 **Không nên:** nén tiếng "chế độ ban đêm" (bộ lọc compressor không ăn khi gọi qua libVLC từ 2.2 tới 3.x, lỗi VLC #24640); dò mở đầu phim bộ bằng dấu vân âm thanh (cần ffmpeg có Chromaprint, ffmpeg rút gọn của mình không có); đọc chữ phụ đề hình (OCR).
+
+## 40. 22/12/2026 16:39 — Viết sẵn cho build-30 — ĐÃ VIẾT, CHƯA DỰNG, CHƯA CHẠY TRÊN WINDOWS
+
+Sơn: "uh em viết code sẵn đi, chưa dựng, để a test rồi có gì a lại bảo để bỏ thêm vào".
+
+### 40a. Đã viết
+1. **Giữ màn hình sáng:** `data/KeepAwake.kt` (`SetThreadExecutionState`, một luồng riêng vì Windows nhớ theo luồng). Đang phát: máy không ngủ, màn hình không tắt; cửa sổ thu nhỏ: chỉ giữ máy không ngủ; dừng hay đóng: bỏ.
+2. **Theo câu phụ đề AI** (`Actions.cueJump`, `cueRepeat`): **Home** = về đầu câu đang nói, bấm trong 1,5 giây đầu câu thì về câu trước; **End** = câu kế; **R** = lặp câu, bấm R lần nữa / nhảy câu / tua chỗ khác / đổi phim thì thôi. Chỉ với phụ đề AI đang bật (VLC 3 không cho biết giờ câu của phụ đề có sẵn). "Dừng chờ phụ đề khi tua" bỏ qua khi chỗ tới đã có câu.
+3. **Chuột** (`ui/Wheel.kt`): lăn trên thanh tua = 5 giây mỗi nấc; lăn trên âm lượng / tốc độ = đổi; chuột phải = về 100% / 1x. `AppState.wheelOver` để khung video không đổi âm lượng theo. Chuột phải lên thanh trượt không còn kéo thanh.
+4. **Bảng tên riêng khi dịch:** SubAI `Names.java`, `Mt.names(...)` cho Hy-MT3, Gemini, Groq, máy chủ AI; chỉ gửi tên có mặt trong lô (tối đa 12). Hộp `Dlg.NameTable` (bảng AI → "Tên riêng…", hoặc menu Phụ đề AI), có các câu quanh chỗ đang xem để bôi đen chép tên. Lưu `names` trong settings.json theo thư mục phim (máy, NAS, PikPak); link web và phim ở gốc PikPak theo từng phim. Bộ nhớ đệm của phim ghi bảng đã dùng: đổi bảng thì **chỉ câu có tên đó** dịch lại, rồi lưu lại file .srt. Chỉ khi dịch sang tiếng Việt; không áp cho Phụ đề AI của PikPak.
+
+### 40b. Đã kiểm
+- Bảng tên với Hy-MT3 thật (đúng tên / số lần, không bảng → có bảng): Trung 8/12 → 12/12, Anh 0/12 → 12/12, Nhật 0/12 → 12/12, Hàn 0/12 → 12/12, Trung kèm câu nền 7/9 → 9/9. Chỉ là vài câu tự soạn.
+- SubAI thật từ đầu tới cuối (phụ đề .srt 6 câu, 4 phiên): thêm bảng thì 4 câu có tên dịch lại, 2 câu kia giữ nguyên; mở lại không dịch lại gì; đổi một tên thì đúng 2 câu dịch lại; file .srt lưu lại theo bảng mới.
+- Nhảy câu / lặp câu: chạy mã trích từ `Actions.kt` với trình phát giả lập.
+- **Chưa:** Gemini, Groq, máy chủ AI với bảng tên (không có khoá ở đây); mọi phần giao diện Kotlin chưa biên dịch với Compose (mạng ở đây chặn kho Maven), nên lần dựng tới có thể lỗi biên dịch, đọc log rồi sửa.
+- Bộ thử `tools/wintest/test.py` đã thêm: `powercfg /requests` lúc phát / dừng, lăn chuột trên thanh tua, Home / End / R. Chưa chạy.
