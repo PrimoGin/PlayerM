@@ -800,3 +800,4 @@ Sơn: "uh em viết code sẵn đi, chưa dựng, để a test rồi có gì a l
 - Lần này CUDA đã lên: bật 22:46:27, sẵn sàng 22:47:44 (77 giây, vì CPU đầy). llama-bench nạp cuda-cache có tác dụng.
 - Đã nhờ Sơn thử Cài đặt → "VLC vẽ trực tiếp" (phụ đề AI hiện bằng marquee của VLC). Bộ thử GitHub chưa thử cách này.
 - **Hướng sửa hẳn, chờ Sơn chọn, chưa viết:** VLC tự vẽ trong khung native (giải mã bằng card), giao diện và phụ đề AI vẽ ở một cửa sổ trong suốt nằm trên. Việc lớn, phải thử trên Windows (di chuyển / đổi cỡ cửa sổ, toàn màn hình, chuột, bàn phím, kéo thả). Cách khác cần thử: ép `avcodec-hw=d3d11va` với vmem (chưa biết có chạy không).
+- **22:52 Sơn đổi sang "VLC vẽ trực tiếp", cùng phim 4K:** CPU 97 % → **26 %**, Video Decode (Intel) 0 → 13 %, Intel 3D vẫn 93 %. Xác nhận nguyên nhân. Intel 3D cao chưa rõ do VLC vẽ 4K hay do thứ khác (`wallpaper32.exe`, có thể là hình nền động, đang chạy): chờ Sơn xem Intel 3D khi đóng PlayerM.
