@@ -728,4 +728,4 @@ Sơn: "em build thử phần đã sửa và tự chạy test, xong rồi làm ti
 4. `Main.kt focusInside`: đưa bàn phím vào phần Compose thay vì khung cửa sổ. Nguyên nhân là suy đoán (cửa sổ đã ở trước mà phím không ăn), bản kế mới biết chắc.
 5. Thanh điều khiển dưới 460 px (cửa sổ nhỏ, mở cả hai danh sách): chỉ còn nút phát, CC, AI, Câu, ☰, ⛶.
 
-Đã kiểm: Java biên dịch được, `one` chạy đúng với câu mẫu, cú pháp Kotlin. Chưa chạy trên Windows.
+Đã kiểm: Java biên dịch được, cú pháp Kotlin. Mục 1 chạy với Hy-MT3 thật trên Linux (22/12 16:05, lô bắt đầu bằng câu "Please…", 5 lượt): 30/30 câu tốt, không lượt nào phải dịch lại. Mục 2 chạy với Hy-MT3 thật, ngắt đúng lúc dịch lại câu hỏng: giữ được 2 câu tốt trong lô 3 câu, câu hỏng để dịch sau (phần `Session` ghi lại vào phụ đề chưa thử riêng). Chưa chạy trên Windows.
