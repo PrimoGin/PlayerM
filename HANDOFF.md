@@ -13,6 +13,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Bắt đầu 19/12/2026, cập
 ### 0a. Đang ở đâu
 - **Bản mới nhất: build-29** (22/12/2026 15:1x giờ VN, run 51008063823, commit 7fff642). Gồm mục 32, 34 và 36 (phim 4K, ảnh xem trước, danh sách câu, kiểu chữ, sửa toàn màn hình). Đã thử tự động trên Windows, kết quả ở mục 37. **Sơn thử bản này.** Không có build-28 (lượt dựng bị huỷ).
 - **Chưa dựng, chờ Sơn nói "build":** mục 37b (Space sau khi mở từ Windows, ô Tìm nhanh, mất lô dịch khi bị ngắt, thanh điều khiển khi rất hẹp).
+- **Kế hoạch build-30:** mục 38 (Sơn 22/12 16:14 bảo nghiên cứu dần). Phần A đã viết; phần B chờ Sơn chọn, chưa viết.
 - **Tạm dừng:** ý 7 "Xem gần đây" (Sơn 22/12 16:11: "tạm dừng để đó"), chưa viết gì.
 - **Chờ Sơn chọn (mục 35):** ý 4 chỉ theo chương, ý 5 để sau (mục 35).
 - **Chờ Sơn thử:** Hy-MT3 mở lần hai trên RTX 2060 (mục 28a); phim HDR có bị nhạt màu không (mục 35).
@@ -730,3 +731,18 @@ Sơn: "em build thử phần đã sửa và tự chạy test, xong rồi làm ti
 5. Thanh điều khiển dưới 460 px (cửa sổ nhỏ, mở cả hai danh sách): chỉ còn nút phát, CC, AI, Câu, ☰, ⛶.
 
 Đã kiểm: Java biên dịch được, cú pháp Kotlin. Mục 1 chạy với Hy-MT3 thật trên Linux (22/12 16:05, lô bắt đầu bằng câu "Please…", 5 lượt): 30/30 câu tốt, không lượt nào phải dịch lại. Mục 2 chạy với Hy-MT3 thật, ngắt đúng lúc dịch lại câu hỏng: giữ được 2 câu tốt trong lô 3 câu, câu hỏng để dịch sau (phần `Session` ghi lại vào phụ đề chưa thử riêng). Chưa chạy trên Windows.
+
+## 38. 22/12/2026 16:14 — Kế hoạch build-30 — PHẦN A ĐÃ VIẾT, PHẦN B CHỜ SƠN CHỌN, CHƯA DỰNG
+
+Sơn: "em nghiên cứu build 30 dần đi nhé, gồm làm những gì liệt kê ra".
+
+**A. Chắc chắn có (đã viết trên main, mục 37b):** Space sau khi mở từ Windows; ô Tìm nhanh; Hy-MT3 mất lô / lẫn câu hướng dẫn; thanh điều khiển khi rất hẹp.
+
+**B. Đề nghị thêm, chờ Sơn chọn:**
+1. **Bảng tên riêng khi dịch** (mục 24 ý 4). Đã thử với Hy-MT3 thật, 4 câu/lô, 2 lượt mỗi tiếng: không có bảng tên đúng 4/6 (Trung) và 0/6 (Anh) mỗi lượt; có bảng đúng 6/6 cả 4 lượt, số câu vẫn đủ 4/4. Lời nhắc đặt trước lời nhắc dịch: tiếng Trung `参考下面的翻译：\n<gốc> 翻译成 <dịch>\n…\n\n`, tiếng khác `Refer to the following translations:\n<gốc> is translated as <dịch>\n…\n\n`. Chỉ đưa vào các tên có mặt trong lô (ngữ cảnh 3072 token). Gemini / Groq thêm cùng bảng vào lời nhắc (chưa thử). Lưu theo thư mục phim. Chưa thử tiếng Nhật, Hàn; chưa thử chung với phần câu nền (`background`).
+2. **Phụ đề có sẵn của link YouTube** (mục 24 ý 2). `Web.java` đã chạy `yt-dlp -J`, chỉ cần đọc thêm `subtitles` / `automatic_captions`. Chưa thử.
+3. **Nút Bỏ qua mở đầu / kết theo chương** (mục 35 ý 4). Mới có số chương, cần đọc thêm tên và giờ chương từ VLC.
+
+**C. Kiểm trong build-30:** hộp Kiểu chữ, nhớ chỗ xem dở khi tắt ngang (bộ thử build-29 bị kẹt); `PlayerM.exe` có tự chạy ưu tiên thấp không (mã chỉ hạ SubAI, nghi do máy GitHub).
+
+**D. Không đưa vào build-30:** "Xem gần đây" (Sơn tạm dừng); tìm phụ đề trên mạng; tách giọng khỏi nhạc (API Java của sherpa-onnx 2.0.4 không có, phải tự nối); nhận biết người nói (API có `OfflineSpeakerDiarization`, chưa đo CPU); nghe tiếng bằng CUDA.
