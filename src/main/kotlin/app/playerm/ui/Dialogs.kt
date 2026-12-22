@@ -814,6 +814,11 @@ private fun PrefsDialog(app: AppState) {
             }
         }
         if (render != start) NoteText("Đóng rồi mở lại PlayerM để áp dụng.", Pal.accent2)
+        var hwDec by remember { mutableStateOf(Settings.string("hwDecode") != "0") }
+        CheckRow(hwDec, {
+            hwDec = it
+            Settings.putString("hwDecode", if (it) "1" else "0")
+        }, "Giải mã phim bằng card đồ hoạ (nhẹ CPU; tắt nếu hình bị sai màu hay đứng, áp dụng từ phim mở sau)")
         Spacer(Modifier.height(10.dp))
         Text("Thư viện", color = Pal.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         var thumbs by remember { mutableStateOf(Thumbs.enabled) }

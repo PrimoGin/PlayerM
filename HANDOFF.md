@@ -12,7 +12,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Bắt đầu 19/12/2026, cập
 
 ### 0a. Đang ở đâu
 - **Bản mới nhất: build-29** (22/12/2026 15:1x giờ VN, run 51008063823, commit 7fff642). Gồm mục 32, 34 và 36 (phim 4K, ảnh xem trước, danh sách câu, kiểu chữ, sửa toàn màn hình). Đã thử tự động trên Windows, kết quả ở mục 37. **Sơn thử bản này.** Không có build-28 (lượt dựng bị huỷ).
-- **Chưa dựng, chờ Sơn nói "build":** mục 42 (phụ đề AI ở cách vẽ native quá nhỏ), mục 41 (Hy-MT3 tụt về Vulkan khi đổi phim lúc đang mở CUDA), mục 40 (giữ màn hình sáng, Home / End / R theo câu, lăn chuột trên thanh tua, bảng tên riêng) và mục 37b (Space sau khi mở từ Windows, ô Tìm nhanh, mất lô dịch khi bị ngắt, thanh điều khiển khi rất hẹp).
+- **Chưa dựng, chờ Sơn nói "build":** mục 43b (giải mã phim bằng card ở cách vẽ mặc định), mục 42 (phụ đề AI ở cách vẽ native quá nhỏ), mục 41 (Hy-MT3 tụt về Vulkan khi đổi phim lúc đang mở CUDA), mục 40 (giữ màn hình sáng, Home / End / R theo câu, lăn chuột trên thanh tua, bảng tên riêng) và mục 37b (Space sau khi mở từ Windows, ô Tìm nhanh, mất lô dịch khi bị ngắt, thanh điều khiển khi rất hẹp).
 - **Build-30:** Sơn chốt 22/12 16:39: viết sẵn, **chưa dựng**, đợi Sơn thử build-29 rồi gom thêm. Đã viết hết (mục 37b, 40). Để build-31: vạch chương + nút Bỏ qua, lặp A–B, phụ đề có sẵn của YouTube (mục 38, 39).
 - **Tạm dừng:** ý 7 "Xem gần đây" (Sơn 22/12 16:11: "tạm dừng để đó"), chưa viết gì.
 - **Chờ Sơn chọn (mục 35):** ý 4 chỉ theo chương, ý 5 để sau (mục 35).
@@ -823,3 +823,18 @@ Sơn: chia build-30 / build-31 được, "nhưng thử ép trước". **Chưa d�
 - **Nguyên nhân gốc:** `libvlc_video_set_callbacks` tự đặt `avcodec-hw=none` cho trình phát (lib/media_player.c, 3.0.21), đè tham số `--avcodec-hw` của libVLC. Đặt ở **tuỳ chọn của từng phim** (`:avcodec-hw=…`) thì thắng: log trên Windows của GitHub cho thấy VLC tìm "d3d11va" và mở thiết bị D3D11; không có card thì tự về CPU, phim vẫn chạy.
 - Thấy thêm (máy GitHub 4 nhân, HEVC 10-bit 4K): xin RV32 chỉ 17 hình/giây, xin NV12 / P010 được 30 → bước đổi sang RV32 trên CPU cũng nặng.
 - Đã gửi Sơn `thu.ps1` bản 2. Chờ kết quả.
+
+### 43b. 23:41 — Lần 2: ÉP ĐƯỢC. Đã đưa vào PlayerM, CHƯA DỰNG
+Kết quả trên máy Sơn (đoạn 4K 30 hình/giây tự tạo, xin RV32 như PlayerM):
+
+| Phim | CPU giải mã | d3d11va, RV32 | d3d11va, NV12 / P010 | dxva2 |
+|---|---|---|---|---|
+| H.264 8-bit | 12 % CPU | 7 % (28,1 hình/giây) | 4 % | 6–8 % |
+| HEVC 10-bit | 23 % | 10 % (27,4) | 5 % (27,5) | **0 hình/giây, đứng** |
+
+Card giải mã là Intel Iris Xe (Video Decode ~13 %). Chưa đo với phim thật và chưa đo trong PlayerM.
+- **Mã:** `VideoPlayer.open` thêm `:avcodec-hw=d3d11va` theo từng phim; Cài đặt có ô "Giải mã phim bằng card đồ hoạ" (`hwDecode`, mặc định bật). Không dùng dxva2.
+- **Cỡ khung:** lấy hình từ card thì VLC không thu nhỏ được cùng lúc ("Failed to create video converter" khi xin 1920×1080), nên lần hỏi cỡ đầu trả cỡ gốc; VLC hỏi lại (card không nhận phim) thì về `FrameSize.fit`.
+- Bớt một lần chép khung: chép thẳng vào bộ nhớ của Skia (`peekPixels().addr`).
+- **Chưa:** biên dịch với Compose, chạy trên Windows, xem màu / HDR. Bước sau nếu vẫn nặng: xin NV12 / P010 rồi đổi màu bằng shader Skia (CPU còn 4–5 %).
+- Intel 3D trên 90 % vẫn chưa rõ: màn hình 3840×1600 143 Hz chạy bằng Intel.

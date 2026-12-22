@@ -1,5 +1,6 @@
 package app.playerm.player
 
+import app.playerm.data.Settings
 import app.playerm.SubStyle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,6 +59,10 @@ class VideoPlayer(val direct: Boolean) {
 
     private var bitmap: Bitmap? = null
     private var bytes = ByteArray(0)
+
+    /** Phim này có ép giải mã bằng card không, và VLC đã hỏi cỡ khung mấy lần kể từ lúc mở phim. */
+    @Volatile private var hw = false
+    @Volatile private var asks = 0
     private val pending = AtomicBoolean(false)
 
     init {
@@ -65,7 +70,10 @@ class VideoPlayer(val direct: Boolean) {
             val format = object : BufferFormatCallback {
                 override fun getBufferFormat(sourceWidth: Int, sourceHeight: Int): BufferFormat {
                     // phim lớn hơn màn hình (4K trên màn hình 2K…): nhờ VLC thu nhỏ trước, khỏi chép 33 MB mỗi khung
-                    val (w, h) = FrameSize.fit(sourceWidth, sourceHeight, FrameSize.screen())
+                    // Giải mã bằng card thì phải xin đúng cỡ gốc: VLC 3 không vừa lấy hình từ card vừa thu nhỏ được. VLC hỏi
+                    // lại lần nữa nghĩa là card không nhận phim này, đã quay về CPU: thu nhỏ như cũ (HANDOFF mục 43)
+                    val (w, h) = if (hw && asks++ == 0) sourceWidth to sourceHeight
+                    else FrameSize.fit(sourceWidth, sourceHeight, FrameSize.screen())
                     synchronized(frameLock) {
                         bytes = ByteArray(w * h * 4)
                         bitmap = Bitmap().also {
@@ -83,8 +91,17 @@ class VideoPlayer(val direct: Boolean) {
                         val b = bitmap ?: return
                         val src = nativeBuffers[0].duplicate()
                         src.rewind()
-                        src.get(bytes, 0, minOf(bytes.size, src.remaining()))
-                        b.installPixels(bytes)
+                        // chép thẳng vào bộ nhớ của Skia, bớt một lần chép (4K là 33 MB mỗi khung)
+                        val to = b.peekPixels()
+                        if (to != null && to.rowBytes == bufferFormat.width * 4) {
+                            val n = minOf(bytes.size, src.remaining())
+                            src.limit(src.position() + n)
+                            com.sun.jna.Pointer(to.addr).getByteBuffer(0, n.toLong()).put(src)
+                            b.notifyPixelsChanged()
+                        } else {
+                            src.get(bytes, 0, minOf(bytes.size, src.remaining()))
+                            b.installPixels(bytes)
+                        }
                         b
                     }
                     if (!pending.getAndSet(true)) {
@@ -118,7 +135,12 @@ class VideoPlayer(val direct: Boolean) {
     fun open(mrl: String, options: List<String>) {
         clock.reset()
         lastSpu = -1
-        mp.media().play(mrl, *options.toTypedArray())
+        asks = 0
+        hw = direct && Settings.string("hwDecode") != "0"
+        // libvlc_video_set_callbacks tự đặt avcodec-hw=none cho trình phát, nên trước đây cách vẽ này luôn giải mã bằng CPU.
+        // Đặt theo từng phim thì thắng. Chỉ d3d11va: dxva2 đứng hình với phim 10-bit trên máy Sơn (HANDOFF mục 43)
+        val opts = if (hw) options + ":avcodec-hw=d3d11va" else options
+        mp.media().play(mrl, *opts.toTypedArray())
     }
 
     fun togglePlay() {
