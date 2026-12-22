@@ -37,12 +37,20 @@ object SingleInstance {
                     flush()
                 }
                 c.shutdownOutput()
-                c.getInputStream().read() // đợi bên kia nhận xong
+                c.soTimeout = 6000
+                // đợi bên kia nhận xong; không trả lời (đang treo, hay chương trình khác giữ cổng) thì cứ mở bình thường
+                if (c.getInputStream().read() != 1) throw java.io.IOException("bên kia không nhận")
             }
             true
         } catch (_: Exception) {
             false // cổng bị chiếm bởi chương trình khác: cứ mở bình thường
         }
+    }
+
+    /** Bắt đầu đóng PlayerM: thả cổng ngay, để đóng rồi mở lại liền thì bản mới tự mở chứ không gửi sang bản đang tắt. */
+    fun release() {
+        runCatching { server?.close() }
+        server = null
     }
 
     /** Nghe PlayerM mở sau gửi sang; [onOpen] chạy ở luồng nghe (danh sách rỗng = chỉ đưa cửa sổ lên trước). */
@@ -54,7 +62,8 @@ object SingleInstance {
                 try {
                     c.use {
                         c.soTimeout = 3000
-                        val lines = c.getInputStream().bufferedReader(Charsets.UTF_8).readLines()
+                        // không dùng readLines(): nó đóng luôn kết nối, không trả lời được và mất file vừa nhận
+                        val lines = c.getInputStream().bufferedReader(Charsets.UTF_8).lineSequence().toList()
                         if (lines.firstOrNull() == HELLO) {
                             c.getOutputStream().write(1)
                             onOpen(lines.drop(1).filter { it.isNotBlank() }.map { File(it) }.filter { it.exists() })

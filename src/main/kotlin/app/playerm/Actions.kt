@@ -1,5 +1,6 @@
 package app.playerm
 
+import kotlinx.coroutines.Job
 import app.playerm.core.Web
 import app.playerm.ui.PickExt
 import app.playerm.ui.PickReq
@@ -30,7 +31,11 @@ class Actions(
     /** Phát [e]; [queue] là danh sách để chuyển tập trước/sau (mặc định: các video cùng thư mục). */
     fun play(e: Entry, queue: List<Entry>? = null) {
         if (queue != null) app.queue = queue.filter { !it.dir }
-        scope.launch {
+        ended = false
+        linkSeq++
+        // bấm phim khác khi phim trước còn đang lấy link: bỏ lần trước, chỉ mở phim bấm sau cùng
+        openJob?.cancel()
+        openJob = scope.launch {
             saveResume()
             app.status = "Đang mở ${e.name}…"
             try {
@@ -56,15 +61,24 @@ class Actions(
         }
     }
 
+    private var openJob: Job? = null
+    private var linkSeq = 0
+    /** Phim đã chạy hết và không có gì phát tiếp: Space thì mở lại từ đầu (VLC 3 không tự phát lại sau khi hết). */
+    private var ended = false
+
     /** Lưu vị trí xem dở của video đang phát (bỏ qua nếu mới xem đầu hoặc gần hết). */
     fun saveResume() {
         val key = app.current?.key ?: return
         val t = player.time()
         val len = player.length()
+        if (len <= 0) return // phim chưa mở xong: chưa biết đang ở đâu, giữ chỗ cũ
         if (t > 15_000 && len > 0 && t < len - 60_000) Settings.setResume(key, t) else Settings.removeResume(key)
     }
 
-    fun toggle() { if (app.current != null) player.togglePlay() }
+    fun toggle() {
+        val e = app.current ?: return
+        if (ended) play(e) else player.togglePlay()
+    }
 
     fun seek(ms: Long) { if (app.current != null) player.seekBy(ms) }
 
@@ -177,7 +191,7 @@ class Actions(
         app.status = if (app.onTop) "Cửa sổ luôn nằm trên" else "Thôi luôn nằm trên"
     }
 
-    /** Ctrl+F5 / Ctrl+F6: đổi tỉ lệ khung hình lần lượt. */
+    /** Ctrl+F5: đổi tỉ lệ khung hình lần lượt. */
     fun cycleAspect() {
         val list = listOf("auto", "16:9", "4:3", "21:9", "fill")
         setAspect(list[(list.indexOf(app.aspect) + 1).mod(list.size)])
@@ -216,6 +230,7 @@ class Actions(
     /** Phát một file trên máy, danh sách = các file cùng thư mục (dùng cho Mở video, kéo thả, mở bằng PlayerM). */
     fun playFile(f: File) {
         val e = Entry("local", f.name, f.absolutePath, false, f.length(), mtime = f.lastModified())
+        val me = ++linkSeq
         scope.launch {
             val siblings = try {
                 withContext(Dispatchers.IO) {
@@ -224,7 +239,7 @@ class Actions(
             } catch (ex: Exception) {
                 emptyList()
             }
-            play(e, siblings.ifEmpty { listOf(e) })
+            if (me == linkSeq) play(e, siblings.ifEmpty { listOf(e) })
         }
     }
 
@@ -235,6 +250,8 @@ class Actions(
             app.status = "Link phải bắt đầu bằng http:// hoặc https://"
             return
         }
+        openJob?.cancel()
+        val me = ++linkSeq
         scope.launch {
             app.status = "Đang lấy link…"
             try {
@@ -246,7 +263,7 @@ class Actions(
                 withContext(Dispatchers.IO) { app.web.remember(u, title, referer) }
                 if (app.tab == "web") app.refresh()
                 val e = Entry("web", title, u, false, durationSec = r.durationSec)
-                play(e, listOf(e))
+                if (me == linkSeq) play(e, listOf(e)) // trong lúc lấy link Sơn đã mở phim khác thì thôi
             } catch (ce: CancellationException) {
                 throw ce
             } catch (ex: Exception) {
@@ -346,6 +363,7 @@ class Actions(
     fun onFinished() {
         Settings.removeResume(app.current?.key)
         val cur = app.current ?: return
+        ended = true // play() ở dưới đặt lại false
         when {
             app.repeat == "one" -> play(cur)
             app.autoNext || app.repeat == "all" -> {
@@ -404,6 +422,9 @@ class Actions(
     }
 
     fun closeVideo() {
+        openJob?.cancel()
+        linkSeq++
+        ended = false
         lastClosed = app.current ?: lastClosed
         if (app.current == null) return
         saveResume()

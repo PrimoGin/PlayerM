@@ -100,6 +100,7 @@ object Shortcuts {
         Bind("Thư viện", "Lùi về thư mục trước", listOf(k(AwtKey.VK_LEFT, alt = true))) { app, _ -> app.goBack() },
         Bind("Thư viện", "Làm mới danh sách", listOf(k(AwtKey.VK_R, ctrl = true)), whileTyping = true) { app, _ -> app.refresh(); true },
         Bind("Thư viện", "Tìm trong thư mục", listOf(k(AwtKey.VK_F, ctrl = true)), whileTyping = true) { app, _ ->
+            app.fullscreen = false
             app.libVisible = true
             app.focusSearch++
             true
@@ -109,11 +110,11 @@ object Shortcuts {
         Bind("Khác", "Cài đặt", listOf(k(AwtKey.VK_F5))) { app, _ -> app.dialog = Dlg.Prefs; true },
     )
 
-    /** Chạy phím [vk] (mã AWT) với các phím bổ trợ; true nếu đã dùng. */
-    fun handle(vk: Int, ctrl: Boolean, shift: Boolean, alt: Boolean, app: AppState, a: Actions): Boolean {
+    /** Chạy phím [vk] (mã AWT) với các phím bổ trợ; true nếu đã dùng. [typing] = đang gõ chữ trong chính cửa sổ này. */
+    fun handle(vk: Int, ctrl: Boolean, shift: Boolean, alt: Boolean, app: AppState, a: Actions, typing: Boolean): Boolean {
         for (b in all) {
             if (b.keys.none { it.vk == vk && it.ctrl == ctrl && it.shift == shift && it.alt == alt }) continue
-            if (app.typing && !b.whileTyping) return false
+            if (typing && !b.whileTyping) return false
             return b.run(app, a)
         }
         return false

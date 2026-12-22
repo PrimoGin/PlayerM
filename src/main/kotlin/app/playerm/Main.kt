@@ -1,13 +1,12 @@
 package app.playerm
 
+import app.playerm.data.DataMove
+import app.playerm.ui.LocalDialogTop
+import app.playerm.ui.FileDrop
 import app.playerm.ui.AppIcon
 import app.playerm.data.AppDirs
 import java.io.File
 import javax.swing.SwingUtilities
-import java.awt.datatransfer.DataFlavor
-import java.awt.dnd.DnDConstants
-import java.awt.dnd.DropTargetDropEvent
-import java.awt.dnd.DropTarget
 import app.playerm.data.SingleInstance
 import app.playerm.data.SubAi
 import androidx.compose.foundation.background
@@ -151,11 +150,21 @@ fun main(args: Array<String>) {
         val listTips = remember { TipHost(scope) }
 
         fun quit() {
+            SingleInstance.release()
             actions.saveResume()
             runCatching { app.ai.off() }
+            SubAi.hold = true // không để lệnh đóng phiên chạy nền mở lại SubAI lúc đang thoát
             runCatching { SubAi.stop() }
             player.release()
             exitApplication()
+        }
+
+        // lưu chỗ xem dở mỗi 30 giây: máy tắt ngang hay app văng cũng chỉ mất tối đa 30 giây
+        LaunchedEffect(Unit) {
+            while (true) {
+                delay(30_000)
+                if (app.playing) actions.saveResume()
+            }
         }
 
         val menuOf: () -> List<MenuEntry> = { buildMenu(app, actions, player) { quit() } }
@@ -171,32 +180,24 @@ fun main(args: Array<String>) {
             visible = !directFs,
             undecorated = player.direct,
             alwaysOnTop = app.onTop,
-            onPreviewKeyEvent = { handleKey(it, app, actions) },
+            // ô tìm / ô link nằm trong danh sách: danh sách tách riêng thì chữ đang gõ là ở cửa sổ kia
+            onPreviewKeyEvent = { handleKey(it, app, actions, typingHere = app.typing && !app.libDetached) },
         ) {
             frameRef[0] = window
             dock.main = window
             // kéo thả file / thư mục / phụ đề vào cửa sổ; file truyền vào lúc mở; PlayerM mở sau gửi sang
             LaunchedEffect(window) {
-                window.contentPane.dropTarget = object : DropTarget() {
-                    @Synchronized
-                    override fun drop(e: DropTargetDropEvent) {
-                        try {
-                            e.acceptDrop(DnDConstants.ACTION_COPY)
-                            @Suppress("UNCHECKED_CAST")
-                            val fs = e.transferable.getTransferData(DataFlavor.javaFileListFlavor) as? List<File> ?: emptyList()
-                            e.dropComplete(true)
-                            actions.openPaths(fs)
-                        } catch (_: Exception) {
-                            e.dropComplete(false)
-                        }
-                    }
-                }
+                FileDrop.install(window) { actions.openPaths(it) }
+                if (DataMove.failed > 0) app.status = "Không chép được ${DataMove.failed} file dữ liệu; bản cũ còn ở ${DataMove.from}"
                 actions.openPaths(startPaths.map { File(it) }.filter { it.exists() })
                 SingleInstance.listen { fs ->
                     SwingUtilities.invokeLater {
                         if (winState.isMinimized) winState.isMinimized = false
+                        // Windows không cho chương trình nền tự lên trước: bật "luôn nằm trên" một nhịp rồi trả lại
+                        window.isAlwaysOnTop = true
                         window.toFront()
                         window.requestFocus()
+                        window.isAlwaysOnTop = app.onTop
                         actions.openPaths(fs)
                     }
                 }
@@ -262,9 +263,16 @@ fun main(args: Array<String>) {
                 undecorated = true,
                 visible = showList,
                 state = rememberWindowState(size = DpSize(360.dp, 800.dp)),
-                onPreviewKeyEvent = { handleKey(it, app, actions) },
+                onPreviewKeyEvent = { handleKey(it, app, actions, typingHere = app.typing) },
             ) {
                 dock.list = window
+                // Ctrl+F từ cửa sổ chính: đưa cửa sổ danh sách lên trước để gõ được vào ô tìm
+                LaunchedEffect(app.focusSearch) {
+                    if (app.focusSearch > 0) {
+                        window.toFront()
+                        window.requestFocus()
+                    }
+                }
                 LaunchedEffect(showList) {
                     if (showList) {
                         delay(30)
@@ -315,8 +323,10 @@ fun main(args: Array<String>) {
                 title = app.current?.name ?: "PlayerM",
                 undecorated = true,
                 state = rememberWindowState(placement = WindowPlacement.Fullscreen),
-                onPreviewKeyEvent = { handleKey(it, app, actions) },
+                // toàn màn hình không có danh sách nên không bao giờ "đang gõ chữ"
+                onPreviewKeyEvent = { handleKey(it, app, actions, typingHere = false) },
             ) {
+                LaunchedEffect(window) { FileDrop.install(window) { actions.openPaths(it) } }
                 MaterialTheme(colors = PlayerMColors) {
                     CompositionLocalProvider(LocalMenu provides fsMenu) {
                         PlayerPane(app, player, actions, Modifier.fillMaxSize())
@@ -326,8 +336,10 @@ fun main(args: Array<String>) {
                 }
             }
         }
-        AppDialogs(app)
-        FilePickerHost(app)
+        CompositionLocalProvider(LocalDialogTop provides (app.onTop || app.fullscreen)) {
+            AppDialogs(app)
+            FilePickerHost(app)
+        }
     }
 }
 
@@ -415,7 +427,7 @@ private fun buildMenu(app: AppState, a: Actions, player: VideoPlayer, quit: () -
         MenuEntry(sep = true),
         MenuEntry("Toàn màn hình", "Enter", checked = app.fullscreen) { a.fs() },
         MenuEntry("Danh sách", "Tab", checked = app.libVisible) { a.lib() },
-        MenuEntry(if (app.libDetached) "Gắn danh sách vào cửa sổ chính" else "Tách danh sách ra cửa sổ riêng") { a.toggleDetach() },
+        MenuEntry(if (app.libDetached) "Gắn danh sách vào cửa sổ chính" else "Tách danh sách ra cửa sổ riêng", "Ctrl+F6") { a.toggleDetach() },
         MenuEntry("Tìm nhanh…", "Ctrl+K") { a.palette() },
         MenuEntry(sep = true),
         MenuEntry("Tài khoản PikPak…") { app.dialog = Dlg.PikPak },
@@ -541,9 +553,9 @@ private const val ABOUT =
         "Dữ liệu và cài đặt lưu ở %LOCALAPPDATA%\\PlayerM, hoặc thư mục data cạnh PlayerM.exe khi bật portable (Cài đặt)."
 
 /** Phím tắt khi cửa sổ giao diện có tiêu điểm (bảng phím ở Shortcuts.kt). */
-private fun handleKey(ev: KeyEvent, app: AppState, a: Actions): Boolean {
+private fun handleKey(ev: KeyEvent, app: AppState, a: Actions, typingHere: Boolean): Boolean {
     if (ev.type != KeyEventType.KeyDown) return false
-    return Shortcuts.handle(ev.key.nativeKeyCode, ev.isCtrlPressed, ev.isShiftPressed, ev.isAltPressed, app, a)
+    return Shortcuts.handle(ev.key.nativeKeyCode, ev.isCtrlPressed, ev.isShiftPressed, ev.isAltPressed, app, a, typingHere)
 }
 
 /** Nối sự kiện của VLC vào trạng thái, và phím/chuột trên khung video native. */
@@ -565,7 +577,7 @@ private fun wire(app: AppState, player: VideoPlayer, a: Actions) {
     surface.addKeyListener(object : KeyAdapter() {
         override fun keyPressed(e: java.awt.event.KeyEvent) {
             // cách vẽ native: ô video của VLC giữ bàn phím, dùng cùng bảng phím với cửa sổ
-            if (Shortcuts.handle(e.keyCode, e.isControlDown, e.isShiftDown, e.isAltDown, app, a)) e.consume()
+            if (Shortcuts.handle(e.keyCode, e.isControlDown, e.isShiftDown, e.isAltDown, app, a, typing = false)) e.consume()
         }
     })
     surface.focusTraversalKeysEnabled = false

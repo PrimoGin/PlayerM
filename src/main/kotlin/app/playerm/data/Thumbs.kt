@@ -64,6 +64,9 @@ object Thumbs {
                 val jpg = File(dir, "$id.jpg")
                 val txt = File(dir, "$id.txt")
                 var dur = e.durationSec.takeIf { it > 0 } ?: txt.takeIf { it.isFile }?.readText()?.trim()?.toLongOrNull() ?: 0L
+                if (jpg.isFile && jpg.length() == 0L) jpg.delete()
+                // bản trước ghi "0" cả khi hỏng: coi như chưa lấy
+                if (!jpg.isFile && dur <= 0) txt.delete()
                 if (!jpg.isFile && !txt.isFile) runCatching {
                     if (e.thumb.isNotEmpty()) {
                         val r = http.send(HttpRequest.newBuilder(URI.create(e.thumb)).timeout(Duration.ofSeconds(20)).GET().build(),
@@ -75,13 +78,14 @@ object Thumbs {
                         val at = if (dur > 0) minOf(dur / 10, 300L) else 3L
                         grab(u, at, jpg)
                     }
-                    txt.writeText(dur.toString())
+                    // chỉ nhớ khi lấy được gì đó: NAS rớt giữa chừng thì lần sau thử lại
+                    if (dur > 0 || jpg.length() > 0) txt.writeText(dur.toString())
                 }
                 val img = jpg.takeIf { it.isFile && it.length() > 0 }?.let { f ->
                     runCatching { org.jetbrains.skia.Image.makeFromEncoded(f.readBytes()).toComposeImageBitmap() }.getOrNull()
                 }
                 val info = Info(img, dur)
-                synchronized(mem) { mem[e.key] = info }
+                if (img != null || dur > 0) synchronized(mem) { mem[e.key] = info }
                 info
             }
         }
@@ -90,8 +94,11 @@ object Thumbs {
     /** Thời lượng (giây) từ dòng "Duration: 01:23:45.67" của ffmpeg. */
     private fun probe(url: String): Long {
         val p = ProcessBuilder(ffmpeg(), "-hide_banner", "-nostdin", "-i", url).redirectErrorStream(true).start()
+        // hạn chờ phải chạy song song: ffmpeg treo (NAS rớt) thì readNBytes chặn mãi, kẹt luôn chỗ lấy ảnh
+        kotlin.concurrent.thread(isDaemon = true, name = "thumb-timeout") {
+            if (runCatching { p.waitFor(30, TimeUnit.SECONDS) }.getOrDefault(true) == false) p.destroyForcibly()
+        }
         val out = p.inputStream.readNBytes(256 * 1024).toString(Charsets.UTF_8)
-        if (!p.waitFor(30, TimeUnit.SECONDS)) p.destroyForcibly()
         val m = Regex("Duration: (\\d+):(\\d+):(\\d+)").find(out) ?: return 0
         val (h, mi, s) = m.destructured
         return h.toLong() * 3600 + mi.toLong() * 60 + s.toLong()

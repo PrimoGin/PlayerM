@@ -66,7 +66,13 @@ public final class HyMt implements Mt {
     /** Bản trước để cuda-cache trong thư mục dữ liệu: chuyển sang thư mục mô hình (khác ổ thì xoá, chỉ là bộ đệm). */
     static void moveOldCache() {
         if (dataDir == null || Tools.modelsRoot == null) return;
-        File old = new File(dataDir, "cuda-cache");
+        moveOldCache(new File(dataDir, "cuda-cache"));
+        // vừa bật portable: mô hình vẫn ở <dữ liệu cũ>\\models, bộ đệm cũ nằm cạnh nó (chỉ đụng khi đúng là thư mục PlayerM)
+        File near = Tools.modelsRoot.getAbsoluteFile().getParentFile();
+        if (near != null && new File(near, "settings.json").isFile()) moveOldCache(new File(near, "cuda-cache"));
+    }
+
+    private static void moveOldCache(File old) {
         File now = cacheDir();
         try {
             if (!old.isDirectory() || old.getCanonicalFile().equals(now.getCanonicalFile())) return;

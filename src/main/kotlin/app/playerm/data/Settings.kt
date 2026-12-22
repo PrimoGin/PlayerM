@@ -1,5 +1,7 @@
 package app.playerm.data
 
+import java.nio.file.StandardCopyOption
+import java.nio.file.Files
 import app.playerm.core.PikPakApi
 import app.playerm.core.Secret
 import org.json.JSONArray
@@ -41,18 +43,33 @@ object AppDirs {
     fun models(): File = Settings.string("modelsDir").takeIf { it.isNotBlank() }?.let { File(it) } ?: defaultModels
 }
 
+/** Ghi ra file tạm rồi đổi tên đè lên: tắt máy giữa lúc ghi thì file cũ vẫn nguyên. */
+internal fun writeSafely(file: File, text: String) {
+    try {
+        val tmp = File(file.parentFile, file.name + ".tmp")
+        tmp.writeText(text, Charsets.UTF_8)
+        try {
+            Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        } catch (_: Exception) {
+            Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        }
+    } catch (_: Exception) { }
+}
+
 /** Cài đặt chung, lưu ở settings.json. Giá trị bí mật mã hoá bằng DPAPI. */
 object Settings {
     private val file = File(AppDirs.base, "settings.json")
     private val o: JSONObject = try {
         if (file.exists()) JSONObject(file.readText(Charsets.UTF_8)) else JSONObject()
     } catch (e: Exception) {
+        // file hỏng: giữ lại một bản để còn cứu, không ghi đè mất
+        runCatching { file.copyTo(File(file.parentFile, "settings-hong.json"), overwrite = true) }
         JSONObject()
     }
 
     @Synchronized
     private fun save() {
-        try { file.writeText(o.toString(2), Charsets.UTF_8) } catch (_: Exception) { }
+        writeSafely(file, o.toString(2))
     }
 
     @Synchronized
@@ -94,7 +111,7 @@ object Settings {
     fun setResume(key: String, ms: Long) {
         val r = o.optJSONObject("resume") ?: JSONObject().also { o.put("resume", it) }
         r.put(key, ms)
-        if (r.length() > 300) r.keys().asSequence().firstOrNull()?.let { r.remove(it) }
+        if (r.length() > 300) r.keys().asSequence().firstOrNull { it != key }?.let { r.remove(it) }
         save()
     }
 
@@ -122,7 +139,7 @@ object PikPakStore : PikPakApi.Store {
     override fun put(key: String, value: String) {
         o.put(key, value)
         val enc = Secret.enc(o.toString())
-        if (enc.isNotEmpty()) try { file.writeText(enc, Charsets.UTF_8) } catch (_: Exception) { }
+        if (enc.isNotEmpty()) writeSafely(file, enc)
     }
 }
 

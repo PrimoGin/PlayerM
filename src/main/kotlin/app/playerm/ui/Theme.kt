@@ -1,5 +1,18 @@
 package app.playerm.ui
 
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.Key
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -99,6 +112,10 @@ fun PmField(
     onFocus: (Boolean) -> Unit = {},
 ) {
     val shape = RoundedCornerShape(6.dp)
+    // ô bị gỡ khỏi màn hình lúc đang có con trỏ: báo mất tiêu điểm, không thì phím tắt tưởng vẫn đang gõ
+    val had = remember { booleanArrayOf(false) }
+    val report by rememberUpdatedState(onFocus)
+    DisposableEffect(Unit) { onDispose { if (had[0]) report(false) } }
     BasicTextField(
         value = value,
         onValueChange = onChange,
@@ -106,7 +123,7 @@ fun PmField(
         textStyle = TextStyle(color = Pal.text, fontSize = 13.sp),
         cursorBrush = SolidColor(Pal.accent),
         visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
-        modifier = modifier.onFocusChanged { onFocus(it.isFocused) },
+        modifier = modifier.onFocusChanged { had[0] = it.isFocused; onFocus(it.isFocused) },
         decorationBox = { inner ->
             Box(
                 Modifier
@@ -130,11 +147,23 @@ fun LabeledField(
     modifier: Modifier = Modifier,
     password: Boolean = false,
     placeholder: String = "",
+    /** Mở hộp là con trỏ vào sẵn ô này. */
+    autoFocus: Boolean = false,
+    /** Bấm Enter trong ô. */
+    onEnter: (() -> Unit)? = null,
 ) {
+    val req = remember { FocusRequester() }
+    if (autoFocus) LaunchedEffect(Unit) { delay(80); runCatching { req.requestFocus() } }
     Column(modifier.padding(bottom = 10.dp)) {
         Text(label, color = Pal.muted, fontSize = 12.sp)
         Spacer(Modifier.height(4.dp))
-        PmField(value, onChange, Modifier.fillMaxWidth(), placeholder, password)
+        PmField(
+            value, onChange,
+            Modifier.fillMaxWidth().focusRequester(req).onPreviewKeyEvent {
+                if (onEnter != null && it.type == KeyEventType.KeyDown && it.key == Key.Enter) { onEnter(); true } else false
+            },
+            placeholder, password,
+        )
     }
 }
 

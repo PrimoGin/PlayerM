@@ -1,5 +1,7 @@
 package app.playerm
 
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.NonCancellable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -200,7 +202,13 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
         try {
             statusText = "Đang mở SubAI…"
             val body = withContext(Dispatchers.IO) { sessionBody(e) }
-            val r = withContext(Dispatchers.IO) { SubAi.post("/session", body, 60) }
+            // không cho huỷ giữa lúc gửi: huỷ thì không biết mã phiên, SubAI nghe tiếp phim cũ tới 2 phút
+            val r = withContext(Dispatchers.IO + NonCancellable) { SubAi.post("/session", body, 60) }
+            if (!currentCoroutineContext().isActive) {
+                val old = r.optString("id")
+                scope.launch(Dispatchers.IO) { runCatching { SubAi.post("/session/close", JSONObject().put("id", old)) } }
+                throw CancellationException("đổi phim")
+            }
             sessionId = r.optString("id")
             sessionKey = e.key
             running = true

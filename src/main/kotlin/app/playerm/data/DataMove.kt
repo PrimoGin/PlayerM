@@ -22,7 +22,11 @@ object DataMove {
         p.mkdirs()
         File(p, "turn-off.txt").delete()
         if (!p.isDirectory || !p.canWrite()) return "Không ghi được vào ${p.absolutePath} (thư mục app chỉ đọc?)."
-        File(p, MARK).writeText(AppDirs.base.absolutePath, Charsets.UTF_8)
+        try {
+            File(p, MARK).writeText(AppDirs.base.absolutePath, Charsets.UTF_8)
+        } catch (e: Exception) {
+            return "Không ghi được vào ${p.absolutePath}: ${e.message ?: e}"
+        }
         return "Đã chuẩn bị. Đóng rồi mở lại PlayerM: dữ liệu sẽ chép sang ${p.absolutePath}."
     }
 
@@ -30,16 +34,27 @@ object DataMove {
     fun disablePortable(): String {
         val p = AppDirs.portableDir ?: return "Không phải bản portable."
         val local = AppDirs.localDir.apply { mkdirs() }
-        File(local, MARK).writeText(p.absolutePath, Charsets.UTF_8)
-        File(p, "turn-off.txt").writeText("PlayerM: tắt lưu dữ liệu trong thư mục app", Charsets.UTF_8)
+        try {
+            File(local, MARK).writeText(p.absolutePath, Charsets.UTF_8)
+            File(p, "turn-off.txt").writeText("PlayerM: tắt lưu dữ liệu trong thư mục app", Charsets.UTF_8)
+        } catch (e: Exception) {
+            return "Không ghi được: ${e.message ?: e}"
+        }
         return "Đã chuẩn bị. Đóng rồi mở lại PlayerM: dữ liệu sẽ chép về ${local.absolutePath}."
     }
+
+    /** Số file không chép được ở lần chuyển vừa rồi (0 = đủ, hoặc không có chuyển); Main báo cho Sơn. */
+    var failed = 0
+        private set
+    var from: String = ""
+        private set
 
     /** Chạy lúc mở app (AppDirs.init), trước khi Settings đọc settings.json. */
     fun importIfAsked(base: File) {
         val mark = File(base, MARK)
         if (!mark.isFile) return
         val from = File(runCatching { mark.readText(Charsets.UTF_8).trim() }.getOrDefault(""))
+        this.from = from.path
         try {
             if (from.isDirectory && from.canonicalFile != base.canonicalFile) {
                 for (f in from.listFiles() ?: emptyArray()) {
@@ -68,7 +83,12 @@ object DataMove {
             for (c in src.listFiles() ?: emptyArray()) copyTree(c, File(dst, c.name))
         } else {
             dst.parentFile?.mkdirs()
-            Files.copy(src.toPath(), dst.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES)
+            // một file bị khoá thì bỏ qua file đó, chép tiếp phần còn lại
+            try {
+                Files.copy(src.toPath(), dst.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES)
+            } catch (_: Exception) {
+                failed++
+            }
         }
     }
 }

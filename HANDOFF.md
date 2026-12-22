@@ -12,7 +12,8 @@ Tài liệu bàn giao cho phiên làm việc sau. Bắt đầu 19/12/2026, cập
 
 ### 0a. Đang ở đâu
 - **Bản mới nhất: build-26** (22/12/2026 06:57 giờ VN, run 50929561087, commit 3ebf502, `PlayerM-portable.zip` 156 MB). Gồm mọi việc tới mục 30 (dữ liệu portable, cuda-cache theo thư mục mô hình, phím thư viện, ô dán link, nút ←, kéo thả, một cửa sổ, hộp thoại và hộp chọn file kiểu PlayerM). **Chưa thử trên máy**: lần sau hỏi Sơn kết quả build-26 (cách thử ở mục 29, 30) và kết quả Hy-MT3 mở lần hai (mục 28a).
-- **Đã rà lại mã build-26 (22/12 trưa, mục 31): có lỗi, kéo thả KHÔNG chạy.** Danh sách sửa ở mục 31, **chờ Sơn duyệt, chưa sửa mã**. Sơn chưa thử build-26.
+- **Chưa dựng (gom cho lần "build" kế):** mục 32 — sửa 14 lỗi của mục 31 và 1 lỗi tìm thêm (mở bằng PlayerM khi app đang mở bị mất file). **Đừng thử build-26**, thử bản kế.
+- **Chờ Sơn chọn:** mục 33 — 7 việc để SubAI mượt hơn (đã đo thử), chưa làm.
 - build-25 (mục 28: bộ nhớ đệm CUDA 4 GB cho Hy-MT3, báo "đang mở"). Workflow tự xoá build-23.
 - Bản trước: build-24 (mục 26: sherpa-dml vá đúng chỗ, nghe mặc định CPU, Job Object dọn tiến trình) và build-23 (mục 25: đo tốc độ tiến trình riêng, chọn thư mục mô hình…). Sơn đã thử build-24: card nghe đúng RTX 2060 nhưng CPU vẫn nhanh hơn; SenseVoice, Zipformer, Moonshine văng trên DirectML (tự về CPU) → nghe tiếng để CPU (mục 27).
 - **GitHub Releases của repo:** `build-26`, `build-25`, `build-24` (workflow giữ 3 bản `build-*` mới nhất, tự xoá bản cũ), `sherpa-dml-v2.0.4` (sherpa-onnx DirectML, **vá lần 3**, run 50845214646, 17,7 MB), `ffmpeg-win` (ffmpeg rút gọn, 5,7 MB). Hai release sau không bị tự xoá.
@@ -588,7 +589,7 @@ Sơn hỏi (06:33) phím danh sách, ô dán link, nút lùi thư mục; em rà 
 ### 30a. Đã dựng (22/12/2026, Sơn: "Build" 06:53 giờ VN)
 - Chỉ chạy "Build Windows (PlayerM)" (sherpa-dml, ffmpeg-win không đổi): run 50929561087, commit 3ebf502, **build-26** zip 156 MB, log có "SubAI OK". Kotlin biên dịch qua ngay lần đầu. Workflow tự xoá build-23.
 
-## 31. 22/12/2026 11:04 — Rà lại mã build-26 — CHỜ SƠN DUYỆT, CHƯA SỬA
+## 31. 22/12/2026 11:04 — Rà lại mã build-26 — SƠN DUYỆT 11:10, ĐÃ SỬA (mục 32), CHƯA DỰNG
 
 Sơn: "em kiểm tra hết 1 lượt, xem còn cần gì làm thêm không, app thì a chưa test được". Đọc mã, đối chiếu mã nguồn Compose 1.7.3 và JDK 17; không chạy được app Windows. "Chắc" = thấy rõ trong mã; "nghi" = phải thử.
 
@@ -610,4 +611,38 @@ Sơn: "em kiểm tra hết 1 lượt, xem còn cần gì làm thêm không, app 
 13. (nghi) Phim hết rồi bấm Space có thể không phát lại (VLC 3 cần stop trước play).
 
 **C. Nên thêm nhỏ:** hộp Tới thời điểm (G) và Mở link: con trỏ vào sẵn ô, Enter chạy luôn; ghi "Ctrl+F6" trong menu.
+
+## 32. 22/12/2026 11:10 — Sửa 14 mục của mục 31 — CHƯA DỰNG, CHƯA THỬ TRÊN WINDOWS
+
+Sơn: "ok em sửa 14 mục cho anh". Số theo mục 31:
+1. `ui/FileDrop.kt` (mới): thay DropTarget của khung Compose bên trong, chỉ nhận ACTION_COPY; cửa sổ chính và cửa sổ toàn màn hình.
+2. `focusSearch` về 0 sau khi lấy con trỏ; Ctrl+F thoát toàn màn hình, đưa cửa sổ danh sách tách riêng lên trước.
+3. `Shortcuts.handle(…, typing)`: "đang gõ" tính theo từng cửa sổ (chính: chỉ khi danh sách không tách; toàn màn hình: không bao giờ). Enter / Esc trong ô, hoặc bấm vào video thì thôi gõ. `PmField` báo mất tiêu điểm khi bị gỡ.
+4. `LocalDialogTop`: hộp thoại alwaysOnTop khi "luôn nằm trên" hoặc toàn màn hình; mở giữa màn hình.
+5. `SingleInstance.release()` đầu `quit()`, `SubAi.hold = true`; chờ trả lời tối đa 6 giây; đưa cửa sổ lên bằng alwaysOnTop một nhịp.
+6. `FilePicker`: đọc đĩa ở luồng nền, "Đang đọc…", quá 3 giây thì mở thư mục nhà.
+7. `DataMove`: file bị khoá thì bỏ qua và đếm (`failed`, báo lúc mở), lỗi ghi báo ra; `HyMt.moveOldCache` dọn cả cuda-cache cạnh thư mục mô hình cũ; Cài đặt ghi cách lên bản mới khi portable.
+8. Lưu chỗ xem dở mỗi 30 giây; phim chưa mở xong (length 0) thì không đụng.
+9. `writeSafely` (file tạm rồi đổi tên) cho settings.json, pikpak.dat; file hỏng thì giữ bản `settings-hong.json`.
+10. `openJob` / `linkSeq`: chỉ mở phim bấm sau cùng (cả link web).
+11. `Thumbs`: lấy hỏng thì lần sau thử lại (dọn cả file "0" cũ); hạn 30 giây chạy song song với đọc.
+12. `AiSubs.runSession`: gửi /session không huỷ được giữa chừng, đổi phim thì đóng phiên vừa mở.
+13. `ended`: phim hết, bấm Space thì mở lại từ đầu.
+14. Hộp G và Mở link: con trỏ sẵn, Enter chạy; menu ghi Ctrl+F6.
+15. **Tìm thêm khi chạy thử:** build-26 mở phim bằng PlayerM lúc app đang mở thì **mất file**: `readLines()` của Kotlin đóng luôn socket nên bên nhận không trả lời và không gọi `onOpen`. Sửa bằng `lineSequence().toList()`.
+
+Kiểm tra: tải kotlinc 2.0.21 từ GitHub (được phép) biên dịch cả mã cũ (đã dựng được) lẫn mã mới không có thư viện Compose rồi so lỗi: chỉ khác các lỗi do thiếu Compose, các file không phải giao diện không có lỗi mới. Chạy thật trên Linux: SingleInstance (gửi file, đang đóng, cổng bị giữ) và DataMove (bỏ mô hình, file hỏng vẫn chép tiếp). SubAI biên dịch được. **Kéo thả, tiêu điểm, hộp thoại chỉ thử được trên Windows.**
+Cách thử: như mục 29, 30, thêm: Ctrl+F rồi bấm lên video, bấm Space; Ctrl+T rồi F5; kéo phim vào cửa sổ và vào lúc toàn màn hình (kiểm file gốc còn nguyên).
+
+## 33. 22/12/2026 — SubAI mượt hơn: học từ player mã nguồn mở, đã đo — CHỜ SƠN CHỌN, CHƯA LÀM
+
+Sơn: "xem các player opensource… hiện giờ mình đang chú trọng vào cái SubAI, a muốn SubAI thật mượt". Đọc mã LLPlayer (C#, **GPL-3: chỉ học ý, không chép mã**), diễn đàn VLC, và mã SubAI. Đo trên máy ảo 2 nhân, không card (máy Sơn nhanh hơn, tỉ lệ thì tương tự).
+1. **Hiện từng câu dịch ngay khi xong** (Hy-MT3): giờ gửi 8 câu, chờ đủ cả 8 mới hiện. Dùng `stream: true`, cứ gặp `|||` là ghi câu đó. Đo: câu đầu 3,8 giây thay vì 16,9 giây, tổng thời gian như cũ. Câu cần gấp (sát hình) thì gửi lô nhỏ trước.
+2. **Tua thì bỏ lô đang dịch dở** (LLPlayer cũng huỷ khi tua xa): giờ `stop` chỉ xét `closed`. Dùng `HttpClient.sendAsync` rồi huỷ; đo: llama-server dừng ngay khi ngắt kết nối, câu mới xong sau 2,1 giây. Gemini gửi 50 câu, Groq 30: sau khi tua cũng nên gửi lô nhỏ trước.
+3. **Đồng hồ phụ đề:** VLC 3 báo giờ ~250 ms một lần nên phụ đề hiện trễ / giật tới 1/4 giây. Nội suy theo đồng hồ máy × tốc độ giữa hai lần báo (VLC 4 cũng làm vậy) trong `AiSubs.poll`/`render`.
+4. **Giờ của câu theo mô hình:** đoạn nói dài bị cắt thành nhiều câu, giờ chia theo số chữ. SenseVoice trả giờ từng chữ (`getTimestamps`, `getTokens`). Đo một clip: lệch 0,4–0,9 giây. Dùng cho mọi mô hình có trả giờ, không có thì chia như cũ.
+5. **Nhường CPU cho phim:** file trên máy / NAS thì SubAI nghe cả phim một mạch, chiếm tới 6 luồng. Đặt SubAI và tiến trình con ưu tiên thấp (BELOW_NORMAL), và khi đã nghe trước xa (> 5 phút) thì nghỉ xen kẽ.
+6. **Mở Hy-MT3 song song với bộ nghe:** giờ chỉ mở khi đã có câu đầu tiên. Mở ngay khi bật phụ đề AI (đo ở đây mở mất 34 giây). Có thể mở sẵn SubAI khi PlayerM mở nếu lần trước dùng phụ đề AI.
+7. **Đổi mô hình nghe giữa chừng không xoá chữ đang có:** `redoAhead` xoá mọi câu phía trước nên phụ đề mất một lúc. Giữ câu cũ tới khi câu mới tới chỗ đó.
+Ngoài phần mượt, LLPlayer còn: danh sách câu bên cạnh (bấm câu để tua tới), OCR phụ đề hình, tra từ.
 

@@ -113,6 +113,9 @@ fun AppDialogs(app: AppState) {
     }
 }
 
+/** Hộp thoại phải nằm trên cùng (cửa sổ chính đang "luôn nằm trên" hoặc toàn màn hình), không thì nó bị che. */
+val LocalDialogTop = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 @Composable
 internal fun PmDialog(
     title: String,
@@ -124,10 +127,14 @@ internal fun PmDialog(
     // Hộp thoại không dùng khung Windows (HANDOFF mục 30): thanh tiêu đề riêng màu PlayerM, kéo được, nút ×, Esc đóng.
     DialogWindow(
         onCloseRequest = onClose,
-        state = rememberDialogState(size = DpSize(width, height)),
+        state = rememberDialogState(
+            position = androidx.compose.ui.window.WindowPosition(Alignment.Center),
+            size = DpSize(width, height),
+        ),
         title = title,
         icon = AppIcon.painter,
         undecorated = true,
+        alwaysOnTop = LocalDialogTop.current,
         onKeyEvent = {
             if (it.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && it.key == androidx.compose.ui.input.key.Key.Escape) {
                 onClose()
@@ -617,7 +624,8 @@ private fun JumpTimeDialog(app: AppState) {
         app.dialog = null
     }
     PmDialog("Tới thời điểm", 420.dp, 260.dp, { app.dialog = null }) {
-        LabeledField("Thời điểm (h:mm:ss, mm:ss, giây hoặc %)", text, { text = it; err = "" }, placeholder = "1:05:30")
+        LabeledField("Thời điểm (h:mm:ss, mm:ss, giây hoặc %)", text, { text = it; err = "" }, placeholder = "1:05:30",
+            autoFocus = true, onEnter = { if (text.isNotBlank()) go() })
         if (err.isNotEmpty()) NoteText(err, Pal.accent)
         ButtonRow {
             PmButton("Huỷ", { app.dialog = null })
@@ -637,20 +645,23 @@ private fun OpenLinkDialog(app: AppState) {
     }
     var url by remember { mutableStateOf(clip) }
     var referer by remember { mutableStateOf("") }
+    fun go() {
+        if (url.isBlank()) return
+        app.dialog = null
+        app.actions.openLink(url, referer)
+    }
     PmDialog("Mở link", 560.dp, 420.dp, { app.dialog = null }) {
-        LabeledField("Link video hoặc trang web", url, { url = it }, placeholder = "https://… (.mp4, .m3u8, YouTube…)")
+        LabeledField("Link video hoặc trang web", url, { url = it }, placeholder = "https://… (.mp4, .m3u8, YouTube…)",
+            autoFocus = true, onEnter = { go() })
         if (clip.isNotEmpty()) NoteText("Đã lấy link trong bộ nhớ tạm.", Pal.ok)
-        LabeledField("Trang gốc (Referer, nếu link cần)", referer, { referer = it }, placeholder = "để trống nếu không cần")
+        LabeledField("Trang gốc (Referer, nếu link cần)", referer, { referer = it }, placeholder = "để trống nếu không cần", onEnter = { go() })
         NoteText(
             "Link video trực tiếp phát luôn. Link HLS (.m3u8) đi qua bộ chuyển trên máy: giải mã, bỏ \"đầu giả\", giữ Referer. " +
                 "Trang YouTube và trang phim khác thì yt-dlp lấy link video. Ngoài hộp này: Ctrl+V trong cửa sổ để dán link phát ngay.",
         )
         ButtonRow {
             PmButton("Huỷ", { app.dialog = null })
-            PmButton("Phát", {
-                app.dialog = null
-                app.actions.openLink(url, referer)
-            }, primary = true, enabled = url.isNotBlank())
+            PmButton("Phát", { go() }, primary = true, enabled = url.isNotBlank())
         }
     }
 }
@@ -787,7 +798,7 @@ private fun PrefsDialog(app: AppState) {
             Text(
                 "Portable: cài đặt, khoá, NAS, ảnh nhỏ, nhật ký nằm trong thư mục data cạnh PlayerM.exe, ổ C không còn gì. " +
                     "Mô hình không chép (dùng Đổi thư mục… để chuyển). Khoá Gemini/Groq/PikPak mã hoá theo tài khoản Windows: " +
-                    "chép app sang máy khác phải nhập lại.",
+                    "chép app sang máy khác phải nhập lại. Lên bản mới: giải nén đè lên thư mục cũ, hoặc chép thư mục data sang thư mục mới.",
                 color = Pal.muted, fontSize = 11.sp, lineHeight = 16.sp,
             )
         }

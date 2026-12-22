@@ -1,5 +1,6 @@
 package app.playerm.ui
 
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,7 +68,14 @@ fun LibraryPanel(app: AppState, actions: Actions, modifier: Modifier = Modifier.
     LaunchedEffect(app.stackKey(), app.reloadTick) { app.load() }
 
     val searchFocus = remember { FocusRequester() }
-    LaunchedEffect(app.focusSearch) { if (app.focusSearch > 0) runCatching { searchFocus.requestFocus() } }
+    val focus = LocalFocusManager.current
+    LaunchedEffect(app.focusSearch) {
+        if (app.focusSearch > 0) {
+            delay(60) // cửa sổ danh sách tách riêng cần lên trước đã
+            runCatching { searchFocus.requestFocus() }
+            app.focusSearch = 0 // về 0, không thì lần sau danh sách hiện lại sẽ giành con trỏ
+        }
+    }
     Column(
         modifier.fillMaxHeight().background(Pal.surface)
             // nút Back bên hông chuột (nút 4): lùi một cấp thư mục
@@ -90,14 +98,19 @@ fun LibraryPanel(app: AppState, actions: Actions, modifier: Modifier = Modifier.
             var url by remember { mutableStateOf("") }
             fun go() {
                 val u = url.trim()
-                if (u.isNotEmpty()) { actions.openLink(u); url = "" }
+                if (u.isNotEmpty()) { actions.openLink(u); url = ""; focus.clearFocus() }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 PmField(
                     value = url,
                     onChange = { url = it },
                     modifier = Modifier.weight(1f).focusRequester(searchFocus).onPreviewKeyEvent {
-                        if (it.type == KeyEventType.KeyDown && it.key == Key.Enter) { go(); true } else false
+                        when {
+                            it.type != KeyEventType.KeyDown -> false
+                            it.key == Key.Enter -> { go(); true }
+                            it.key == Key.Escape -> { focus.clearFocus(); true }
+                            else -> false
+                        }
                     },
                     placeholder = "Dán link video (Ctrl+V) rồi Enter…",
                     onFocus = { app.typing = it },
@@ -113,7 +126,10 @@ fun LibraryPanel(app: AppState, actions: Actions, modifier: Modifier = Modifier.
             PmField(
                 value = app.query,
                 onChange = { app.query = it },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp).focusRequester(searchFocus),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp).focusRequester(searchFocus).onPreviewKeyEvent {
+                    // Esc / Enter: thôi gõ, trả bàn phím cho phím tắt (chữ tìm vẫn giữ)
+                    if (it.type == KeyEventType.KeyDown && (it.key == Key.Escape || it.key == Key.Enter)) { focus.clearFocus(); true } else false
+                },
                 placeholder = "Tìm trong thư mục này… (Ctrl+F)",
                 onFocus = { app.typing = it },
             )

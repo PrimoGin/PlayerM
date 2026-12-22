@@ -1,5 +1,6 @@
 package app.playerm.ui
 
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -94,6 +95,7 @@ fun PlayerPane(app: AppState, player: VideoPlayer, actions: Actions, modifier: M
     }
     val direct = player.direct
     val overlayControls = direct && app.fullscreen
+    val focus = LocalFocusManager.current
 
     Column(modifier.fillMaxHeight().background(Pal.bg)) {
         if (!direct) NativeTopBar(app)
@@ -113,6 +115,8 @@ fun PlayerPane(app: AppState, player: VideoPlayer, actions: Actions, modifier: M
                             if (ev.type == PointerEventType.Move || ev.type == PointerEventType.Press || ev.type == PointerEventType.Scroll) {
                                 app.lastMove = System.currentTimeMillis()
                             }
+                            // bấm vào khung video: thôi gõ ở ô tìm / ô link để phím tắt dùng được ngay
+                            if (ev.type == PointerEventType.Press && app.typing) focus.clearFocus()
                             // cuộn chuột trên hình: lên = to hơn, xuống = nhỏ hơn (mỗi nấc 5%)
                             if (ev.type == PointerEventType.Scroll && app.current != null) {
                                 val dy = ev.changes.firstOrNull()?.scrollDelta?.y ?: 0f
