@@ -1,6 +1,6 @@
 # HANDOFF – PlayerM
 
-Tài liệu bàn giao cho phiên làm việc sau. Bắt đầu 19/12/2026, cập nhật lần cuối 22/12/2026 06:0x giờ VN (Claude Duet bàn giao sang Claude chat). **Đọc mục 0 trước**; các mục 6–28 là nhật ký theo thời gian, mục sau mới hơn mục trước.
+Tài liệu bàn giao cho phiên làm việc sau. Bắt đầu 19/12/2026, cập nhật lần cuối 23/12/2026 rạng sáng giờ VN (Claude Duet bàn giao sang Claude chat). **Đọc mục 0 trước**; các mục 6–28 là nhật ký theo thời gian, mục sau mới hơn mục trước.
 
 > Không ghi token, mật khẩu hay khoá nào vào file này hay vào repo. Chỉ ghi **tên** secret.
 
@@ -11,15 +11,15 @@ Tài liệu bàn giao cho phiên làm việc sau. Bắt đầu 19/12/2026, cập
 **Câu mở đầu Sơn dán vào chat mới:** "Anh đang làm app PlayerM cho Windows. Repo private PrimoGin/PlayerM, nhánh main. Em đọc HANDOFF.md (mục 0 trước) rồi làm tiếp với anh. Nhớ: viết tiếng Việt, bàn với anh trước, chỉ dựng bản khi anh nói build; commit chưa dựng thì thêm [skip ci]. Mã lõi lấy từ repo PrimoGin/readerPM nhánh claude/project-thread-4u05yu." Nếu chat không đọc được repo thì Sơn tải `HANDOFF.md` lên chat.
 
 ### 0a. Đang ở đâu
-- **Bản mới nhất: build-29** (22/12/2026 15:1x giờ VN, run 51008063823, commit 7fff642). Gồm mục 32, 34 và 36 (phim 4K, ảnh xem trước, danh sách câu, kiểu chữ, sửa toàn màn hình). Đã thử tự động trên Windows, kết quả ở mục 37. **Sơn thử bản này.** Không có build-28 (lượt dựng bị huỷ).
-- **Chưa dựng, chờ Sơn nói "build":** mục 43b (giải mã phim bằng card ở cách vẽ mặc định), mục 42 (phụ đề AI ở cách vẽ native quá nhỏ), mục 41 (Hy-MT3 tụt về Vulkan khi đổi phim lúc đang mở CUDA), mục 40 (giữ màn hình sáng, Home / End / R theo câu, lăn chuột trên thanh tua, bảng tên riêng) và mục 37b (Space sau khi mở từ Windows, ô Tìm nhanh, mất lô dịch khi bị ngắt, thanh điều khiển khi rất hẹp).
-- **Build-30:** Sơn chốt 22/12 16:39: viết sẵn, **chưa dựng**, đợi Sơn thử build-29 rồi gom thêm. Đã viết hết (mục 37b, 40). Để build-31: vạch chương + nút Bỏ qua, lặp A–B, phụ đề có sẵn của YouTube (mục 38, 39).
+- **Bản mới nhất: build-30** (23/12/2026 00:03 giờ VN, run 51116539060, commit 3bdbe10). Gồm mục 37b, 40, 41, 42, 43b. Đã thử tự động trên Windows: 34/35 mục đạt (mục 44). **Sơn chưa thử.** Trước đó: build-29 (22/12 15:1x, commit 7fff642), Sơn đã thử một phần (mục 41–43).
+- **Chưa dựng:** không còn mã app nào chờ dựng (sau 3bdbe10 chỉ sửa bộ thử và HANDOFF).
+- **Để build-31, chờ Sơn chọn:** vạch chương + nút Bỏ qua, lặp A–B, phụ đề có sẵn của YouTube (mục 38, 39), chốt chặn khi thoát app (mục 44).
 - **Tạm dừng:** ý 7 "Xem gần đây" (Sơn 22/12 16:11: "tạm dừng để đó"), chưa viết gì.
 - **Chờ Sơn chọn (mục 35):** ý 4 chỉ theo chương, ý 5 để sau (mục 35).
 - **Sơn chưa thử bản nào từ sau build-24, bắt đầu thử từ build-29** (22/12 16:23). Đã nhờ thử: Hy-MT3 trên RTX 2060 (mở lần đầu / lần hai, giây/câu, tua xa), 4K + phụ đề AI, hộp Kiểu chữ, ảnh xem trước trên phim NAS, PikPak, nhớ chỗ xem dở khi tắt ngang, phim HDR có nhạt màu không, còn tiến trình sót không.
 - build-25 (mục 28: bộ nhớ đệm CUDA 4 GB cho Hy-MT3, báo "đang mở"). Workflow tự xoá build-23.
 - Bản trước: build-24 (mục 26: sherpa-dml vá đúng chỗ, nghe mặc định CPU, Job Object dọn tiến trình) và build-23 (mục 25: đo tốc độ tiến trình riêng, chọn thư mục mô hình…). Sơn đã thử build-24: card nghe đúng RTX 2060 nhưng CPU vẫn nhanh hơn; SenseVoice, Zipformer, Moonshine văng trên DirectML (tự về CPU) → nghe tiếng để CPU (mục 27).
-- **GitHub Releases của repo:** `build-29`, `build-27`, `build-26`, `test-win` (ảnh và kết quả bộ thử, ghi đè mỗi lần) (workflow giữ 3 bản `build-*` mới nhất, tự xoá bản cũ), `sherpa-dml-v2.0.4` (sherpa-onnx DirectML, **vá lần 3**, run 50845214646, 17,7 MB), `ffmpeg-win` (ffmpeg rút gọn, 5,7 MB). Hai release sau không bị tự xoá.
+- **GitHub Releases của repo:** `build-30`, `build-29`, `build-27`, `test-win` (ảnh và kết quả bộ thử, ghi đè mỗi lần) (workflow giữ 3 bản `build-*` mới nhất, tự xoá bản cũ), `sherpa-dml-v2.0.4` (sherpa-onnx DirectML, **vá lần 3**, run 50845214646, 17,7 MB), `ffmpeg-win` (ffmpeg rút gọn, 5,7 MB). Hai release sau không bị tự xoá.
 
 ### 0b. Cách dựng (chỉ khi Sơn nói "build")
 - Workflow chỉ chạy khi bấm tay (workflow_dispatch), push không tự dựng. Trên GitHub: tab **Actions** → chọn workflow → **Run workflow** (nhánh main). Claude chat không có quyền chạy thì Sơn bấm; phiên có `gh` thì `gh api -X POST repos/PrimoGin/PlayerM/actions/workflows/<tệp>/dispatches -f ref=main`.
@@ -844,3 +844,24 @@ Card giải mã là Intel Iris Xe (Video Decode ~13 %). Chưa đo với phim th�
 - Cắm qua đầu chuyển Mini DP → HDMI: chạy bằng RTX, tối đa 75 Hz (Sơn sẽ mua dây Mini DP → DP 1.4 để có 144 Hz).
 - build-29, phim đang phát, **phụ đề AI TẮT** (Sơn 23:57, phim mượt hơn trước): CPU 63 % ở 4,1 GHz, Intel 3D 1 % (trước 93 %), RTX 3D 31 %, Video Decode 0 %. **Không so thẳng với 97 % lúc 22:47 được**, vì lúc đó phụ đề AI đang bật; lúc đó riêng PlayerM 59 %, nên phần CPU của phim gần như chưa giảm. Cái chắc chắn đổi là phần vẽ chuyển từ Intel sang RTX.
 - **Mốc để so với build-30:** cùng phim, phụ đề AI tắt, màn hình cắm RTX: CPU 63 %, Video Decode 0 %.
+
+## 44. 23/12/2026 — Dựng build-30 và thử tự động — ĐÃ DỰNG, SƠN CHƯA THỬ
+
+Sơn nói "Build" lúc 23:58 ngày 22/12. Run 51116539060, commit 3bdbe10, thành công ngay lần đầu (SubAI OK). Release `build-30`.
+
+### 44a. Bộ thử trên Windows (run 51117819812): 34/35 mục đạt
+- Hai lỗi của build-29 đã hết: Space ngay sau khi mở phim từ Windows, phím lọt ra ngoài ô Tìm nhanh.
+- Lần đầu kiểm được: giữ màn hình sáng khi phát và thôi khi dừng; lăn chuột trên thanh tua không đổi âm lượng; hộp Kiểu chữ và Alt+PgUp / Alt+↑ lưu lại; tắt ngang vẫn nhớ chỗ xem.
+- Xem ảnh: Home về đầu câu, End tới câu kế; "VLC vẽ trực tiếp" hiện phụ đề AI hai thứ tiếng, đủ dấu, cỡ đọc được.
+- Hy-MT3: 32/37 câu có bản dịch lúc đóng app.
+- Máy này không có card: chỉ biết phim 720p và 4K vẫn phát được khi ép d3d11va mà không có card. **Chưa kiểm:** giải mã bằng card thật, màu / HDR, CUDA, bảng tên riêng qua giao diện, phím R (chỉ có một ảnh lúc 9 giây).
+
+### 44b. Mục hỏng: đóng app khi đang bật phụ đề AI, sau 8 giây vẫn còn tiến trình PlayerM.exe — CHƯA RÕ NGUYÊN NHÂN
+- SubAI và llama-server đã tắt, chỉ còn PlayerM.exe (2 tiến trình: trình mở và app).
+- Thêm `tools/wintest/quit.py` + `test-quit.yml` (đầu vào `tag`, `kieu`): đo thời gian thoát, quá 5 giây thì in luồng.
+- Kiểu cơ bản, 15 lần mỗi bản: build-30 thoát 0,5–2,6 giây (run 51120802668), build-29 0,5–1,2 giây (run 51120821579).
+- Lặp đúng chuỗi thao tác của bộ thử trên build-30, 16 lần: 0,9–4,6 giây (run 51123048717, 51123077212). Không lần nào bị lại, nên chưa có luồng để xem. Không biết là treo hẳn hay chỉ chậm quá 8 giây.
+- Bộ thử chính giờ tự in luồng nếu gặp lại. Đề nghị cho build-31, **chưa viết, chờ Sơn**: chốt chặn trong `quit()`, quá khoảng 6 giây chưa thoát thì tự tắt hẳn.
+
+### 44c. Nhờ Sơn thử
+Cùng phim 4K, tắt phụ đề AI, "PlayerM vẽ hình", màn hình ở RTX. Mốc của build-29: CPU 63%, Video Decode 0%, RTX 3D 31%.

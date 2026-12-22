@@ -236,6 +236,10 @@ def t_ai():
     pr = {q.info["name"]: q.nice() for q in psutil.process_iter(["name"]) if (q.info["name"] or "").lower() in ("javaw.exe", "java.exe", "llama-server.exe", "ffmpeg.exe", "playerm.exe")}
     ok("SubAI chạy ưu tiên thấp", any(k.lower().startswith("java") and v == psutil.BELOW_NORMAL_PRIORITY_CLASS for k, v in pr.items()), {k: str(v) for k, v in pr.items()})
     w = main_win(); win32gui.PostMessage(w[0], win32con.WM_CLOSE, 0, 0); time.sleep(8)
+    for p in sorted(procs(), key=lambda x: -x.memory_info().rss)[:1]:  # chưa thoát: in luồng để biết cái gì giữ app (HANDOFF mục 44)
+        jcmd = os.path.join(os.environ.get("JAVA_HOME_17_X64") or os.environ.get("JAVA_HOME", ""), "bin", "jcmd.exe")
+        try: print(subprocess.run([jcmd, str(p.pid), "Thread.print"], capture_output=True, text=True, errors="replace", timeout=30).stdout, flush=True)
+        except Exception as e: print("không in được luồng:", e, flush=True)
     left = [q.info["name"] for q in psutil.process_iter(["name"]) if (q.info["name"] or "").lower() in ("javaw.exe", "llama-server.exe", "playerm.exe")]
     ok("đóng app không sót tiến trình", not left, left)
     lines = []
