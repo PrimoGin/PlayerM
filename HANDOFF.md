@@ -11,12 +11,13 @@ Tài liệu bàn giao cho phiên làm việc sau. Bắt đầu 19/12/2026, cập
 **Câu mở đầu Sơn dán vào chat mới:** "Anh đang làm app PlayerM cho Windows. Repo private PrimoGin/PlayerM, nhánh main. Em đọc HANDOFF.md (mục 0 trước) rồi làm tiếp với anh. Nhớ: viết tiếng Việt, bàn với anh trước, chỉ dựng bản khi anh nói build; commit chưa dựng thì thêm [skip ci]. Mã lõi lấy từ repo PrimoGin/readerPM nhánh claude/project-thread-4u05yu." Nếu chat không đọc được repo thì Sơn tải `HANDOFF.md` lên chat.
 
 ### 0a. Đang ở đâu
-- **Bản mới nhất: build-26** (22/12/2026 06:57 giờ VN, run 50929561087, commit 3ebf502, `PlayerM-portable.zip` 156 MB). Gồm mọi việc tới mục 30 (dữ liệu portable, cuda-cache theo thư mục mô hình, phím thư viện, ô dán link, nút ←, kéo thả, một cửa sổ, hộp thoại và hộp chọn file kiểu PlayerM). **Chưa thử trên máy**: lần sau hỏi Sơn kết quả build-26 (cách thử ở mục 29, 30) và kết quả Hy-MT3 mở lần hai (mục 28a).
-- **Chưa dựng (gom cho lần "build" kế):** mục 32 (sửa 14 lỗi rà + lỗi mất file khi mở bằng PlayerM) và mục 34 (SubAI mượt hơn, 7 việc). **Đừng thử build-26**, thử bản kế.
-- **Chờ Sơn chọn:** mục 35 — ý cải thiện tổng thể học từ MPC-HC, mpv, LLPlayer, chưa làm.
+- **Bản mới nhất: build-27** (22/12/2026, run 50980030748, commit eb4848f). Gồm mục 32 (14 lỗi rà + lỗi mất file) và mục 34 (SubAI mượt hơn). Đã chạy thử tự động trên Windows của GitHub: 19/26 mục đạt, xem mục 36. **Sơn thử bản này, đừng thử build-26.**
+- **Chưa dựng, chờ Sơn nói "build":** mục 36 — việc 1–4 của mục 35 (phim 4K nhẹ hơn, ảnh xem trước, danh sách câu, kiểu chữ) và các lỗi bộ thử tìm ra. Commit 53052f6.
+- **Lượt dựng số 28 bị huỷ** (run 50982434880): Claude bấm nhầm khi Sơn chưa duyệt, huỷ giữa chừng, không ra release. Bản kế sẽ mang số **build-29**.
+- **Chờ Sơn thử:** Hy-MT3 mở lần hai trên RTX 2060 (mục 28a); phim HDR có bị nhạt màu không (mục 35).
 - build-25 (mục 28: bộ nhớ đệm CUDA 4 GB cho Hy-MT3, báo "đang mở"). Workflow tự xoá build-23.
 - Bản trước: build-24 (mục 26: sherpa-dml vá đúng chỗ, nghe mặc định CPU, Job Object dọn tiến trình) và build-23 (mục 25: đo tốc độ tiến trình riêng, chọn thư mục mô hình…). Sơn đã thử build-24: card nghe đúng RTX 2060 nhưng CPU vẫn nhanh hơn; SenseVoice, Zipformer, Moonshine văng trên DirectML (tự về CPU) → nghe tiếng để CPU (mục 27).
-- **GitHub Releases của repo:** `build-26`, `build-25`, `build-24` (workflow giữ 3 bản `build-*` mới nhất, tự xoá bản cũ), `sherpa-dml-v2.0.4` (sherpa-onnx DirectML, **vá lần 3**, run 50845214646, 17,7 MB), `ffmpeg-win` (ffmpeg rút gọn, 5,7 MB). Hai release sau không bị tự xoá.
+- **GitHub Releases của repo:** `build-27`, `build-26`, `build-25`, `test-win` (ảnh và kết quả bộ thử, ghi đè mỗi lần) (workflow giữ 3 bản `build-*` mới nhất, tự xoá bản cũ), `sherpa-dml-v2.0.4` (sherpa-onnx DirectML, **vá lần 3**, run 50845214646, 17,7 MB), `ffmpeg-win` (ffmpeg rút gọn, 5,7 MB). Hai release sau không bị tự xoá.
 
 ### 0b. Cách dựng (chỉ khi Sơn nói "build")
 - Workflow chỉ chạy khi bấm tay (workflow_dispatch), push không tự dựng. Trên GitHub: tab **Actions** → chọn workflow → **Run workflow** (nhánh main). Claude chat không có quyền chạy thì Sơn bấm; phiên có `gh` thì `gh api -X POST repos/PrimoGin/PlayerM/actions/workflows/<tệp>/dispatches -f ref=main`.
@@ -24,7 +25,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Bắt đầu 19/12/2026, cập
 - **"Dựng sherpa-onnx DirectML (nghe tiếng bằng card)"** (`build-sherpa-dml.yml`, ~20 phút): **chỉ chạy lại khi sửa workflow này hoặc đổi bản sherpa-onnx** (Sơn chốt 21/12). Chạy nó **trước**, đợi xong, kiểm release ghi đúng "PlayerM patch N", rồi mới "Build Windows".
 - **"Dựng ffmpeg rút gọn"** (`build-ffmpeg.yml`): chỉ chạy lại khi sửa `tools/ffmpeg` hoặc workflow này.
 - Kiểm sau khi dựng: log có dòng "SubAI OK"; release `build-N` có `PlayerM-portable.zip`.
-- Không thử chạy được trên Windows ở phía Claude: mỗi bản chỉ xác nhận "dựng thành công", luôn nói rõ "chưa thử trên máy".
+- **"Thử giao diện trên Windows"** (`test-windows.yml`, ~10 phút, từ build-27): mở bản `build-N` thật trên Windows của GitHub, bấm phím / chuột, chụp màn hình, ra release `test-win`. Đầu vào `tag` = `build-N`, `ai` = `1` nếu thử cả phụ đề AI. Mã thử: `tools/wintest/`. Máy đó 2 nhân, không card, màn hình 1024×768: không thử được card và tốc độ thật.
 
 ### 0c. Việc còn mở (chờ Sơn chọn, chưa làm)
 1. **Nghe tiếng bằng CUDA** (mục 27): làm được nhưng thêm ~1,2 GB tải (cuDNN 9 ~700 MB, cuFFT ~200 MB, onnxruntime CUDA ~320 MB; dùng chung cublas của gói "Tăng tốc NVIDIA", cudart phải bản 12.8). Em đã đề nghị **để nghe bằng CPU**; chỉ làm (thành gói tải riêng) nếu Sơn cần Qwen3-ASR nhanh.
@@ -612,7 +613,7 @@ Sơn: "em kiểm tra hết 1 lượt, xem còn cần gì làm thêm không, app 
 
 **C. Nên thêm nhỏ:** hộp Tới thời điểm (G) và Mở link: con trỏ vào sẵn ô, Enter chạy luôn; ghi "Ctrl+F6" trong menu.
 
-## 32. 22/12/2026 11:10 — Sửa 14 mục của mục 31 — CHƯA DỰNG, CHƯA THỬ TRÊN WINDOWS
+## 32. 22/12/2026 11:10 — Sửa 14 mục của mục 31 — ĐÃ DỰNG build-27, thử tự động ở mục 36
 
 Sơn: "ok em sửa 14 mục cho anh". Số theo mục 31:
 1. `ui/FileDrop.kt` (mới): thay DropTarget của khung Compose bên trong, chỉ nhận ACTION_COPY; cửa sổ chính và cửa sổ toàn màn hình.
@@ -646,7 +647,7 @@ Sơn: "xem các player opensource… hiện giờ mình đang chú trọng vào 
 7. **Đổi mô hình nghe giữa chừng không xoá chữ đang có:** `redoAhead` xoá mọi câu phía trước nên phụ đề mất một lúc. Giữ câu cũ tới khi câu mới tới chỗ đó.
 Ngoài phần mượt, LLPlayer còn: danh sách câu bên cạnh (bấm câu để tua tới), OCR phụ đề hình, tra từ.
 
-## 34. 22/12/2026 11:21 — SubAI mượt hơn: làm 7 việc của mục 33 — CHƯA DỰNG, CHƯA THỬ TRÊN WINDOWS
+## 34. 22/12/2026 11:21 — SubAI mượt hơn: làm 7 việc của mục 33 — ĐÃ DỰNG build-27, thử tự động ở mục 36
 
 Sơn: "làm 7 việc luôn".
 1. **Hiện từng câu dịch:** `Mt.translate(…, Each)`; `HyMt.run` đọc `stream: true`, gặp `|||` là báo câu đó. `Session.Line.draft` = bản tạm (không lưu cache / .srt); lô xong đếm đủ số câu mới thành bản chắc, lô hỏng / bỏ dở thì xoá bản tạm. Gemini, Groq, máy chủ AI vẫn trả cả lô.
@@ -670,7 +671,7 @@ Hy-MT3 thật trên CPU 2 nhân (6–10 giây/câu): cả cũ lẫn mới đều
 Cách thử: bật phụ đề AI + Hy-MT3 trên RTX 2060, tua xa vài lần; xem dòng "giây/câu"; phim 4K vừa phát vừa nghe có giật không.
 Công cụ thử (không nằm trong repo): kotlinc 2.0.21 từ GitHub để bắt lỗi cú pháp; mô hình SenseVoice và Hy-MT3 chạy được trên Linux.
 
-## 35. 22/12/2026 — Ý cải thiện tổng thể từ player mã nguồn mở — CHỜ SƠN CHỌN, CHƯA LÀM
+## 35. 22/12/2026 — Ý cải thiện tổng thể từ player mã nguồn mở — SƠN CHỌN 1, 2, 3, 6 (làm ở mục 36); 4, 5, 7 chưa làm
 
 1. **Phim 4K nhẹ hơn:** cách vẽ mặc định nhận khung hình gốc RV32 (4K = 33 MB/khung, chép 2 lần, đo ~6 ms/khung ở máy thử) rồi mới thu nhỏ. `getBufferFormat` trả cỡ khung đang hiện (tối đa cỡ màn hình) để VLC thu nhỏ trước. Chụp ảnh (Ctrl+E) vẫn lấy từ VLC cỡ gốc.
 2. **Ảnh xem trước trên thanh tua** (MPC-HC, mpv thumbfast): có sẵn ffmpeg; MPC-HC chỉ bật cho file trên máy.
@@ -681,3 +682,32 @@ Công cụ thử (không nằm trong repo): kotlinc 2.0.21 từ GitHub để b�
 7. **Mục "Xem gần đây"** (mpv memo): đã lưu chỗ xem dở nhưng chưa có danh sách.
 Phim HDR: chưa biết cách vẽ mặc định có bị nhạt màu không; MPC-HC có chuyển HDR → SDR. Nhờ Sơn thử một phim HDR rồi tính.
 
+## 36. 22/12/2026 12:20 — Thử build-27 trên Windows; phim 4K, ảnh xem trước, danh sách câu, kiểu chữ — CHƯA DỰNG
+
+Sơn: "em build thử phần đã sửa và tự chạy test, xong rồi làm tiếp 1 đến 4".
+
+### 36a. Kết quả thử build-27 (run 50980642207, 19/26 đạt)
+- **Đạt:** mở app, một cửa sổ, Ctrl+F rồi bấm phim rồi Space, ẩn / hiện danh sách, Cài đặt nằm trên khi "luôn nằm trên", hộp chọn file, G nhập giờ, kéo thả (hiệu ứng Copy, file gốc còn nguyên), Enter toàn màn hình, đóng rồi mở lại ngay, SubAI và llama-server ưu tiên thấp, đóng app không sót tiến trình, bản portable.
+- **Không đạt:**
+  1. Đang toàn màn hình mà cửa sổ khác lên trước thì cửa sổ phim biến mất, chỉ còn ở thanh tác vụ. Kéo theo 3 mục trượt nữa (hộp thoại trên toàn màn hình, phát lại, nhớ chỗ xem dở).
+  2. Space ngay sau khi mở: có thể do cửa sổ chưa nhận bàn phím.
+  3. "Có câu dịch": nghe 37 câu, dịch 0 câu trong ~25 giây. Có thể do CPU 2 nhân quá chậm, chưa chắc.
+  4. Tải Silero VAD báo "Không đổi tên được … .part".
+- Thấy thêm: cửa sổ ~1010 px thì nút cuối thanh điều khiển bị cắt. Đo CPU: phim 720p 105% một nhân, 374 MB; phim 4K 184% (hết máy), 1023 MB.
+
+### 36b. Đã sửa
+- Toàn màn hình (`Main.kt`): cửa sổ không viền phủ kín màn hình thay cho `WindowPlacement.Fullscreen`. Nguyên nhân "độc quyền bị thu nhỏ" là suy đoán từ ảnh chụp, **bản kế mới biết đúng không**.
+- `SingleInstance.allowForeground()`: chuyển quyền lên trước cho bản đang chạy.
+- `Models.java`: khoá theo gói, hai lượt tải chung một gói thì chờ nhau.
+- Thanh điều khiển rút gọn khi hẹp hơn 900 / 700 px; cửa sổ đầu tiên không to hơn màn hình; hộp chọn file bỏ thư mục hệ thống và thư mục dấu chấm.
+
+### 36c. Việc 1–4
+1. **Phim 4K:** `player/FrameSize.kt`, VLC thu khung về cỡ màn hình trước khi vẽ (3840×2160 → 1920×1080 trên màn hình Full HD; màn hình 4K giữ nguyên).
+2. **Ảnh xem trước thanh tua:** `Thumbs.preview` bằng ffmpeg, chỉ file trên máy / NAS, tắt được trong Cài đặt.
+3. **Danh sách câu:** `ui/CueList.kt`, Alt+E hoặc nút "Câu"; ô tìm, bấm câu để tua. SubAI thêm `/session/all`.
+4. **Kiểu chữ:** `SubStyle.kt`, `Dlg.SubLook`; Alt+PgUp / PgDn cỡ, Alt+↑ / ↓ vị trí, Alt+Home về mặc định.
+
+### 36d. Đã kiểm / chưa kiểm
+- Đã: mã Java biên dịch được; cú pháp Kotlin so với bản trước chỉ thêm lỗi thiếu thư viện Compose; phép tính cỡ khung; tách ảnh từ file 4K 133–196 ms (Linux).
+- **Chưa:** chưa dựng, nên cả 36b và 36c chưa chạy lần nào trên Windows. Bộ thử đã thêm bước cho các phần này, cũng chưa chạy.
+- Còn xem: `PlayerM.exe` cũng hiện ưu tiên BELOW_NORMAL trong lần thử, chưa rõ do máy GitHub hay do app.
