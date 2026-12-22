@@ -38,7 +38,7 @@ jobs:
       - name: Làm phim thử (có tiếng nói tiếng Anh)
         shell: pwsh
         run: |
-          mkdir vid | Out-Null
+          mkdir vid/rieng | Out-Null
           Add-Type -AssemblyName System.Speech
           $s = New-Object System.Speech.Synthesis.SpeechSynthesizer
           $s.SetOutputToWaveFile("$pwd\noi.wav")
@@ -48,7 +48,7 @@ jobs:
           $v = "drawtext=fontfile='C\:/Windows/Fonts/arial.ttf':text='%{pts\:hms}':fontsize=h/8:fontcolor=white:x=(w-tw)/2:y=h/3"
           ff/ffmpeg -v error -y -f lavfi -i testsrc2=s=1280x720:r=30 -i noi.wav -shortest -vf $v -c:v libx264 -preset veryfast -c:a aac vid/phim-a.mp4
           ff/ffmpeg -v error -y -f lavfi -i testsrc2=s=1280x720:r=30 -f lavfi -i sine=300 -t 90 -vf "hue=h=90,$v" -c:v libx264 -preset veryfast -c:a aac vid/phim-b.mp4
-          ff/ffmpeg -v error -y -f lavfi -i testsrc2=s=1280x720:r=30 -f lavfi -i sine=300 -t 7 -vf $v -c:v libx264 -preset veryfast -c:a aac vid/ngan.mp4
+          ff/ffmpeg -v error -y -f lavfi -i testsrc2=s=1280x720:r=30 -f lavfi -i sine=300 -t 7 -vf $v -c:v libx264 -preset veryfast -c:a aac vid/rieng/ngan.mp4
           ff/ffmpeg -v error -y -f lavfi -i testsrc2=s=3840x2160:r=30 -f lavfi -i sine=300 -t 30 -vf $v -c:v libx264 -preset ultrafast -c:a aac vid/phim-4k.mp4
           dir vid
       - name: Tải mô hình qua SubAI (SenseVoice, Hy-MT3)

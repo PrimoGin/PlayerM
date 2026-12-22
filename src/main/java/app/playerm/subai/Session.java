@@ -911,7 +911,15 @@ public final class Session {
                 trNote = e.getMessage();
                 sleep(Math.max(5000, e.retryMs));
             } catch (Net.Stopped e) {
-                if (closed) return; // tua: vòng sau dịch chỗ đang xem
+                if (e.done != null) synchronized (this) {
+                    for (int i = 0; i < batch.size() && i < e.done.length; i++) if (e.done[i] != null) {
+                        batch.get(i).tr = e.done[i];
+                        batch.get(i).draft = false;
+                        dirty = true;
+                    }
+                }
+                if (closed) { if (e.done != null) save(); return; }
+                // tua: vòng sau dịch chỗ đang xem
             } catch (Exception e) {
                 if (closed) return;
                 fails++;

@@ -370,18 +370,19 @@ private fun Controls(app: AppState, player: VideoPlayer, actions: Actions, bg: C
         BoxWithConstraints {
         val tight = maxWidth < 900.dp
         val tiny = maxWidth < 700.dp
+        val mini = maxWidth < 460.dp // cửa sổ nhỏ mà mở cả hai danh sách: chỉ còn các nút bấm
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (mini) 4.dp else 8.dp),
             modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
         ) {
             if (!tiny) PmButton("−10 s", { actions.seek(-10_000) }, enabled = has, modifier = Modifier.tip("Tua lùi 10 giây"))
-            PmButton(if (app.playing) "❚❚ Dừng" else "▶ Phát", { actions.toggle() }, primary = true, enabled = has, modifier = Modifier.width(96.dp).tip(if (app.playing) "Tạm dừng" else "Phát", "Space"))
+            PmButton(if (mini) (if (app.playing) "❚❚" else "▶") else if (app.playing) "❚❚ Dừng" else "▶ Phát", { actions.toggle() }, primary = true, enabled = has, modifier = Modifier.width(if (mini) 46.dp else 96.dp).tip(if (app.playing) "Tạm dừng" else "Phát", "Space"))
             if (!tiny) PmButton("+10 s", { actions.seek(10_000) }, enabled = has, modifier = Modifier.tip("Tua tới 10 giây"))
-            PmButton("${app.speed}x", { actions.nextSpeed() }, modifier = Modifier.tip("Đổi tốc độ phát"))
-            Spacer(Modifier.width(4.dp))
+            if (!mini) PmButton("${app.speed}x", { actions.nextSpeed() }, modifier = Modifier.tip("Đổi tốc độ phát"))
+            if (!mini) Spacer(Modifier.width(4.dp))
             if (!tight) Text("Âm lượng", color = Pal.muted, fontSize = 12.sp)
-            BubbleSlider(
+            if (!mini) BubbleSlider(
                 value = app.volume / 200f,
                 enabled = true,
                 label = { f -> "${(f * 200).toInt()}%" },

@@ -104,7 +104,9 @@ def t_second():
 step("mở bằng PlayerM", t_second)
 
 def t_space():
-    key("space"); time.sleep(.8); m = moving(); key("space"); time.sleep(.8); m2 = moving()
+    fg = win32gui.GetForegroundWindow(); who = win32gui.GetWindowText(fg)
+    key("space"); time.sleep(.8); m = moving(); shot("space-ngay-1"); key("space"); time.sleep(.8); m2 = moving(); shot("space-ngay-2")
+    ok("vừa mở từ Windows: cửa sổ PlayerM đang ở trước", fg == (main_win() or [0])[0], who)
     ok("vừa mở từ Windows, chưa bấm chuột: Space dừng / phát được ngay", not m[0] and m2[0], f"dừng {m[1]}, phát {m2[1]}")
 step("Space", t_space)
 
@@ -166,7 +168,7 @@ def t_full():
 step("toàn màn hình", t_full)
 
 def t_end():
-    subprocess.Popen([EXE, os.path.join(VID, "ngan.mp4")], cwd=APP); time.sleep(4); place(); click(.65, .4); time.sleep(9); a = moving(); key("space"); time.sleep(2); b = moving()
+    subprocess.Popen([EXE, os.path.join(VID, "rieng", "ngan.mp4")], cwd=APP); time.sleep(4); place(); click(.65, .4); time.sleep(9); a = moving(); key("space"); time.sleep(2); b = moving()
     ok("phim hết, Space phát lại", not a[0] and b[0], f"hết {a}, phát lại {b}"); shot("phat-lai")
 step("phát lại", t_end)
 
@@ -180,11 +182,11 @@ def t_look():
     import pyperclip; pyperclip.copy("Kiểu chữ"); key("ctrl", "v"); time.sleep(.6); key("enter"); w = wait(lambda: wins("Kiểu chữ"), 6); time.sleep(.8); shot("kieu-chu"); ok("hộp Kiểu chữ mở từ ô tìm nhanh", bool(w))
     if w:
         h, _, l, t, r, b = w[0]; pyautogui.moveTo(l + 200, t + 210); pyautogui.dragTo(l + 330, t + 210, .5, button="left"); pyautogui.click(l + 181, t + 330); time.sleep(.6); shot("kieu-chu-da-doi"); key("esc")
-    a0 = settings().get("subStyle"); key("alt", "pageup"); key("alt", "up"); a1 = settings().get("subStyle"); ok("đổi kiểu chữ và phím Alt+PgUp, Alt+↑ được lưu", bool(a0) and a0 != a1, f"{a0} → {a1}")
+    a0 = settings().get("subStyle"); key("alt", "pageup"); key("alt", "up"); a1 = settings().get("subStyle"); ok("đổi kiểu chữ và phím Alt+PgUp, Alt+↑ được lưu", bool(a1) and a0 != a1, f"{a0} → {a1}")
 step("kiểu chữ", t_look)
 
 def t_resume():
-    subprocess.Popen([EXE, A], cwd=APP); time.sleep(55); kill(); r = settings().get("resume", {})
+    subprocess.Popen([EXE, A], cwd=APP); time.sleep(6); place(); click(.65, .4); time.sleep(.6); key("backspace"); time.sleep(45); shot("truoc-khi-tat-ngang"); kill(); r = settings().get("resume", {})
     ok("tắt ngang vẫn nhớ chỗ xem dở", any("phim-a" in k and v > 15000 for k, v in r.items()), r)
 step("tắt ngang", t_resume)
 
@@ -207,8 +209,9 @@ def t_ai():
     for i in range(3): time.sleep(10); shot(f"phu-de-ai-{10 * (i + 1)}s")
     key("alt", "e"); time.sleep(4); shot("danh-sach-cau")
     pyautogui.click(850, 420); time.sleep(3); shot("bam-mot-cau"); key("tab"); time.sleep(1); shot("danh-sach-cau-rong")
-    for i in range(6): time.sleep(12)
-    shot("phu-de-ai-cuoi")
+    click(.4, .4); time.sleep(.6); key("backspace"); time.sleep(1)
+    for i in range(3): time.sleep(20); shot(f"dich-{20 * (i + 1)}s")
+    key("backspace"); time.sleep(50); shot("phu-de-ai-cuoi")
     pr = {q.info["name"]: q.nice() for q in psutil.process_iter(["name"]) if (q.info["name"] or "").lower() in ("javaw.exe", "java.exe", "llama-server.exe", "ffmpeg.exe", "playerm.exe")}
     ok("SubAI chạy ưu tiên thấp", any(k.lower().startswith("java") and v == psutil.BELOW_NORMAL_PRIORITY_CLASS for k, v in pr.items()), {k: str(v) for k, v in pr.items()})
     w = main_win(); win32gui.PostMessage(w[0], win32con.WM_CLOSE, 0, 0); time.sleep(8)

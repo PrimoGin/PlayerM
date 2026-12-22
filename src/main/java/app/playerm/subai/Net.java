@@ -16,7 +16,11 @@ final class Net {
 
     /** Bị bỏ giữa chừng (tua, đổi phim, đóng): không phải lỗi. */
     static final class Stopped extends IOException {
-        Stopped() { super("Đã dừng"); }
+        /** Những câu của lô đã dịch chắc trước lúc bị bỏ (null = chưa có); null cả mảng = chưa câu nào. */
+        final String[] done;
+
+        Stopped() { this(null); }
+        Stopped(String[] done) { super("Đã dừng"); this.done = done; }
     }
 
     static <T> HttpResponse<T> send(HttpClient http, HttpRequest req, HttpResponse.BodyHandler<T> body, BooleanSupplier stop)

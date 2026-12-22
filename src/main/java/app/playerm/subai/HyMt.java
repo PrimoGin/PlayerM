@@ -445,24 +445,31 @@ public final class HyMt implements Mt {
                     // từng câu báo ra ngay khi mô hình viết xong dấu "|||" sau nó; cuối lô đếm đủ số câu mới là bản chắc
                     String r = run(prompt(src.toString(), target, zh, true, bg), 64 + src.length() * 2, 0.7f, stop, (k, row) -> {
                         if (k >= idx.size()) return;
-                        String t = clean(row.replace('\n', ' '));
+                        String t = one(row);
                         if (!bad(oneLine(lines.get(idx.get(k))), t)) each.done(idx.get(k), t);
                     });
                     String[] rows = r.split(java.util.regex.Pattern.quote(SEP), -1);
                     if (rows.length == idx.size())
                         for (int k = 0; k < rows.length; k++) {
-                            out[idx.get(k)] = clean(rows[k].replace('\n', ' '));
+                            out[idx.get(k)] = one(rows[k]);
                             if (!bad(oneLine(lines.get(idx.get(k))), out[idx.get(k)])) each.done(idx.get(k), out[idx.get(k)]);
                         }
                 } else if (!bg.isEmpty()) {
                     int i = idx.get(0);
                     String src = oneLine(lines.get(i));
-                    out[i] = clean(run(prompt(src, target, zh, false, bg), 32 + src.length() * 3, 0f, stop, null).replace('\n', ' '));
+                    out[i] = one(run(prompt(src, target, zh, false, bg), 32 + src.length() * 3, 0f, stop, null));
                 }
                 for (int i : idx) {
                     String src = oneLine(lines.get(i));
                     if (out[i] != null && !bad(src, out[i])) continue;
-                    String t = clean(run(prompt(src, target, zh, false, ""), 32 + src.length() * 3, 0f, stop, null).replace('\n', ' '));
+                    String t;
+                    try {
+                        t = one(run(prompt(src, target, zh, false, ""), 32 + src.length() * 3, 0f, stop, null));
+                    } catch (Net.Stopped e) {
+                        // bị ngắt lúc dịch lại vài câu hỏng: các câu tốt của lô vẫn giữ, khỏi dịch lại từ đầu
+                        for (int j = 0; j < n; j++) if (out[j] != null && bad(oneLine(lines.get(j)), out[j])) out[j] = null;
+                        throw new Net.Stopped(out);
+                    }
                     out[i] = bad(src, t) ? "" : t;
                     each.done(i, out[i]);
                 }
@@ -612,6 +619,17 @@ public final class HyMt implements Mt {
     }
 
     static String oneLine(String s) { return s == null ? "" : s.replace('\n', ' ').replace('\r', ' ').replace(SEP, " ").trim(); }
+
+    /**
+     * Một câu dịch trên một dòng. Câu gốc gửi đi không bao giờ có dòng trống, nên bản dịch có dòng trống là mô hình
+     * đã dịch cả câu hướng dẫn đứng trước (hay gặp khi câu đầu là "Please…"): chỉ lấy đoạn cuối.
+     */
+    static String one(String s) {
+        String t = s.trim();
+        int at = Math.max(t.lastIndexOf("\n\n"), t.lastIndexOf("\n \n"));
+        if (at >= 0) t = t.substring(at).trim();
+        return clean(t.replace('\n', ' '));
+    }
 
     private static String clean(String s) {
         String t = s.replaceAll("<｜[^｜]*｜>", "").trim();

@@ -123,7 +123,8 @@ object Shortcuts {
     fun handle(vk: Int, ctrl: Boolean, shift: Boolean, alt: Boolean, app: AppState, a: Actions, typing: Boolean): Boolean {
         for (b in all) {
             if (b.keys.none { it.vk == vk && it.ctrl == ctrl && it.shift == shift && it.alt == alt }) continue
-            if (typing && !b.whileTyping) return false
+            // ô Tìm nhanh nằm trong cửa sổ chính, cửa sổ nhận phím trước nó: coi như đang gõ chữ (HANDOFF mục 37)
+            if ((typing || app.paletteOpen) && !b.whileTyping) return false
             return b.run(app, a)
         }
         return false
