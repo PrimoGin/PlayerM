@@ -227,7 +227,7 @@ class Actions(
     fun style(s: SubStyle, say: String = "") {
         app.subStyle = s
         s.save()
-        if (!player.direct) player.overlaySize(26 * s.scale / 100)
+        if (!player.direct) player.overlayStyle(s)
         if (say.isNotEmpty()) app.status = say
     }
 

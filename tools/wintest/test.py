@@ -243,6 +243,14 @@ def t_ai():
     ok("có câu nghe được và câu dịch", any(l.get("vi") for l in lines), f"{len(lines)} câu, {sum(1 for l in lines if l.get('vi'))} đã dịch; vd. {[(l['t'], l.get('vi')) for l in lines[:3]]}")
 if WITH_AI: step("phụ đề AI", t_ai)
 
+def t_native():
+    """Cách vẽ native ("VLC vẽ trực tiếp"): phụ đề AI phải hiện trên hình (câu đã có sẵn trong bộ nhớ đệm từ bước trên)."""
+    s = settings(); s["render"] = "native"; kill(); json.dump(s, open(os.path.join(DATA, "settings.json"), "w", encoding="utf-8")); start(A); time.sleep(5); shot("native-phim")
+    key("alt", "i")
+    for i in range(5): time.sleep(6); shot(f"native-phu-de-{i + 1}")
+    s = settings(); s["render"] = "direct"; kill(); json.dump(s, open(os.path.join(DATA, "settings.json"), "w", encoding="utf-8"))
+if WITH_AI: step("VLC vẽ trực tiếp", t_native)
+
 def t_portable():
     kill(); d = os.path.join(APP, "data"); os.makedirs(d, exist_ok=True); open(os.path.join(d, "import-from.txt"), "w").write(DATA)
     start(A); time.sleep(3); ok("portable: chép cài đặt và phát được", os.path.isfile(os.path.join(d, "settings.json")) and not os.path.exists(os.path.join(d, "import-from.txt")) and "phim-a" in main_win()[1], os.listdir(d)); shot("portable")

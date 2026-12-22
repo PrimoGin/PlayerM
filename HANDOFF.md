@@ -12,7 +12,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Bắt đầu 19/12/2026, cập
 
 ### 0a. Đang ở đâu
 - **Bản mới nhất: build-29** (22/12/2026 15:1x giờ VN, run 51008063823, commit 7fff642). Gồm mục 32, 34 và 36 (phim 4K, ảnh xem trước, danh sách câu, kiểu chữ, sửa toàn màn hình). Đã thử tự động trên Windows, kết quả ở mục 37. **Sơn thử bản này.** Không có build-28 (lượt dựng bị huỷ).
-- **Chưa dựng, chờ Sơn nói "build":** mục 41 (Hy-MT3 tụt về Vulkan khi đổi phim lúc đang mở CUDA), mục 40 (giữ màn hình sáng, Home / End / R theo câu, lăn chuột trên thanh tua, bảng tên riêng) và mục 37b (Space sau khi mở từ Windows, ô Tìm nhanh, mất lô dịch khi bị ngắt, thanh điều khiển khi rất hẹp).
+- **Chưa dựng, chờ Sơn nói "build":** mục 42 (phụ đề AI ở cách vẽ native quá nhỏ), mục 41 (Hy-MT3 tụt về Vulkan khi đổi phim lúc đang mở CUDA), mục 40 (giữ màn hình sáng, Home / End / R theo câu, lăn chuột trên thanh tua, bảng tên riêng) và mục 37b (Space sau khi mở từ Windows, ô Tìm nhanh, mất lô dịch khi bị ngắt, thanh điều khiển khi rất hẹp).
 - **Build-30:** Sơn chốt 22/12 16:39: viết sẵn, **chưa dựng**, đợi Sơn thử build-29 rồi gom thêm. Đã viết hết (mục 37b, 40). Để build-31: vạch chương + nút Bỏ qua, lặp A–B, phụ đề có sẵn của YouTube (mục 38, 39).
 - **Tạm dừng:** ý 7 "Xem gần đây" (Sơn 22/12 16:11: "tạm dừng để đó"), chưa viết gì.
 - **Chờ Sơn chọn (mục 35):** ý 4 chỉ theo chương, ý 5 để sau (mục 35).
@@ -801,3 +801,9 @@ Sơn: "uh em viết code sẵn đi, chưa dựng, để a test rồi có gì a l
 - Đã nhờ Sơn thử Cài đặt → "VLC vẽ trực tiếp" (phụ đề AI hiện bằng marquee của VLC). Bộ thử GitHub chưa thử cách này.
 - **Hướng sửa hẳn, chờ Sơn chọn, chưa viết:** VLC tự vẽ trong khung native (giải mã bằng card), giao diện và phụ đề AI vẽ ở một cửa sổ trong suốt nằm trên. Việc lớn, phải thử trên Windows (di chuyển / đổi cỡ cửa sổ, toàn màn hình, chuột, bàn phím, kéo thả). Cách khác cần thử: ép `avcodec-hw=d3d11va` với vmem (chưa biết có chạy không).
 - **22:52 Sơn đổi sang "VLC vẽ trực tiếp", cùng phim 4K:** CPU 97 % → **26 %**, Video Decode (Intel) 0 → 13 %, Intel 3D vẫn 93 %. Xác nhận nguyên nhân. Intel 3D cao chưa rõ do VLC vẽ 4K hay do thứ khác (`wallpaper32.exe`, có thể là hình nền động, đang chạy): chờ Sơn xem Intel 3D khi đóng PlayerM.
+
+## 42. 22/12/2026 22:57 — "VLC vẽ trực tiếp": không thấy phụ đề AI trên hình — ĐÃ SỬA, CHƯA DỰNG
+
+- Sơn: phim 4K mượt hơn khi VLC vẽ; Hy-MT3 CUDA 0,2 giây/câu, 68/68 câu; chữ có trong Danh sách câu nhưng không hiện trên hình.
+- **Nguyên nhân (gần như chắc, chờ Sơn xác nhận bằng Alt+PgUp):** cỡ marquee đặt cứng 26 điểm ảnh **của phim**, sát đáy. Dựng lại bằng libVLC 3.0 trên Linux với đúng chuỗi lệnh: chữ có vẽ, nhưng trên khung 2160 chỉ cao ~24 điểm ảnh.
+- **Sửa** (`VideoPlayer.setOverlayText`, `overlayStyle`): cỡ = 3,8 % chiều cao phim × cỡ chọn, cách đáy theo "Kiểu chữ", màu theo dòng trên (marquee chỉ một màu), dấu % được thoát. Thử trên Linux: 1 dòng, 2 dòng, câu dài tự xuống dòng, ký hiệu %: hiện đúng. Chưa thử trên Windows. Bộ thử thêm bước `t_native`.

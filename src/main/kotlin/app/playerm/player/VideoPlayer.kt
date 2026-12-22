@@ -190,25 +190,33 @@ class VideoPlayer(val direct: Boolean) {
     fun chapterCount(): Int = runCatching { mp.chapters().count() }.getOrDefault(0)
 
     private var overlayShown = ""
-    private var overlayPx = 26 * SubStyle.load().scale / 100
+    private var overlayStyle = SubStyle.load()
 
-    /** Cỡ chữ phụ đề AI ở cách vẽ native. */
-    fun overlaySize(px: Int) {
-        overlayPx = px.coerceIn(8, 120)
-        runCatching { mp.marquee().setSize(overlayPx) }
+    /** Đổi cỡ, chỗ, màu phụ đề AI ở cách vẽ native: câu đang hiện đổi theo ngay. */
+    fun overlayStyle(s: SubStyle) {
+        overlayStyle = s
+        val now = overlayShown
+        overlayShown = ""
+        if (now.isNotEmpty()) setOverlayText(now)
     }
 
-    /** Cách vẽ native: phụ đề AI hiện bằng chữ chạy (marquee) của VLC ở đáy hình, vì không vẽ đè lên video được. */
+    /**
+     * Cách vẽ native: phụ đề AI hiện bằng marquee của VLC, vì không vẽ đè lên video được. Cỡ và chỗ của marquee tính bằng
+     * điểm ảnh của phim, nên phải theo chiều cao phim: trước đặt cứng 26, trên phim 4K chỉ bằng 1% chiều cao, nằm sát đáy,
+     * Sơn không thấy chữ (HANDOFF mục 42). VLC tự xuống dòng câu dài.
+     */
     fun setOverlayText(text: String) {
         if (text == overlayShown) return
         overlayShown = text
         runCatching {
             val m = mp.marquee()
             if (text.isEmpty()) { m.enable(false); return }
-            m.setText(text)
+            val h = (mp.video().videoDimension()?.height ?: 0).let { if (it > 0) it else 1080 }
+            m.setText(text.replace("%", "%%")) // marquee đọc % như mẫu ngày giờ
             m.setPosition(uk.co.caprica.vlcj.player.base.MarqueePosition.BOTTOM)
-            m.setSize(overlayPx)
-            m.setColour(0xFFFFFF)
+            m.setLocation(0, h * overlayStyle.bottom / 100)
+            m.setSize((h * 0.038 * overlayStyle.scale / 100).toInt().coerceAtLeast(10))
+            m.setColour(overlayStyle.color1.toIntOrNull(16) ?: 0xFFFFFF)
             m.setOpacity(255)
             m.setTimeout(0)
             m.enable(true)
