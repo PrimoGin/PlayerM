@@ -126,6 +126,9 @@ class Dock {
 }
 
 fun main(args: Array<String>) {
+    // Chữ gửi sang VLC phải là UTF-8. Không đặt thì JNA dùng bảng mã Windows, tiếng Việt / Nhật thành "?" (phụ đề AI ở
+    // cách vẽ native, đường dẫn phụ đề có dấu). Phải đứng trước mọi lời gọi JNA (HANDOFF mục 42).
+    System.setProperty("jna.encoding", "UTF-8")
     // đã có PlayerM đang chạy: đưa file (Open with / nhấp đúp) sang cửa sổ đó rồi thoát
     val startPaths = args.map { File(it).absolutePath }
     if (SingleInstance.handOff(startPaths)) return

@@ -215,7 +215,7 @@ class VideoPlayer(val direct: Boolean) {
             m.setText(text.replace("%", "%%")) // marquee đọc % như mẫu ngày giờ
             m.setPosition(uk.co.caprica.vlcj.player.base.MarqueePosition.BOTTOM)
             m.setLocation(0, h * overlayStyle.bottom / 100)
-            m.setSize((h * 0.038 * overlayStyle.scale / 100).toInt().coerceAtLeast(10))
+            m.setSize((h * 0.048 * overlayStyle.scale / 100).toInt().coerceAtLeast(10))
             m.setColour(overlayStyle.color1.toIntOrNull(16) ?: 0xFFFFFF)
             m.setOpacity(255)
             m.setTimeout(0)
