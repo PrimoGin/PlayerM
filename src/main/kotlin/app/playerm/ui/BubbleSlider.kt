@@ -3,6 +3,7 @@
 // thôi kéo 90 ms thì bật thẳng lại bằng lò xo .55 s. Chuyển sang Compose cho thanh tua và âm lượng.
 package app.playerm.ui
 
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -59,6 +60,8 @@ fun BubbleSlider(
     modifier: Modifier = Modifier,
     color: Color = Pal.accent,
     hoverBubble: Boolean = true,
+    /** Vẽ thêm phía trên bong bóng khi rê / kéo (ảnh xem trước của thanh tua), nhận vị trí 0..1. */
+    preview: (@Composable (Float) -> Unit)? = null,
 ) {
     var widthPx by remember { mutableStateOf(1f) }
     var dragging by remember { mutableStateOf(false) }
@@ -66,6 +69,11 @@ fun BubbleSlider(
     var hoverX by remember { mutableStateOf<Float?>(null) }
     var bubbleW by remember { mutableStateOf(0) }
     var bubbleH by remember { mutableStateOf(0) }
+    var previewW by remember { mutableStateOf(0) }
+    var previewH by remember { mutableStateOf(0) }
+    // vòng nghe chuột sống lâu hơn một lần vẽ: luôn gọi bản mới nhất (độ dài phim, kiểu chữ… có thể đã đổi)
+    val change by rememberUpdatedState(onChange)
+    val finish by rememberUpdatedState(onFinish)
     val tilt = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val settle = remember { arrayOfNulls<Job>(1) }
@@ -91,7 +99,7 @@ fun BubbleSlider(
                             PointerEventType.Press -> {
                                 dragging = true
                                 dragFrac = (x / widthPx).coerceIn(0f, 1f)
-                                onChange(dragFrac)
+                                change(dragFrac)
                                 lastX = x
                                 lastT = ch.uptimeMillis
                                 ch.consume()
@@ -100,7 +108,7 @@ fun BubbleSlider(
                                 hoverX = x
                                 if (dragging) {
                                     dragFrac = (x / widthPx).coerceIn(0f, 1f)
-                                    onChange(dragFrac)
+                                    change(dragFrac)
                                     val dt = maxOf(8L, ch.uptimeMillis - lastT)
                                     val vel = ((x - lastX) / density) / dt
                                     val target = (-vel * 14f).coerceIn(-22f, 22f)
@@ -118,7 +126,7 @@ fun BubbleSlider(
                             PointerEventType.Release -> {
                                 if (dragging) {
                                     dragging = false
-                                    onFinish(dragFrac)
+                                    finish(dragFrac)
                                     settle[0]?.cancel()
                                     settle[0] = scope.launch { tilt.animateTo(0f, tween(550, easing = UxSpring)) }
                                 }
@@ -147,6 +155,18 @@ fun BubbleSlider(
         if (showBubble) {
             val bx = if (dragging) widthPx * frac else (hx ?: 0f).coerceIn(0f, widthPx)
             val bFrac = if (dragging) frac else (bx / widthPx).coerceIn(0f, 1f)
+            // ảnh xem trước: nằm trên bong bóng, sát mép thì dừng lại ở mép chứ không ra ngoài cửa sổ
+            if (preview != null) Box(
+                Modifier
+                    .offset {
+                        val side = 40.dp.roundToPx()
+                        val lo = -side
+                        val hi = (widthPx.toInt() + side - previewW).coerceAtLeast(lo)
+                        IntOffset((bx - previewW / 2f).roundToInt().coerceIn(lo, hi), -bubbleH - previewH - 10.dp.roundToPx())
+                    }
+                    .wrapContentSize(Alignment.TopStart, unbounded = true)
+                    .onSizeChanged { previewW = it.width; previewH = it.height },
+            ) { preview(bFrac) }
             Box(
                 Modifier
                     .offset { IntOffset((bx - bubbleW / 2f).roundToInt(), -bubbleH - 4.dp.roundToPx()) }

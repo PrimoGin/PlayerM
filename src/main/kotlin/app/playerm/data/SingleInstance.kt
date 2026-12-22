@@ -28,6 +28,7 @@ object SingleInstance {
             server = s
             return false
         }
+        allowForeground()
         return try {
             Socket().use { c ->
                 c.connect(InetSocketAddress(InetAddress.getLoopbackAddress(), PORT), 1500)
@@ -45,6 +46,17 @@ object SingleInstance {
         } catch (_: Exception) {
             false // cổng bị chiếm bởi chương trình khác: cứ mở bình thường
         }
+    }
+
+    @Suppress("FunctionName")
+    private interface U32 : com.sun.jna.win32.StdCallLibrary {
+        fun AllowSetForegroundWindow(pid: Int): Boolean
+    }
+
+    /** Bản vừa được Explorer mở có quyền lên trước; chuyển quyền đó cho bản đang chạy, để nó nhận luôn bàn phím. */
+    private fun allowForeground() {
+        if (!System.getProperty("os.name").lowercase().contains("win")) return
+        runCatching { com.sun.jna.Native.load("user32", U32::class.java).AllowSetForegroundWindow(-1) } // ASFW_ANY
     }
 
     /** Bắt đầu đóng PlayerM: thả cổng ngay, để đóng rồi mở lại liền thì bản mới tự mở chứ không gửi sang bản đang tắt. */

@@ -1,5 +1,6 @@
 package app.playerm.player
 
+import app.playerm.SubStyle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -63,13 +64,15 @@ class VideoPlayer(val direct: Boolean) {
         if (direct) {
             val format = object : BufferFormatCallback {
                 override fun getBufferFormat(sourceWidth: Int, sourceHeight: Int): BufferFormat {
+                    // phim lớn hơn màn hình (4K trên màn hình 2K…): nhờ VLC thu nhỏ trước, khỏi chép 33 MB mỗi khung
+                    val (w, h) = FrameSize.fit(sourceWidth, sourceHeight, FrameSize.screen())
                     synchronized(frameLock) {
-                        bytes = ByteArray(sourceWidth * sourceHeight * 4)
+                        bytes = ByteArray(w * h * 4)
                         bitmap = Bitmap().also {
-                            it.allocPixels(ImageInfo(sourceWidth, sourceHeight, ColorType.BGRA_8888, ColorAlphaType.OPAQUE))
+                            it.allocPixels(ImageInfo(w, h, ColorType.BGRA_8888, ColorAlphaType.OPAQUE))
                         }
                     }
-                    return RV32BufferFormat(sourceWidth, sourceHeight)
+                    return RV32BufferFormat(w, h)
                 }
 
                 override fun allocatedBuffers(buffers: Array<ByteBuffer>) {}
@@ -187,6 +190,13 @@ class VideoPlayer(val direct: Boolean) {
     fun chapterCount(): Int = runCatching { mp.chapters().count() }.getOrDefault(0)
 
     private var overlayShown = ""
+    private var overlayPx = 26 * SubStyle.load().scale / 100
+
+    /** Cỡ chữ phụ đề AI ở cách vẽ native. */
+    fun overlaySize(px: Int) {
+        overlayPx = px.coerceIn(8, 120)
+        runCatching { mp.marquee().setSize(overlayPx) }
+    }
 
     /** Cách vẽ native: phụ đề AI hiện bằng chữ chạy (marquee) của VLC ở đáy hình, vì không vẽ đè lên video được. */
     fun setOverlayText(text: String) {
@@ -197,7 +207,7 @@ class VideoPlayer(val direct: Boolean) {
             if (text.isEmpty()) { m.enable(false); return }
             m.setText(text)
             m.setPosition(uk.co.caprica.vlcj.player.base.MarqueePosition.BOTTOM)
-            m.setSize(26)
+            m.setSize(overlayPx)
             m.setColour(0xFFFFFF)
             m.setOpacity(255)
             m.setTimeout(0)

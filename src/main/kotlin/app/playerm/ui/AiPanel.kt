@@ -262,6 +262,10 @@ fun AiPanel(app: AppState, actions: Actions, onClose: () -> Unit) {
                     Chip(l, ai.show == k) { ai.show = k; ai.changed(restart = false) }
                 }
             }
+            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                PmButton("Kiểu chữ…", { onClose(); app.dialog = Dlg.SubLook })
+                PmButton("Danh sách câu", { onClose(); actions.cueList() }, on = app.cueList)
+            }
             if (ai.mode == "hear") {
                 Spacer(Modifier.height(10.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {

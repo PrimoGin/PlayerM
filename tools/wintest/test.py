@@ -61,8 +61,21 @@ def moving():
     d = sum(abs(x - y) for x, y in zip(a.tobytes(), c.tobytes())) / 3200
     return d > .6, round(d, 2)
 
+def place(w=1016, h=715):
+    m = main_win()
+    if m: win32gui.MoveWindow(m[0], 0, 0, w, h, True); time.sleep(1.2)
+
 def start(*args):
-    subprocess.Popen([EXE, *args], cwd=APP); r = wait(main_win, 40); time.sleep(3); return r
+    subprocess.Popen([EXE, *args], cwd=APP); r = wait(main_win, 40); time.sleep(3); place(); return r
+
+def run_box(path):
+    """Mở như người dùng nhấp đúp: qua hộp Run của Windows, nên tiến trình mới có quyền lên trước."""
+    pyautogui.hotkey("win", "r"); time.sleep(1.5); pyautogui.write(f'"{EXE}" "{path}"', interval=.01); pyautogui.press("enter"); time.sleep(7)
+
+def on_top(title):
+    w = wins(title)
+    if not w: return False
+    h, _, l, t, r, b = w[0]; return win32gui.GetAncestor(win32gui.WindowFromPoint(((l + r) // 2, (t + b) // 2)), win32con.GA_ROOT) == h
 
 def step(name, f):
     try: f()
@@ -82,11 +95,9 @@ json.dump({"folders": [VID], "volume": 30}, open(os.path.join(DATA, "settings.js
 def t_open():
     t0 = time.time(); w = start(); ok("mở app", bool(w), f"{time.time() - t0 - 3:.1f} giây, cửa sổ {w and w[2:]}"); shot("mo-app")
 step("mở app", t_open)
-for w in [main_win()]:
-    if w: win32gui.MoveWindow(w[0], 0, 0, 1010, 720, True); time.sleep(1.5)
 
 def t_second():
-    subprocess.Popen([EXE, A], cwd=APP); time.sleep(9)
+    run_box(A)
     k = [x for x in wins() if x[1].startswith("PlayerM")]
     ok("mở file khi app đang mở: vẫn một cửa sổ", len(k) == 1 and len(procs()) <= 2, f"{len(k)} cửa sổ, {len(procs())} tiến trình")
     ok("phim được phát trong cửa sổ đó", "phim-a" in k[0][1] and moving()[0], k[0][1]); shot("mo-bang-playerm")
@@ -94,7 +105,7 @@ step("mở bằng PlayerM", t_second)
 
 def t_space():
     key("space"); time.sleep(.8); m = moving(); key("space"); time.sleep(.8); m2 = moving()
-    ok("Space dừng / phát", not m[0] and m2[0], f"dừng {m[1]}, phát {m2[1]}")
+    ok("vừa mở từ Windows, chưa bấm chuột: Space dừng / phát được ngay", not m[0] and m2[0], f"dừng {m[1]}, phát {m2[1]}")
 step("Space", t_space)
 
 def t_find():
@@ -149,17 +160,28 @@ step("kéo thả", lambda: drag(600, 250, "keo-tha"))
 def t_full():
     click(.65, .4); time.sleep(.5); key("enter"); time.sleep(2.5); shot("toan-man-hinh")
     big = [w for w in wins() if w[4] - w[2] >= pyautogui.size()[0] - 2 and w[5] - w[3] >= pyautogui.size()[1] - 2]; ok("Enter: toàn màn hình", bool(big), pyautogui.size())
-    drag(500, 300, "keo-tha-toan-man-hinh"); key("f5"); time.sleep(1.5); shot("cai-dat-toan-man-hinh"); w = wins("Cài đặt")
-    good = False
-    if w:
-        h, _, l, t, r, b = w[0]; good = win32gui.GetAncestor(win32gui.WindowFromPoint(((l + r) // 2, (t + b) // 2)), win32con.GA_ROOT) == h
-    ok("hộp thoại nằm trên toàn màn hình", good); key("esc"); time.sleep(.5); key("esc"); time.sleep(1.5); shot("thoat-toan-man-hinh")
+    key("f5"); time.sleep(1.5); shot("cai-dat-toan-man-hinh"); full = lambda: any(w[4] - w[2] >= pyautogui.size()[0] - 2 and w[5] - w[3] >= pyautogui.size()[1] - 2 for w in wins())
+    ok("toàn màn hình: hộp thoại nằm trên, phim không bị thu nhỏ", on_top("Cài đặt") and full()); key("esc"); time.sleep(.8)
+    drag(500, 300, "keo-tha-toan-man-hinh"); ok("kéo thả xong vẫn toàn màn hình", full()); key("esc"); time.sleep(1.5); shot("thoat-toan-man-hinh")
 step("toàn màn hình", t_full)
 
 def t_end():
-    subprocess.Popen([EXE, os.path.join(VID, "ngan.mp4")], cwd=APP); time.sleep(4); click(.65, .4); time.sleep(9); a = moving(); key("space"); time.sleep(2); b = moving()
+    subprocess.Popen([EXE, os.path.join(VID, "ngan.mp4")], cwd=APP); time.sleep(4); place(); click(.65, .4); time.sleep(9); a = moving(); key("space"); time.sleep(2); b = moving()
     ok("phim hết, Space phát lại", not a[0] and b[0], f"hết {a}, phát lại {b}"); shot("phat-lai")
 step("phát lại", t_end)
+
+def t_preview():
+    subprocess.Popen([EXE, A], cwd=APP); time.sleep(5); h, _, l, t, r, b = main_win(); y = b - 71
+    for i, f in enumerate((.45, .75, .93)): pyautogui.moveTo(int(l + (r - l) * f), y); time.sleep(.2); pyautogui.moveRel(2, 0); time.sleep(1.8); shot(f"xem-truoc-{i + 1}")
+step("ảnh xem trước", t_preview)
+
+def t_look():
+    click(.65, .4); key("ctrl", "k"); time.sleep(.6)
+    import pyperclip; pyperclip.copy("Kiểu chữ"); key("ctrl", "v"); time.sleep(.6); key("enter"); w = wait(lambda: wins("Kiểu chữ"), 6); time.sleep(.8); shot("kieu-chu"); ok("hộp Kiểu chữ mở từ ô tìm nhanh", bool(w))
+    if w:
+        h, _, l, t, r, b = w[0]; pyautogui.moveTo(l + 200, t + 210); pyautogui.dragTo(l + 330, t + 210, .5, button="left"); pyautogui.click(l + 181, t + 330); time.sleep(.6); shot("kieu-chu-da-doi"); key("esc")
+    a0 = settings().get("subStyle"); key("alt", "pageup"); key("alt", "up"); a1 = settings().get("subStyle"); ok("đổi kiểu chữ và phím Alt+PgUp, Alt+↑ được lưu", bool(a0) and a0 != a1, f"{a0} → {a1}")
+step("kiểu chữ", t_look)
 
 def t_resume():
     subprocess.Popen([EXE, A], cwd=APP); time.sleep(55); kill(); r = settings().get("resume", {})
@@ -182,11 +204,13 @@ step("4K", t_4k)
 def t_ai():
     s = settings(); s.update({"aiMode": "hear", "aiAsr": "sensevoice", "aiTarget": "vi", "aiTranslator": "hy-mt3", "aiGpuCard": "cpu", "aiAsrCard": "0", "aiDenoise": "0"})
     kill(); json.dump(s, open(os.path.join(DATA, "settings.json"), "w", encoding="utf-8")); start(A); time.sleep(4); click(.65, .4); key("alt", "i")
-    seen = time.time()
-    for i in range(6): time.sleep(8); shot(f"phu-de-ai-{8 * (i + 1)}s")
+    for i in range(3): time.sleep(10); shot(f"phu-de-ai-{10 * (i + 1)}s")
+    key("alt", "e"); time.sleep(4); shot("danh-sach-cau")
+    pyautogui.click(850, 420); time.sleep(3); shot("bam-mot-cau"); key("tab"); time.sleep(1); shot("danh-sach-cau-rong")
+    for i in range(6): time.sleep(12)
+    shot("phu-de-ai-cuoi")
     pr = {q.info["name"]: q.nice() for q in psutil.process_iter(["name"]) if (q.info["name"] or "").lower() in ("javaw.exe", "java.exe", "llama-server.exe", "ffmpeg.exe", "playerm.exe")}
     ok("SubAI chạy ưu tiên thấp", any(k.lower().startswith("java") and v == psutil.BELOW_NORMAL_PRIORITY_CLASS for k, v in pr.items()), {k: str(v) for k, v in pr.items()})
-    c = [f for f in os.listdir(os.path.join(DATA, "cache"))] if os.path.isdir(os.path.join(DATA, "cache")) else []
     w = main_win(); win32gui.PostMessage(w[0], win32con.WM_CLOSE, 0, 0); time.sleep(8)
     left = [q.info["name"] for q in psutil.process_iter(["name"]) if (q.info["name"] or "").lower() in ("javaw.exe", "llama-server.exe", "playerm.exe")]
     ok("đóng app không sót tiến trình", not left, left)

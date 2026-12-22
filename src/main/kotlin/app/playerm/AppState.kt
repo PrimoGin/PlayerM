@@ -139,6 +139,13 @@ class AppState {
     var subLine1 by mutableStateOf("")
     var subLine2 by mutableStateOf("")
 
+    /** Kiểu chữ phụ đề AI (hộp Kiểu chữ, Alt+PgUp / PgDn, Alt+↑ / ↓). */
+    var subStyle by mutableStateOf(SubStyle.load())
+
+    /** Danh sách câu phụ đề AI bên phải hình (Alt+E); [typingCue] = đang gõ ở ô tìm của nó. */
+    var cueList by mutableStateOf(Settings.string("cueList") == "1")
+    var typingCue by mutableStateOf(false)
+
     val speed: Float get() = SPEEDS[speedIdx]
 
     fun stack(t: String = tab): List<Entry> = stacks[t] ?: emptyList()

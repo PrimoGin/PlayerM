@@ -1,5 +1,6 @@
 package app.playerm.ui
 
+import app.playerm.SubStyle
 import app.playerm.data.DataMove
 import app.playerm.data.Thumbs
 import app.playerm.data.AppDirs
@@ -84,6 +85,7 @@ sealed class Dlg {
     object AiSubPick : Dlg()
     object AsrBench : Dlg()
     object AiPanel : Dlg()
+    object SubLook : Dlg()
     data class ConnEdit(val conn: SubAi.Conn?) : Dlg()
     data class Info(val title: String, val text: String) : Dlg()
 }
@@ -103,6 +105,7 @@ fun AppDialogs(app: AppState) {
         Dlg.Prefs -> PrefsDialog(app)
         Dlg.AiSubPick -> AiSubPickDialog(app)
         Dlg.AsrBench -> AsrBenchDialog(app)
+        Dlg.SubLook -> SubLookDialog(app)
         Dlg.AiPanel -> PmDialog("Phụ đề AI", 470.dp, 700.dp, { app.dialog = null }) { AiPanel(app, app.actions) { app.dialog = null } }
         is Dlg.ConnEdit -> ConnEditDialog(app, d.conn)
         is Dlg.Info -> PmDialog(d.title, 460.dp, 380.dp, { app.dialog = null }) {
@@ -603,6 +606,52 @@ private fun GeminiDialog(app: AppState) {
     }
 }
 
+// ------------------------------------------------------------------ Kiểu chữ phụ đề AI
+
+/** Đổi là thấy ngay trên hình; ô xem thử dành cho lúc phim chưa có câu nào. */
+@Composable
+private fun SubLookDialog(app: AppState) {
+    val st = app.subStyle
+    @Composable
+    fun line(name: String, value: String, frac: Float, onChange: (Float) -> Unit) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 6.dp)) {
+            Text(name, color = Pal.text, fontSize = 13.sp, modifier = Modifier.width(110.dp))
+            BubbleSlider(frac, true, { value }, onChange, onChange, Modifier.weight(1f), hoverBubble = false)
+            Text(value, color = Pal.muted, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp).width(46.dp))
+        }
+    }
+    @Composable
+    fun colors(name: String, now: String, pick: (String) -> Unit) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 5.dp)) {
+            Text(name, color = Pal.text, fontSize = 13.sp, modifier = Modifier.width(102.dp))
+            for (c in SubStyle.COLORS) Box(
+                Modifier.size(26.dp).clip(RoundedCornerShape(99.dp)).background(SubStyle.color(c))
+                    .border(if (c == now) 3.dp else 1.dp, if (c == now) Pal.accent else Pal.line, RoundedCornerShape(99.dp)).clickable { pick(c) },
+            )
+        }
+    }
+    PmDialog("Kiểu chữ phụ đề AI", 520.dp, 500.dp, { app.dialog = null }) {
+        Box(
+            Modifier.fillMaxWidth().height(130.dp).clip(RoundedCornerShape(8.dp))
+                .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF5B7A99), Color(0xFFB88A6A)))),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) { SubLines("Where have you been?", "Anh đã ở đâu vậy?", st, (st.scale / 100f).coerceAtMost(1.8f)) }
+        }
+        Spacer(Modifier.height(14.dp))
+        line("Cỡ chữ", "${st.scale}%", (st.scale - 50) / 200f) { app.actions.style(app.subStyle.copy(scale = (50 + it * 200).toInt() / 5 * 5)) }
+        line("Cách đáy hình", "${st.bottom}%", st.bottom / 80f) { app.actions.style(app.subStyle.copy(bottom = (it * 80).toInt())) }
+        line("Nền đen", "${st.back}%", st.back / 100f) { app.actions.style(app.subStyle.copy(back = (it * 100).toInt() / 5 * 5)) }
+        colors("Màu dòng trên", st.color1) { app.actions.style(app.subStyle.copy(color1 = it)) }
+        colors("Màu dòng dưới", st.color2) { app.actions.style(app.subStyle.copy(color2 = it)) }
+        NoteText("Chữ tự lớn theo khung hình. Phím: Alt+PgUp / PgDn đổi cỡ, Alt+↑ / ↓ đổi chỗ, Alt+Home về mặc định. Phụ đề có sẵn trong phim do VLC vẽ nên không đổi theo.")
+        ButtonRow {
+            PmButton("Về mặc định", { app.actions.style(SubStyle()) })
+            PmButton("Đóng", { app.dialog = null }, primary = true)
+        }
+    }
+}
+
 // ------------------------------------------------------------------ Tới thời điểm (phím G)
 
 @Composable
@@ -767,6 +816,11 @@ private fun PrefsDialog(app: AppState) {
             thumbs = it
             Settings.putString("thumbs", if (it) "1" else "0")
         }, "Hiện ảnh nhỏ và thời lượng (ffmpeg đọc một khung hình của mỗi phim trên máy và NAS)")
+        var peek by remember { mutableStateOf(Settings.string("seekPreview") != "0") }
+        CheckRow(peek, {
+            peek = it
+            Settings.putString("seekPreview", if (it) "1" else "0")
+        }, "Hiện ảnh xem trước khi rê trên thanh tua (phim trên máy và NAS)")
         Row {
             PmButton("Xoá ảnh nhỏ đã lưu", { Thumbs.clear(); app.status = "Đã xoá ảnh nhỏ đã lưu" })
         }

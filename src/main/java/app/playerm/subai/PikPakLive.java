@@ -294,6 +294,12 @@ final class PikPakLive {
         return c == '.' || c == '?' || c == '!' || c == '。' || c == '？' || c == '！' || c == '…';
     }
 
+    synchronized long rev() {
+        long h = lines.size();
+        for (Line l : lines) h = h * 31 + l.start + l.text.length() + (l.tr == null ? 0 : 7 + l.tr.hashCode());
+        return h * 31 + pending.length();
+    }
+
     synchronized List<Object> cues(long from, long to) {
         List<Object> out = new ArrayList<>();
         for (Line l : lines) {

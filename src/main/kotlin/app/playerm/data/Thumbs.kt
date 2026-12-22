@@ -115,6 +115,53 @@ object Thumbs {
         }
     }
 
+    // ---- ảnh xem trước trên thanh tua (HANDOFF mục 36)
+
+    /** Chỉ phim trên máy và NAS: phim PikPak / link web thì mỗi ảnh là một lần tải qua mạng. */
+    fun canPreview(e: Entry?): Boolean = e != null && !e.dir && (e.src == "local" || e.src == "nas") && Settings.string("seekPreview") != "0" &&
+        e.name.substringAfterLast('.', "").lowercase() in VIDEO
+
+    private val previews = object : LinkedHashMap<String, ImageBitmap>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?) = size > 240
+    }
+
+    /** Mốc ảnh gần [ms] nhất: phim dài thì các mốc thưa hơn (khoảng 200 mốc mỗi phim, cách nhau ít nhất 2 giây). */
+    fun previewSlot(ms: Long, lengthMs: Long): Long {
+        val step = (lengthMs / 200).coerceAtLeast(2000)
+        return ms / step * step
+    }
+
+    fun previewCached(e: Entry, slotMs: Long): ImageBitmap? = synchronized(previews) { previews[e.key + "|" + slotMs] }
+
+    /** Lấy khung hình chính (keyframe) gần [slotMs]; null nếu không lấy được. Huỷ coroutine thì tắt ffmpeg ngay. */
+    suspend fun preview(e: Entry, slotMs: Long, url: suspend () -> String): ImageBitmap? {
+        previewCached(e, slotMs)?.let { return it }
+        val u = withContext(Dispatchers.IO) { url() }
+        val f = withContext(Dispatchers.IO) { File.createTempFile("playerm-xem", ".jpg") }
+        try {
+            val p = withContext(Dispatchers.IO) {
+                ProcessBuilder(
+                    ffmpeg(), "-hide_banner", "-nostdin", "-loglevel", "error", "-noaccurate_seek", "-skip_frame", "nokey",
+                    "-ss", String.format(java.util.Locale.ROOT, "%.3f", slotMs / 1000.0), "-i", u,
+                    "-frames:v", "1", "-an", "-sn", "-vf", "scale=240:-2", "-q:v", "6", "-y", f.absolutePath,
+                ).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
+            }
+            try {
+                var waited = 0
+                while (p.isAlive && waited < 8000) { kotlinx.coroutines.delay(25); waited += 25 }
+            } finally {
+                if (p.isAlive) p.destroyForcibly()
+            }
+            val img = withContext(Dispatchers.IO) {
+                f.takeIf { it.length() > 0 }?.let { runCatching { org.jetbrains.skia.Image.makeFromEncoded(it.readBytes()).toComposeImageBitmap() }.getOrNull() }
+            }
+            if (img != null) synchronized(previews) { previews[e.key + "|" + slotMs] = img }
+            return img
+        } finally {
+            f.delete()
+        }
+    }
+
     /** Xoá ảnh đã lưu (Cài đặt). */
     fun clear() {
         dir.listFiles()?.forEach { it.delete() }

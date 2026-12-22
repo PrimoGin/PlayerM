@@ -76,6 +76,15 @@ object Shortcuts {
         Bind("Phụ đề", "Phụ đề sớm hơn 50 giây", listOf(k(AwtKey.VK_COMMA, alt = true))) { _, a -> a.subDelay(-50_000); true },
         Bind("Phụ đề", "Phụ đề muộn hơn 50 giây", listOf(k(AwtKey.VK_PERIOD, alt = true))) { _, a -> a.subDelay(50_000); true },
         Bind("Phụ đề", "Đặt lại lệch phụ đề", listOf(k(AwtKey.VK_SLASH))) { _, a -> a.subDelay(null); true },
+        // cỡ và vị trí chữ, danh sách câu: đúng phím PotPlayer
+        Bind("Phụ đề", "Chữ phụ đề AI to hơn", listOf(k(AwtKey.VK_PAGE_UP, alt = true))) { _, a -> a.subSize(10); true },
+        Bind("Phụ đề", "Chữ phụ đề AI nhỏ hơn", listOf(k(AwtKey.VK_PAGE_DOWN, alt = true))) { _, a -> a.subSize(-10); true },
+        Bind("Phụ đề", "Phụ đề AI lên cao", listOf(k(AwtKey.VK_UP, alt = true))) { _, a -> a.subMove(2); true },
+        Bind("Phụ đề", "Phụ đề AI xuống thấp", listOf(k(AwtKey.VK_DOWN, alt = true))) { _, a -> a.subMove(-2); true },
+        Bind("Phụ đề", "Phụ đề AI về chỗ cũ", listOf(k(AwtKey.VK_HOME, alt = true))) { app, a ->
+            a.style(app.subStyle.copy(bottom = SubStyle().bottom, scale = 100), "Phụ đề AI về cỡ và chỗ mặc định"); true
+        },
+        Bind("Phụ đề", "Danh sách câu phụ đề AI", listOf(k(AwtKey.VK_E, alt = true))) { _, a -> a.cueList(); true },
         // ---- xem
         Bind("Xem", "Toàn màn hình", listOf(k(AwtKey.VK_ENTER), k(AwtKey.VK_ENTER, alt = true))) { _, a -> a.fs(); true },
         Bind("Xem", "Thoát toàn màn hình", listOf(k(AwtKey.VK_ESCAPE))) { app, a -> if (app.fullscreen) { a.fs(); true } else false },

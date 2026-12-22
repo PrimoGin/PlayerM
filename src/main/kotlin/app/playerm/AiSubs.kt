@@ -200,6 +200,8 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
         sessionId = ""
         sessionKey = ""
         cues = emptyList()
+        allCues = emptyList()
+        allRev = ""
         running = false
         if (waiting) { waiting = false; if (!app.playing && app.current != null) player.togglePlay() }
         spuWasOn?.let { player.setSubtitlesOn(it); spuWasOn = null }
@@ -352,12 +354,38 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
         }
     }
 
-    private fun take(r: JSONObject) {
-        val a = r.optJSONArray("cues") ?: JSONArray()
-        cues = (0 until a.length()).mapNotNull { i ->
-            val o = a.optJSONObject(i) ?: return@mapNotNull null
-            AiCue(o.optLong("s"), o.optLong("e"), o.optString("t"), if (o.has("tr")) o.optString("tr") else null, o.optBoolean("partial"))
+    /** Mọi câu của phim cho cột "Danh sách câu" (Alt+E). */
+    var allCues by mutableStateOf<List<AiCue>>(emptyList())
+        private set
+    private var allRev = ""
+
+    /** Cột đang mở thì gọi khoảng 1,5 giây một lần; SubAI chỉ gửi lại khi có gì mới. */
+    suspend fun loadAll() {
+        val id = sessionId
+        if (id.isEmpty()) {
+            if (!app.aiOn && allCues.isNotEmpty()) { allCues = emptyList(); allRev = "" }
+            return
         }
+        val key = "$id:"
+        val r = try {
+            withContext(Dispatchers.IO) { SubAi.get("/session/all?id=$id&rev=" + allRev.removePrefix(key), 20) }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            return
+        }
+        if (id != sessionId || r.optBoolean("same")) return
+        allCues = withContext(Dispatchers.Default) { cuesOf(r.optJSONArray("cues")) }
+        allRev = key + r.optLong("rev")
+    }
+
+    private fun cuesOf(a: JSONArray?): List<AiCue> = (0 until (a?.length() ?: 0)).mapNotNull { i ->
+        val o = a!!.optJSONObject(i) ?: return@mapNotNull null
+        AiCue(o.optLong("s"), o.optLong("e"), o.optString("t"), if (o.has("tr")) o.optString("tr") else null, o.optBoolean("partial"))
+    }
+
+    private fun take(r: JSONObject) {
+        cues = cuesOf(r.optJSONArray("cues"))
         val st = r.optJSONObject("status") ?: JSONObject()
         statusText = st.optString("text")
         heardTo = st.optLong("heardTo", -1)

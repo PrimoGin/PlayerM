@@ -99,9 +99,14 @@ private fun readDir(d: File?, req: PickReq): List<Row1>? {
     }
     val fs = d.listFiles() ?: return null
     return fs.map { Row1(it, it.isDirectory, size = it.length()) }
-        .filter { !it.file.isHidden && (it.dir || (!req.dirs && (req.exts.isEmpty() || it.file.extension.lowercase() in req.exts))) }
+        .filter { !it.file.isHidden && !(it.dir && junk(it.file)) && (it.dir || (!req.dirs && (req.exts.isEmpty() || it.file.extension.lowercase() in req.exts))) }
         .sortedWith(compareBy<Row1> { !it.dir }.thenBy(NaturalOrder) { it.file.name })
 }
+
+/** Thư mục không phải của người dùng: ".cache", hay lối nối hệ thống như "Application Data". */
+private fun junk(f: File): Boolean = f.name.startsWith(".") || f.name.startsWith("$") || runCatching {
+    java.nio.file.Files.readAttributes(f.toPath(), java.nio.file.attribute.DosFileAttributes::class.java, java.nio.file.LinkOption.NOFOLLOW_LINKS).isSystem
+}.getOrDefault(false)
 
 /** Lối tắt: các thư mục hay dùng và thư mục phim đã thêm, chỉ lấy chỗ đang mở được. */
 private fun places(): List<Pair<File, String>> {

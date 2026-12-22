@@ -306,6 +306,13 @@ public final class Server {
                 Map<String, Object> st = s.status();
                 return Json.of("cues", s.cues(from, to), "status", st, "note", s.takeNote());
             }
+            case "/session/all": {
+                // cả danh sách câu cho cột "Danh sách câu"; không đổi từ lần trước thì trả rỗng cho nhẹ
+                Session s = session(needQ(q, "id"));
+                long rev = s.rev();
+                if (String.valueOf(rev).equals(q.get("rev"))) return Json.of("rev", rev, "same", true);
+                return Json.of("rev", rev, "cues", s.cues(0, Long.MAX_VALUE / 2));
+            }
             case "/session/close": {
                 Session s = sessions.remove(Json.str(b, "id", ""));
                 if (s != null) s.close();

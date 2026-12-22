@@ -1026,6 +1026,14 @@ public final class Session {
         return ownCues(from, to);
     }
 
+    /** Số đổi khi danh sách câu đổi (thêm, bớt, dịch thêm câu). */
+    synchronized long rev() {
+        if (live != null) return live.rev();
+        long h = lines.size();
+        for (Line l : lines) h = h * 31 + l.start + (l.tr == null ? 0 : 7 + l.tr.hashCode()) + (l.old ? 1 : 0);
+        return h;
+    }
+
     private synchronized List<Object> ownCues(long from, long to) {
         List<Object> out = new ArrayList<>();
         for (Line l : lines) {

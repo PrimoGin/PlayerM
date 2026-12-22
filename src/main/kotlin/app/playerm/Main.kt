@@ -1,5 +1,7 @@
 package app.playerm
 
+import androidx.compose.ui.window.WindowPosition
+import app.playerm.ui.CueList
 import app.playerm.data.DataMove
 import app.playerm.ui.LocalDialogTop
 import app.playerm.ui.FileDrop
@@ -140,7 +142,12 @@ fun main(args: Array<String>) {
         val frameRef = remember { arrayOfNulls<Frame>(1) }
         val actions = remember { Actions(app, player, scope) { frameRef[0] } }
         remember { wire(app, player, actions); 0 }
-        val winState = rememberWindowState(size = DpSize(1280.dp, 800.dp))
+        // màn hình nhỏ thì mở nhỏ lại cho vừa (chừa thanh tác vụ)
+        val firstSize = remember {
+            val b = runCatching { java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds }.getOrNull()
+            DpSize(minOf(1280, (b?.width ?: 1280) - 40).coerceAtLeast(700).dp, minOf(800, (b?.height ?: 800) - 40).coerceAtLeast(480).dp)
+        }
+        val winState = rememberWindowState(size = firstSize, position = WindowPosition(androidx.compose.ui.Alignment.Center))
         val prevPlacement = remember { arrayOf(WindowPlacement.Floating) }
         val chrome = remember { WindowCtl { frameRef[0] } }
         val dock = remember { Dock() }
@@ -182,7 +189,7 @@ fun main(args: Array<String>) {
             undecorated = player.direct,
             alwaysOnTop = app.onTop,
             // ô tìm / ô link nằm trong danh sách: danh sách tách riêng thì chữ đang gõ là ở cửa sổ kia
-            onPreviewKeyEvent = { handleKey(it, app, actions, typingHere = app.typing && !app.libDetached) },
+            onPreviewKeyEvent = { handleKey(it, app, actions, typingHere = (app.typing && !app.libDetached) || app.typingCue) },
         ) {
             frameRef[0] = window
             dock.main = window
@@ -317,17 +324,30 @@ fun main(args: Array<String>) {
         }
 
         // ---- Toàn màn hình (cách vẽ trực tiếp): cửa sổ riêng không viền
+        // Không dùng WindowPlacement.Fullscreen: Java mở kiểu "độc quyền", hễ mất tiêu điểm (mở hộp thoại, bấm sang màn
+        // hình khác) là Windows thu nhỏ mất cửa sổ (thử trên Windows 22/12, HANDOFF mục 36). Cửa sổ không viền phủ kín
+        // màn hình đang chứa cửa sổ chính thì không bị.
         if (directFs) {
+            val fsAt = remember { (frameRef[0]?.graphicsConfiguration ?: java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.defaultConfiguration).bounds }
             Window(
                 icon = AppIcon.painter,
                 onCloseRequest = { app.fullscreen = false },
                 title = app.current?.name ?: "PlayerM",
                 undecorated = true,
-                state = rememberWindowState(placement = WindowPlacement.Fullscreen),
+                resizable = false,
+                alwaysOnTop = app.onTop,
+                state = rememberWindowState(
+                    position = WindowPosition(fsAt.x.dp, fsAt.y.dp),
+                    size = DpSize(fsAt.width.dp, fsAt.height.dp),
+                ),
                 // toàn màn hình không có danh sách nên không bao giờ "đang gõ chữ"
                 onPreviewKeyEvent = { handleKey(it, app, actions, typingHere = false) },
             ) {
-                LaunchedEffect(window) { FileDrop.install(window) { actions.openPaths(it) } }
+                LaunchedEffect(window) {
+                    FileDrop.install(window) { actions.openPaths(it) }
+                    window.toFront()
+                    window.requestFocus()
+                }
                 MaterialTheme(colors = PlayerMColors) {
                     CompositionLocalProvider(LocalMenu provides fsMenu) {
                         PlayerPane(app, player, actions, Modifier.fillMaxSize())
@@ -352,6 +372,10 @@ private fun MainScreen(app: AppState, player: VideoPlayer, actions: Actions) {
             Box(Modifier.width(1.dp).fillMaxHeight().background(Pal.line))
         }
         PlayerPane(app, player, actions, Modifier.weight(1f))
+        if (app.cueList && !app.fullscreen) {
+            Box(Modifier.width(1.dp).fillMaxHeight().background(Pal.line))
+            CueList(app, actions)
+        }
     }
 }
 
@@ -534,6 +558,8 @@ private fun aiMenu(app: AppState, a: Actions): MenuEntry {
                 },
             ),
             MenuEntry("Dừng chờ phụ đề khi tua", checked = ai.waitOnSeek) { ai.waitOnSeek = !ai.waitOnSeek; ai.changed(restart = false) },
+            MenuEntry("Danh sách câu", "Alt+E", checked = app.cueList) { a.cueList() },
+            MenuEntry("Kiểu chữ (cỡ, vị trí, màu)…") { app.dialog = Dlg.SubLook },
             MenuEntry(sep = true),
             MenuEntry("Đo tốc độ nghe (card / CPU)…", enabled = has) { app.dialog = Dlg.AsrBench },
             MenuEntry("Lọc nhạc nền (DPDFNet)", checked = ai.denoise) { ai.denoise = !ai.denoise; ai.changed() },

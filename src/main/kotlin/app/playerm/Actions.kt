@@ -219,6 +219,32 @@ class Actions(
 
     fun ai() { aiSubs.toggle() }
 
+    /** Đổi kiểu chữ phụ đề AI và lưu. */
+    fun style(s: SubStyle, say: String = "") {
+        app.subStyle = s
+        s.save()
+        if (!player.direct) player.overlaySize(26 * s.scale / 100)
+        if (say.isNotEmpty()) app.status = say
+    }
+
+    /** Alt+PgUp / Alt+PgDn: chữ phụ đề AI to / nhỏ hơn 10%. */
+    fun subSize(d: Int) {
+        val v = (app.subStyle.scale + d).coerceIn(50, 250)
+        style(app.subStyle.copy(scale = v), "Cỡ chữ phụ đề AI: $v%")
+    }
+
+    /** Alt+↑ / Alt+↓: phụ đề AI lên / xuống. */
+    fun subMove(d: Int) {
+        val v = (app.subStyle.bottom + d).coerceIn(0, 80)
+        style(app.subStyle.copy(bottom = v), "Phụ đề AI cách đáy $v%")
+    }
+
+    /** Alt+E: hiện / ẩn danh sách câu phụ đề AI. */
+    fun cueList() {
+        if (app.fullscreen) { app.fullscreen = false; app.cueList = true } else app.cueList = !app.cueList
+        Settings.putString("cueList", if (app.cueList) "1" else "0")
+    }
+
     fun lib() { app.libVisible = !app.libVisible }
 
     fun fs() { app.fullscreen = !app.fullscreen }

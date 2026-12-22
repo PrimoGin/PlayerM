@@ -1,5 +1,15 @@
 package app.playerm.ui
 
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.Image
+import app.playerm.data.Thumbs
+import app.playerm.data.Entry
+import app.playerm.SubStyle
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -116,7 +126,7 @@ fun PlayerPane(app: AppState, player: VideoPlayer, actions: Actions, modifier: M
                                 app.lastMove = System.currentTimeMillis()
                             }
                             // bấm vào khung video: thôi gõ ở ô tìm / ô link để phím tắt dùng được ngay
-                            if (ev.type == PointerEventType.Press && app.typing) focus.clearFocus()
+                            if (ev.type == PointerEventType.Press && (app.typing || app.typingCue)) focus.clearFocus()
                             // cuộn chuột trên hình: lên = to hơn, xuống = nhỏ hơn (mỗi nấc 5%)
                             if (ev.type == PointerEventType.Scroll && app.current != null) {
                                 val dy = ev.changes.firstOrNull()?.scrollDelta?.y ?: 0f
@@ -184,7 +194,7 @@ fun PlayerPane(app: AppState, player: VideoPlayer, actions: Actions, modifier: M
                 IslandOverlay(app, Modifier.align(Alignment.TopCenter).padding(top = 12.dp))
 
                 // Phụ đề AI: gốc trên (trắng), dịch dưới (tím), hoặc theo cách hiện đã chọn
-                SubtitleOverlay(app, Modifier.align(Alignment.BottomCenter).padding(bottom = if (overlayControls && showOverlay) 110.dp else 28.dp))
+                SubtitleOverlay(app, overlayControls && showOverlay, Modifier)
 
                 if (overlayControls) {
                     SlideUp(showOverlay || !app.playing, Modifier.align(Alignment.BottomCenter)) {
@@ -264,26 +274,37 @@ private fun AiChip(app: AppState, overlay: Boolean) {
     )
 }
 
-/** Phụ đề AI vẽ đè lên hình (AiSubs điền app.subLine1/subLine2). */
+/** Phụ đề AI vẽ đè lên hình (AiSubs điền app.subLine1/subLine2), theo kiểu chữ Sơn chọn (SubStyle). */
 @Composable
-private fun SubtitleOverlay(app: AppState, modifier: Modifier) {
+private fun SubtitleOverlay(app: AppState, controlsShown: Boolean, modifier: Modifier) {
     if (!app.aiOn || (app.subLine1.isEmpty() && app.subLine2.isEmpty())) return
-    Column(modifier.padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        if (app.subLine1.isNotEmpty()) Text(
-            app.subLine1,
-            color = Pal.text,
-            fontSize = 22.sp,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 12.dp, vertical = 4.dp),
-        )
-        if (app.subLine2.isNotEmpty()) Text(
-            app.subLine2,
-            color = Pal.accent2,
-            fontSize = 16.sp,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 4.dp).clip(RoundedCornerShape(6.dp)).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 10.dp, vertical = 2.dp),
-        )
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val st = app.subStyle
+        // cỡ gốc 22 / 16 cho khung cao khoảng 600 dp; khung lớn (toàn màn hình) thì chữ lớn theo
+        val k = st.scale / 100f * (maxHeight.value / 600f).coerceIn(0.7f, 2.2f)
+        val low = maxOf(maxHeight * (st.bottom / 100f), if (controlsShown) 110.dp else 0.dp)
+        Column(
+            Modifier.align(Alignment.BottomCenter).padding(start = 24.dp, end = 24.dp, bottom = low),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) { SubLines(app.subLine1, app.subLine2, st, k) }
     }
+}
+
+/** Hai dòng phụ đề theo kiểu [st], cỡ nhân [k]; dùng cho hình và cho ô xem thử trong hộp Kiểu chữ. */
+@Composable
+internal fun SubLines(line1: String, line2: String, st: SubStyle, k: Float) {
+    val bg = Color.Black.copy(alpha = st.back / 100f)
+    val edge = Shadow(Color.Black, Offset(0f, 1.5f), 5f)
+    if (line1.isNotEmpty()) Text(
+        line1, fontSize = (22 * k).sp, lineHeight = (28 * k).sp, textAlign = TextAlign.Center,
+        style = TextStyle(color = SubStyle.color(st.color1), shadow = edge),
+        modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(bg).padding(horizontal = 12.dp, vertical = 4.dp),
+    )
+    if (line2.isNotEmpty()) Text(
+        line2, fontSize = (16 * k).sp, lineHeight = (21 * k).sp, textAlign = TextAlign.Center,
+        style = TextStyle(color = SubStyle.color(st.color2), shadow = edge),
+        modifier = Modifier.padding(top = 4.dp).clip(RoundedCornerShape(6.dp)).background(bg).padding(horizontal = 10.dp, vertical = 2.dp),
+    )
 }
 
 /** Thanh trên của cách vẽ native: tên phim, chip AI, thông báo (vì không vẽ đè lên video được). */
@@ -324,6 +345,7 @@ private fun Controls(app: AppState, player: VideoPlayer, actions: Actions, bg: C
         Row(verticalAlignment = Alignment.CenterVertically) {
             val len = app.length
             val shown = if (app.dragging) (app.dragFrac * len).toLong() else app.time
+            val peek: @Composable (Float) -> Unit = { f -> app.current?.let { SeekPreview(app, it, (f * len).toLong(), len) } }
             Text(fmtTime(shown), color = Pal.muted, fontSize = 12.sp)
             BubbleSlider(
                 value = if (len > 0) (app.time.toFloat() / len).coerceIn(0f, 1f) else 0f,
@@ -339,39 +361,66 @@ private fun Controls(app: AppState, player: VideoPlayer, actions: Actions, bg: C
                     app.dragging = false
                 },
                 modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+                preview = if (player.direct && len > 0 && Thumbs.canPreview(app.current)) peek else null,
             )
             Text(fmtTime(len), color = Pal.muted, fontSize = 12.sp)
         }
 
+        // chật (có danh sách hai bên, màn hình nhỏ) thì rút gọn nút, không để nút cuối bị cắt mất
+        BoxWithConstraints {
+        val tight = maxWidth < 900.dp
+        val tiny = maxWidth < 700.dp
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
         ) {
-            PmButton("−10 s", { actions.seek(-10_000) }, enabled = has, modifier = Modifier.tip("Tua lùi 10 giây", "←"))
+            if (!tiny) PmButton("−10 s", { actions.seek(-10_000) }, enabled = has, modifier = Modifier.tip("Tua lùi 10 giây"))
             PmButton(if (app.playing) "❚❚ Dừng" else "▶ Phát", { actions.toggle() }, primary = true, enabled = has, modifier = Modifier.width(96.dp).tip(if (app.playing) "Tạm dừng" else "Phát", "Space"))
-            PmButton("+10 s", { actions.seek(10_000) }, enabled = has, modifier = Modifier.tip("Tua tới 10 giây", "→"))
+            if (!tiny) PmButton("+10 s", { actions.seek(10_000) }, enabled = has, modifier = Modifier.tip("Tua tới 10 giây"))
             PmButton("${app.speed}x", { actions.nextSpeed() }, modifier = Modifier.tip("Đổi tốc độ phát"))
             Spacer(Modifier.width(4.dp))
-            Text("Âm lượng", color = Pal.muted, fontSize = 12.sp)
+            if (!tight) Text("Âm lượng", color = Pal.muted, fontSize = 12.sp)
             BubbleSlider(
                 value = app.volume / 200f,
                 enabled = true,
                 label = { f -> "${(f * 200).toInt()}%" },
                 onChange = { f -> app.volume = (f * 200).toInt(); player.setVolume(app.volume) },
                 onFinish = { f -> app.volume = (f * 200).toInt(); player.setVolume(app.volume); Settings.volume = app.volume },
-                modifier = Modifier.width(120.dp),
+                modifier = Modifier.width(if (tiny) 80.dp else 120.dp),
                 color = Pal.accent2,
                 hoverBubble = false,
             )
-            Text("${app.volume}%", color = Pal.muted, fontSize = 12.sp, modifier = Modifier.width(40.dp))
+            if (!tiny) Text("${app.volume}%", color = Pal.muted, fontSize = 12.sp, modifier = Modifier.width(40.dp))
             Spacer(Modifier.weight(1f))
-            PmButton("CC", { actions.cc() }, on = app.ccOn, enabled = has, modifier = Modifier.tip("Bật / tắt phụ đề"))
+            PmButton("CC", { actions.cc() }, on = app.ccOn, enabled = has, modifier = Modifier.tip("Bật / tắt phụ đề", "Alt+H"))
             AiButton(app, player, actions)
-            PmButton("Thư viện", { actions.lib() }, on = app.libVisible && !app.fullscreen, modifier = Modifier.tip("Hiện / ẩn danh sách", "Tab"))
-            PmButton(if (app.fullscreen) "Thoát toàn màn" else "Toàn màn hình", { actions.fs() }, modifier = Modifier.tip("Toàn màn hình", "F"))
+            PmButton("Câu", { actions.cueList() }, on = app.cueList && !app.fullscreen, enabled = has, modifier = Modifier.tip("Danh sách câu phụ đề AI", "Alt+E"))
+            PmButton(if (tight) "☰" else "Thư viện", { actions.lib() }, on = app.libVisible && !app.fullscreen, modifier = Modifier.tip("Hiện / ẩn danh sách", "Tab"))
+            PmButton(if (tight) "⛶" else if (app.fullscreen) "Thoát toàn màn" else "Toàn màn hình", { actions.fs() }, modifier = Modifier.tip("Toàn màn hình", "Enter"))
+        }
         }
     }
+}
+
+/** Ảnh xem trước tại [ms] khi rê / kéo trên thanh tua: chờ chuột dừng một nhịp rồi mới lấy; giữ ảnh cũ tới khi có ảnh mới. */
+@Composable
+private fun SeekPreview(app: AppState, e: Entry, ms: Long, len: Long) {
+    val slot = Thumbs.previewSlot(ms, len)
+    var img by remember(e.key) { mutableStateOf(Thumbs.previewCached(e, slot)) }
+    LaunchedEffect(e.key, slot) {
+        val had = Thumbs.previewCached(e, slot)
+        if (had != null) { img = had; return@LaunchedEffect }
+        delay(120)
+        runCatching { Thumbs.preview(e, slot) { app.source(e.src).playUrl(e) } }.getOrNull()?.let { img = it }
+    }
+    val pic = img ?: return
+    Image(
+        pic, null,
+        Modifier.width(192.dp).height((192f * pic.height / pic.width.coerceAtLeast(1)).coerceIn(60f, 200f).dp)
+            .clip(RoundedCornerShape(8.dp)).background(Color.Black).border(1.dp, Pal.line, RoundedCornerShape(8.dp)),
+        contentScale = ContentScale.Fit,
+    )
 }
 
 /** Nút AI: ở cách vẽ trực tiếp mở menu nở (Lucian #475) phía trên nút; ở cách native mở hộp thoại (menu nổi sẽ bị video che). */
@@ -380,7 +429,7 @@ private fun AiButton(app: AppState, player: VideoPlayer, actions: Actions) {
     var open by remember { mutableStateOf(false) }
     val lift = with(LocalDensity.current) { 40.dp.roundToPx() }
     Box {
-        PmButton("AI", { if (player.direct) open = !open else app.dialog = Dlg.AiPanel }, on = app.aiOn || open, modifier = Modifier.tip("Phụ đề AI", "A"))
+        PmButton("AI", { if (player.direct) open = !open else app.dialog = Dlg.AiPanel }, on = app.aiOn || open, modifier = Modifier.tip("Phụ đề AI", "Alt+I"))
         MorphPopover(
             open = open,
             onDismiss = { open = false },

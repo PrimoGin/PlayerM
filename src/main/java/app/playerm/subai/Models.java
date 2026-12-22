@@ -294,13 +294,18 @@ public final class Models {
         for (Part f : p.files) if (!file(p, f.name).isFile()) need += Math.max(f.size, f.transfer);
         if (need > 0 && free > 0 && free < need + 200_000_000L)
             throw new IOException("Ổ đĩa không đủ chỗ (cần khoảng " + (need / 1_000_000) + " MB)");
-        for (Part f : p.files) {
-            if (job.cancel) throw new IOException("Đã dừng");
-            fetch(p, f, job, base);
-            base += Math.max(0, f.transfer);
-            job.got = base;
+        // hai gói tải cùng lúc mà cần chung một gói (SenseVoice và Parakeet đều cần Silero VAD): người sau chờ người trước
+        synchronized (LOCKS.computeIfAbsent(p.id, k -> new Object())) {
+            for (Part f : p.files) {
+                if (job.cancel) throw new IOException("Đã dừng");
+                fetch(p, f, job, base);
+                base += Math.max(0, f.transfer);
+                job.got = base;
+            }
         }
     }
+
+    private static final java.util.concurrent.ConcurrentHashMap<String, Object> LOCKS = new java.util.concurrent.ConcurrentHashMap<>();
 
     private void fetch(Pack p, Part f, Job job, long base) throws Exception {
         File out = file(p, f.name);
