@@ -786,3 +786,9 @@ Sơn: "uh em viết code sẵn đi, chưa dựng, để a test rồi có gì a l
 - **Sửa:** bị ngắt vẫn mở cho xong, phiên mới chờ rồi dùng tiếp; chỉ bỏ khi phiên mới chọn kiểu chạy khác (`want`). Hạn chờ mở CUDA 3 → 6 phút (đã đo 2 phút 8 giây lần đầu).
 - **Đã thử trên Linux** với llama-server giả "CUDA" mở chậm: đổi phim lúc đang mở → phim sau chạy CUDA, chỉ mở một lần; đổi sang "Chỉ CPU" lúc đang mở → bỏ ngay. Chưa thử trên RTX 2060.
 - Cách tránh ở build-29: đóng PlayerM, mở lại một phim, bật Hy-MT3 rồi không đổi phim / cài đặt phụ đề AI tới khi có chữ Việt.
+
+### 41b. 22:31–22:37 — Mở lại vẫn ra Vulkan, cả máy rất chậm — ĐANG TÌM, CHƯA RÕ NGUYÊN NHÂN
+- Log: mở phim 22:31:10, Haas-ja sẵn sàng sau 75 giây (lần trước 10 giây); CUDA quá hạn chờ 3 phút lúc 22:34:21 ("mở quá lâu"), cuda-cache không thêm file nào; Vulkan mở 76 giây (lần trước 15 giây), dịch 2,7–7,9 token/giây. Task Manager: Intel Iris Xe 97 %, RTX 2060 0 %.
+- Chưa biết cái gì chiếm máy (chưa có ảnh CPU). Đã loại: ảnh nhỏ thư viện (xong từ 22:31), giao diện không có hình động chạy mãi lúc phát phim. Nghi: giải mã / vẽ phim trên Intel, cộng việc SubAI và llama-server chạy ưu tiên thấp (từ build-27) nên bị đói CPU khi máy đầy. Có bằng chứng rồi mới sửa ưu tiên.
+- Đã nhờ Sơn: ảnh Task Manager xếp theo CPU, và chạy `llama-bench` bản CUDA lúc PlayerM đóng (nạp đầy cuda-cache, đo tốc độ RTX 2060).
+
