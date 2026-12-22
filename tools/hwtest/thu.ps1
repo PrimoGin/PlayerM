@@ -29,6 +29,7 @@ public static class V {
   [DllImport("libvlc", CallingConvention=C)] static extern void libvlc_media_player_stop(IntPtr p);
   [DllImport("libvlc", CallingConvention=C)] static extern void libvlc_video_set_callbacks(IntPtr p, Lock l, Unlock u, Show s, IntPtr o);
   [DllImport("libvlc", CallingConvention=C)] static extern void libvlc_video_set_format(IntPtr p, [MarshalAs(UnmanagedType.LPStr)] string c, uint w, uint h, uint pitch);
+  [DllImport("libvlc", CallingConvention=C)] static extern void libvlc_media_add_option(IntPtr m, [MarshalAs(UnmanagedType.LPStr)] string o);
   static int shown; static IntPtr[] buf = new IntPtr[3];
   static Lock l = delegate(IntPtr o, IntPtr pl) { for (int k = 0; k < 3; k++) Marshal.WriteIntPtr(pl, k * IntPtr.Size, buf[k]); return IntPtr.Zero; };
   static Unlock u = delegate(IntPtr o, IntPtr a, IntPtr b) { };
@@ -37,10 +38,10 @@ public static class V {
   public static bool Run(string file, string hw, string chroma, int w, int h, int sec, string log, Func<string> gpu) {
     int pitch = chroma == "RV32" ? w * 4 : chroma == "P010" ? w * 2 : w;
     for (int k = 0; k < 3; k++) { buf[k] = Marshal.AllocHGlobal(pitch * (h + 64) + 4096); }
-    string[] a = { "--no-audio", "--no-video-title-show", "--no-osd", "--file-logging", "--logfile=" + log, "--logmode=text", "--log-verbose=2", "--verbose=2", "--avcodec-hw=" + hw };
+    string[] a = { "--no-audio", "--no-video-title-show", "--no-osd", "--file-logging", "--logfile=" + log, "--logmode=text", "--log-verbose=2", "--verbose=2" };
     IntPtr i = libvlc_new(a.Length, a); if (i == IntPtr.Zero) return false;
     byte[] path = System.Text.Encoding.UTF8.GetBytes(file + "\0");
-    IntPtr m = libvlc_media_new_path(i, path), p = libvlc_media_player_new_from_media(m); libvlc_media_release(m);
+    IntPtr m = libvlc_media_new_path(i, path); libvlc_media_add_option(m, ":avcodec-hw=" + hw); IntPtr p = libvlc_media_player_new_from_media(m); libvlc_media_release(m);
     libvlc_video_set_callbacks(p, l, u, s, IntPtr.Zero); libvlc_video_set_format(p, chroma, (uint)w, (uint)h, (uint)pitch);
     libvlc_media_player_play(p); Thread.Sleep(2500);
     var me = System.Diagnostics.Process.GetCurrentProcess(); me.Refresh(); var c0 = me.TotalProcessorTime; int f0 = shown; var t0 = DateTime.UtcNow;
@@ -67,7 +68,8 @@ Ghi ("Máy: " + ((Get-CimInstance Win32_VideoController | ForEach-Object { "$($_
 $n = 0
 foreach ($clip in "h264-4k.mp4", "hevc10-4k.mp4") {
   Ghi "`n== $clip"
-  foreach ($t in @(@("none","RV32",3840,2160), @("any","RV32",3840,2160), @("d3d11va","RV32",3840,2160), @("dxva2","RV32",3840,2160), @("d3d11va","I420",3840,2160), @("d3d11va","NV12",3840,2160), @("dxva2","NV12",3840,2160), @("d3d11va","P010",3840,2160), @("d3d11va","RV32",1920,1080))) {
+  # libvlc_video_set_callbacks tự đặt avcodec-hw=none cho trình phát; đặt theo từng phim thì thắng (HANDOFF mục 43)
+  foreach ($t in @(@("none","RV32",3840,2160), @("any","RV32",3840,2160), @("d3d11va","NV12",3840,2160), @("dxva2","NV12",3840,2160), @("dxva2","RV32",3840,2160), @("d3d11va","P010",3840,2160), @("dxva2","P010",3840,2160))) {
     if ($t[1] -eq "P010" -and $clip -notlike "hevc10*") { continue }
     $n++; $log = "$logs\{0:00}-{1}-{2}-{3}-{4}.txt" -f $n, ($clip -replace '-.*'), $t[0], $t[1], $t[2]
     if (Test-Path $log) { Remove-Item $log }
@@ -75,7 +77,7 @@ foreach ($clip in "h264-4k.mp4", "hevc10-4k.mp4") {
     $txt = if (Test-Path $log) { Get-Content $log -Encoding UTF8 } else { @() }
     $use = ($txt | Select-String 'Using (.+) for hardware decoding' | Select-Object -Last 1); $use = if ($use) { "card: " + $use.Matches[0].Groups[1].Value } else { "CPU giải mã" }
     Ghi ("{0,-8} {1} {2}x{3} · {4,5:N1} hình/giây · CPU {5,4:N0}% · {6} · {7}" -f $t[0], $t[1], $t[2], $t[3], [V]::Fps, [V]::Cpu, $use, [V]::Gpu)
-    $bad = $txt | Select-String 'error|Failed|cannot|too late|unsupported' | Where-Object { $_.Line -notmatch 'mmdevice|directory-extractor|set on top|audio' } | ForEach-Object { $_.Line.Trim() } | Group-Object { $_ -replace '\d+','#' } | Select-Object -First 4 | ForEach-Object { "      ($($_.Count)x) " + $_.Group[0].Substring(0, [Math]::Min(170, $_.Group[0].Length)) }
+    $bad = $txt | Select-String 'error|Failed|cannot|too late|unsupported|hw decoder module' | Where-Object { $_.Line -notmatch 'mmdevice|directory-extractor|set on top|audio' } | ForEach-Object { $_.Line.Trim() } | Group-Object { $_ -replace '\d+','#' } | Select-Object -First 6 | ForEach-Object { "      ($($_.Count)x) " + $_.Group[0].Substring(0, [Math]::Min(170, $_.Group[0].Length)) }
     foreach ($b in $bad) { Add-Content -Path $out -Value $b -Encoding UTF8 }
   }
 }
