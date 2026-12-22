@@ -12,6 +12,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Bắt đầu 19/12/2026, cập
 
 ### 0a. Đang ở đâu
 - **Bản mới nhất: build-26** (22/12/2026 06:57 giờ VN, run 50929561087, commit 3ebf502, `PlayerM-portable.zip` 156 MB). Gồm mọi việc tới mục 30 (dữ liệu portable, cuda-cache theo thư mục mô hình, phím thư viện, ô dán link, nút ←, kéo thả, một cửa sổ, hộp thoại và hộp chọn file kiểu PlayerM). **Chưa thử trên máy**: lần sau hỏi Sơn kết quả build-26 (cách thử ở mục 29, 30) và kết quả Hy-MT3 mở lần hai (mục 28a).
+- **Đã rà lại mã build-26 (22/12 trưa, mục 31): có lỗi, kéo thả KHÔNG chạy.** Danh sách sửa ở mục 31, **chờ Sơn duyệt, chưa sửa mã**. Sơn chưa thử build-26.
 - build-25 (mục 28: bộ nhớ đệm CUDA 4 GB cho Hy-MT3, báo "đang mở"). Workflow tự xoá build-23.
 - Bản trước: build-24 (mục 26: sherpa-dml vá đúng chỗ, nghe mặc định CPU, Job Object dọn tiến trình) và build-23 (mục 25: đo tốc độ tiến trình riêng, chọn thư mục mô hình…). Sơn đã thử build-24: card nghe đúng RTX 2060 nhưng CPU vẫn nhanh hơn; SenseVoice, Zipformer, Moonshine văng trên DirectML (tự về CPU) → nghe tiếng để CPU (mục 27).
 - **GitHub Releases của repo:** `build-26`, `build-25`, `build-24` (workflow giữ 3 bản `build-*` mới nhất, tự xoá bản cũ), `sherpa-dml-v2.0.4` (sherpa-onnx DirectML, **vá lần 3**, run 50845214646, 17,7 MB), `ffmpeg-win` (ffmpeg rút gọn, 5,7 MB). Hai release sau không bị tự xoá.
@@ -586,4 +587,27 @@ Sơn hỏi (06:33) phím danh sách, ô dán link, nút lùi thư mục; em rà 
 
 ### 30a. Đã dựng (22/12/2026, Sơn: "Build" 06:53 giờ VN)
 - Chỉ chạy "Build Windows (PlayerM)" (sherpa-dml, ffmpeg-win không đổi): run 50929561087, commit 3ebf502, **build-26** zip 156 MB, log có "SubAI OK". Kotlin biên dịch qua ngay lần đầu. Workflow tự xoá build-23.
+
+## 31. 22/12/2026 11:04 — Rà lại mã build-26 — CHỜ SƠN DUYỆT, CHƯA SỬA
+
+Sơn: "em kiểm tra hết 1 lượt, xem còn cần gì làm thêm không, app thì a chưa test được". Đọc mã, đối chiếu mã nguồn Compose 1.7.3 và JDK 17; không chạy được app Windows. "Chắc" = thấy rõ trong mã; "nghi" = phải thử.
+
+**A. Lỗi của build-26**
+1. **(chắc) Kéo thả không chạy.** `window.contentPane.dropTarget` không bao giờ nhận: `ComposeWindowPanel` (con của contentPane) có DropTarget riêng (ComposeSceneMediator) và từ chối. Thêm nữa `DropTarget` không có listener thì `dragEnter` đặt ACTION_NONE. Sửa: thay dropTarget của chính panel có sẵn dropTarget (cả cửa sổ chính và cửa sổ toàn màn hình) bằng `DropTarget(comp, ACTION_COPY, DropTargetAdapter, true)`, tự `acceptDrag/acceptDrop(ACTION_COPY)`. **Đừng dùng `Modifier.dragAndDropTarget`:** Compose nhận theo dropAction, kéo từ Explorer có thể là MOVE, có nguy cơ Explorer xoá file gốc.
+2. **(chắc) Ctrl+F dùng một lần rồi thì mỗi lần danh sách hiện lại (Tab, thoát toàn màn hình) ô tìm giành con trỏ**, phím Space/mũi tên gõ vào ô. `focusSearch` không về 0. Sửa: về 0 sau khi lấy tiêu điểm; danh sách tách riêng thì đưa cửa sổ đó lên trước; đang toàn màn hình thì thoát ra.
+3. **(chắc) Phím tắt "chết" sau khi gõ:** Enter ở ô link hoặc gõ ô tìm rồi bấm lên video, ô vẫn giữ tiêu điểm (`detectTapGestures` không lấy tiêu điểm) → `app.typing` = true. Danh sách tách riêng: `typing` của cửa sổ kia khoá luôn phím cửa sổ chính (mất tiêu điểm tạm thời Compose không báo). Sửa: bấm video / Enter / Esc thì `clearFocus`; `typing` chỉ tính cho cửa sổ chứa danh sách; PmField báo false khi bị gỡ.
+4. **(chắc) Luôn nằm trên (Ctrl+T) thì hộp thoại và hộp chọn file nằm sau cửa sổ chính** (hộp mở ở tầng application, không có owner). Sửa: `alwaysOnTop` cho hộp khi onTop / toàn màn hình; mở giữa màn hình.
+5. **(chắc) Đóng rồi mở lại ngay thì không thấy gì:** lúc `quit()` (SubAi.stop tới 3 giây) cổng 47613 vẫn nghe, bản mới gửi sang rồi thoát. Đúng lúc bật portable phải đóng / mở lại. Sửa: đóng cổng đầu `quit()`. Bên gửi `read()` không có hạn chờ (đã thử: treo mãi nếu bên kia không trả lời) → `soTimeout` 5 giây. (nghi) `toFront()` bị Windows chặn → bật/tắt alwaysOnTop.
+6. **(chắc) Hộp chọn file đọc ổ trên luồng giao diện**, `isDirectory` của các lối tắt chạy lại mỗi lần vẽ: ổ mạng / NAS đã ngắt thì đơ. Sửa: đọc ở IO, nhớ kết quả.
+7. **(chắc) Portable:** `writeText` không bắt lỗi (thư mục chỉ đọc → văng); một file bị khoá thì dừng chép cả phần còn lại mà không báo; bật portable trước khi SubAI bản mới chạy lần nào thì `%LOCALAPPDATA%\PlayerM\cuda-cache` cũ (tới 4 GB) bị bỏ lại. Hộp Cài đặt nên ghi: lên bản mới phải giải nén đè, hoặc chép `data` sang.
+
+**B. Lỗi có từ trước**
+8. **(chắc) Chỗ xem dở chỉ lưu khi đổi phim / đóng app:** máy tắt ngang hay app văng thì mất. `saveResume` lúc phim chưa mở xong (length = 0) còn xoá chỗ cũ. Sửa: lưu mỗi 30 giây; length <= 0 thì bỏ qua.
+9. **(chắc) `settings.json` ghi đè thẳng**, tắt ngang lúc ghi là mất hết cài đặt. Sửa: ghi file tạm rồi đổi tên.
+10. **(chắc) Bấm hai phim liền nhau**, phim lấy link chậm hơn thắng. Sửa: huỷ lần mở trước.
+11. **(chắc) Ảnh nhỏ:** NAS rớt lúc lấy ảnh thì ghi "0" và không thử lại; ffmpeg treo ở `readNBytes` trước hạn 30 giây thì kẹt luôn. Sửa cả hai.
+12. **(chắc) Đổi phim nhanh khi bật phụ đề AI** để lại phiên SubAI mồ côi tới 2 phút, tranh CPU. Sửa: huỷ giữa chừng thì đóng phiên vừa mở.
+13. (nghi) Phim hết rồi bấm Space có thể không phát lại (VLC 3 cần stop trước play).
+
+**C. Nên thêm nhỏ:** hộp Tới thời điểm (G) và Mở link: con trỏ vào sẵn ô, Enter chạy luôn; ghi "Ctrl+F6" trong menu.
 
