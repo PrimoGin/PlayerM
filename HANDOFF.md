@@ -25,7 +25,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Bắt đầu 19/12/2026, cập
 - **"Dựng sherpa-onnx DirectML (nghe tiếng bằng card)"** (`build-sherpa-dml.yml`, ~20 phút): **chỉ chạy lại khi sửa workflow này hoặc đổi bản sherpa-onnx** (Sơn chốt 21/12). Chạy nó **trước**, đợi xong, kiểm release ghi đúng "PlayerM patch N", rồi mới "Build Windows".
 - **"Dựng ffmpeg rút gọn"** (`build-ffmpeg.yml`): chỉ chạy lại khi sửa `tools/ffmpeg` hoặc workflow này.
 - Kiểm sau khi dựng: log có dòng "SubAI OK"; release `build-N` có `PlayerM-portable.zip`.
-- **"Thử giao diện trên Windows"** (`test-windows.yml`, ~10 phút, từ build-27): mở bản `build-N` thật trên Windows của GitHub, bấm phím / chuột, chụp màn hình, ra release `test-win`. Đầu vào `tag` = `build-N`, `ai` = `1` nếu thử cả phụ đề AI. Mã thử: `tools/wintest/`. Máy đó 2 nhân, không card, màn hình 1024×768: không thử được card và tốc độ thật.
+- **"Thử PlayerM trên Windows"** (`test-windows.yml`, ~10 phút, từ build-27): mở bản `build-N` thật trên Windows của GitHub, bấm phím / chuột, chụp màn hình, ra release `test-win`. Đầu vào `tag` = `build-N`, `ai` = `1` nếu thử cả phụ đề AI. Mã thử: `tools/wintest/`. Máy đó 2 nhân, không card, màn hình 1024×768: không thử được card và tốc độ thật.
 
 ### 0c. Việc còn mở (chờ Sơn chọn, chưa làm)
 1. **Nghe tiếng bằng CUDA** (mục 27): làm được nhưng thêm ~1,2 GB tải (cuDNN 9 ~700 MB, cuFFT ~200 MB, onnxruntime CUDA ~320 MB; dùng chung cublas của gói "Tăng tốc NVIDIA", cudart phải bản 12.8). Em đã đề nghị **để nghe bằng CPU**; chỉ làm (thành gói tải riêng) nếu Sơn cần Qwen3-ASR nhanh.
