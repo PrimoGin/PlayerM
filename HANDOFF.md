@@ -842,5 +842,5 @@ Card giải mã là Intel Iris Xe (Video Decode ~13 %). Chưa đo với phim th�
 
 ### 43c. 23:56 — Màn hình Sơn chuyển sang RTX 2060
 - Cắm qua đầu chuyển Mini DP → HDMI: chạy bằng RTX, tối đa 75 Hz (Sơn sẽ mua dây Mini DP → DP 1.4 để có 144 Hz).
-- build-29, đang phát phim (Sơn chưa ghi rõ cách vẽ và có bật phụ đề AI không; Video Decode RTX 0 % nên chắc là "PlayerM vẽ hình"): CPU 97 → **63 %** và lên được 4,1 GHz (trước 3,0), Intel 93 → **1 %**, RTX 3D **31 %**. Vậy phần vẽ trước đây do Intel gánh. Giải mã vẫn bằng CPU: chờ build-30.
-- **Mốc để so với build-30:** CPU 63 %, Video Decode 0 %.
+- build-29, phim đang phát, **phụ đề AI TẮT** (Sơn 23:57, phim mượt hơn trước): CPU 63 % ở 4,1 GHz, Intel 3D 1 % (trước 93 %), RTX 3D 31 %, Video Decode 0 %. **Không so thẳng với 97 % lúc 22:47 được**, vì lúc đó phụ đề AI đang bật; lúc đó riêng PlayerM 59 %, nên phần CPU của phim gần như chưa giảm. Cái chắc chắn đổi là phần vẽ chuyển từ Intel sang RTX.
+- **Mốc để so với build-30:** cùng phim, phụ đề AI tắt, màn hình cắm RTX: CPU 63 %, Video Decode 0 %.
