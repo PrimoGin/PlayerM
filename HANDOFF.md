@@ -901,4 +901,4 @@ Run 51186915605 (test-gui) không khởi động: "recent account payments have 
 - `test-gui.yml` (run 51204106337), lần đầu chạy trên Windows thật: 18/18. Xác nhận chỗ Wine không kiểm được: bấm cửa sổ chính hay sang chương trình khác rồi về, hộp thoại vẫn nằm trước, cả ở "VLC vẽ trực tiếp". Trong đó 3 mục chỉ là chụp ảnh để xem bằng mắt; đã xem ảnh khung AI, menu, cửa sổ nhỏ, toàn màn hình, đều đúng.
 - `test-windows.yml` (run 51204109838): 33/33. Mục "đóng app không sót tiến trình" lần này đạt; lỗi ở mục 44b vẫn chưa rõ nguyên nhân.
 - **Chưa kiểm:** giải mã bằng card thật, màu / HDR, CUDA (chờ máy Sơn).
-- Email Gmail của Sơn nằm trong thông tin tác giả của commit đầu be44000 (GitHub tự gắn khi tạo repo). **Chưa xoá**, chờ Sơn quyết: phải viết lại lịch sử main, các tag và nhánh `claude/project-thread-1tu44o`.
+- Email Gmail của Sơn nằm trong thông tin tác giả của commit đầu be44000 (GitHub tự gắn khi tạo repo). **Sơn chốt 23/12 07:35: tạm không cần xoá, để nguyên.** Nếu sau này đổi ý: phải viết lại lịch sử main, các tag và nhánh `claude/project-thread-1tu44o`.
