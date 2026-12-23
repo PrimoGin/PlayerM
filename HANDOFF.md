@@ -11,15 +11,16 @@ Tài liệu bàn giao cho phiên làm việc sau. Bắt đầu 19/12/2026, cập
 **Câu mở đầu Sơn dán vào chat mới:** "Anh đang làm app PlayerM cho Windows. Repo private PrimoGin/PlayerM, nhánh main. Em đọc HANDOFF.md (mục 0 trước) rồi làm tiếp với anh. Nhớ: viết tiếng Việt, bàn với anh trước, chỉ dựng bản khi anh nói build; commit chưa dựng thì thêm [skip ci]. Mã lõi lấy từ repo PrimoGin/readerPM nhánh claude/project-thread-4u05yu." Nếu chat không đọc được repo thì Sơn tải `HANDOFF.md` lên chat.
 
 ### 0a. Đang ở đâu
-- **Bản mới nhất: build-30** (23/12/2026 00:03 giờ VN, run 51116539060, commit 3bdbe10). Gồm mục 37b, 40, 41, 42, 43b. Đã thử tự động trên Windows: 34/35 mục đạt (mục 44). **Sơn chưa thử.** Trước đó: build-29 (22/12 15:1x, commit 7fff642), Sơn đã thử một phần (mục 41–43).
-- **Chưa dựng, chờ Sơn nói "build":** mục 45 (rà lỗi giao diện: hộp thoại chìm, khung AI, menu, cửa sổ nhỏ). **GitHub Actions đang không chạy được** vì hết hạn mức (mục 45d): kiểm trước khi dựng.
-- **Để build-31, chờ Sơn chọn:** vạch chương + nút Bỏ qua, lặp A–B, phụ đề có sẵn của YouTube (mục 38, 39), chốt chặn khi thoát app (mục 44).
+- **Bản mới nhất: build-31** (23/12/2026 07:03 giờ VN, run 51203502047, commit afe9690): build-30 + mục 45 (hộp thoại không chìm, khung AI, menu, cửa sổ nhỏ). Bộ thử trên Windows đạt 33/33 và 18/18 (mục 46). **Sơn chưa thử.** Trước đó: build-30 (23/12 00:03, commit 3bdbe10, mục 37b, 40, 41, 42, 43b), build-29 (Sơn thử một phần).
+- **Repo đã PUBLIC từ 23/12/2026** (Sơn đổi): ai cũng đọc được mã, HANDOFF, log và release. Không ghi khoá, mật khẩu, tên phim riêng, địa chỉ NAS thật, thông tin cá nhân vào đây.
+- **Chưa dựng:** không còn mã app nào chờ dựng.
+- **Để build-32, chờ Sơn chọn:** vạch chương + nút Bỏ qua, lặp A–B, phụ đề có sẵn của YouTube (mục 38, 39), chốt chặn khi thoát app (mục 44).
 - **Tạm dừng:** ý 7 "Xem gần đây" (Sơn 22/12 16:11: "tạm dừng để đó"), chưa viết gì.
 - **Chờ Sơn chọn (mục 35):** ý 4 chỉ theo chương, ý 5 để sau (mục 35).
 - **Sơn chưa thử bản nào từ sau build-24, bắt đầu thử từ build-29** (22/12 16:23). Đã nhờ thử: Hy-MT3 trên RTX 2060 (mở lần đầu / lần hai, giây/câu, tua xa), 4K + phụ đề AI, hộp Kiểu chữ, ảnh xem trước trên phim NAS, PikPak, nhớ chỗ xem dở khi tắt ngang, phim HDR có nhạt màu không, còn tiến trình sót không.
 - build-25 (mục 28: bộ nhớ đệm CUDA 4 GB cho Hy-MT3, báo "đang mở"). Workflow tự xoá build-23.
 - Bản trước: build-24 (mục 26: sherpa-dml vá đúng chỗ, nghe mặc định CPU, Job Object dọn tiến trình) và build-23 (mục 25: đo tốc độ tiến trình riêng, chọn thư mục mô hình…). Sơn đã thử build-24: card nghe đúng RTX 2060 nhưng CPU vẫn nhanh hơn; SenseVoice, Zipformer, Moonshine văng trên DirectML (tự về CPU) → nghe tiếng để CPU (mục 27).
-- **GitHub Releases của repo:** `build-30`, `build-29`, `build-27`, `test-win` (ảnh và kết quả bộ thử, ghi đè mỗi lần) (workflow giữ 3 bản `build-*` mới nhất, tự xoá bản cũ), `sherpa-dml-v2.0.4` (sherpa-onnx DirectML, **vá lần 3**, run 50845214646, 17,7 MB), `ffmpeg-win` (ffmpeg rút gọn, 5,7 MB). Hai release sau không bị tự xoá.
+- **GitHub Releases của repo:** `build-31`, `build-30`, `build-29`, `test-win` (ảnh và kết quả bộ thử, ghi đè mỗi lần) (workflow giữ 3 bản `build-*` mới nhất, tự xoá bản cũ), `sherpa-dml-v2.0.4` (sherpa-onnx DirectML, **vá lần 3**, run 50845214646, 17,7 MB), `ffmpeg-win` (ffmpeg rút gọn, 5,7 MB). Hai release sau không bị tự xoá.
 
 ### 0b. Cách dựng (chỉ khi Sơn nói "build")
 - Workflow chỉ chạy khi bấm tay (workflow_dispatch), push không tự dựng. Trên GitHub: tab **Actions** → chọn workflow → **Run workflow** (nhánh main). Claude chat không có quyền chạy thì Sơn bấm; phiên có `gh` thì `gh api -X POST repos/PrimoGin/PlayerM/actions/workflows/<tệp>/dispatches -f ref=main`.
@@ -893,3 +894,11 @@ Sơn kể: mở khung phụ đề AI (chuột phải), sang cửa sổ Claude đ
 
 ### 45d. GitHub Actions bị chặn
 Run 51186915605 (test-gui) không khởi động: "recent account payments have failed or your spending limit needs to be increased". Riêng PlayerM tháng 12 đã chạy khoảng 269 phút, máy Windows tính gấp đôi; trong đó 58 phút là lượt đo thoát app đêm 22/12 (mục 44b). Chưa rõ các repo khác dùng bao nhiêu. Sơn xem Billing & plans. Từ nay thử bằng Wine trước, chỉ dùng Actions khi dựng và thử lượt cuối.
+
+## 46. 23/12/2026 06:59 — Repo sang public, dựng build-31 — ĐÃ DỰNG, SƠN CHƯA THỬ
+- Sơn đổi repo sang public ("em chạy đi"). Actions chạy lại được ngay.
+- build-31: run 51203502047, commit afe9690.
+- `test-gui.yml` (run 51204106337), lần đầu chạy trên Windows thật: 18/18. Xác nhận chỗ Wine không kiểm được: bấm cửa sổ chính hay sang chương trình khác rồi về, hộp thoại vẫn nằm trước, cả ở "VLC vẽ trực tiếp". Trong đó 3 mục chỉ là chụp ảnh để xem bằng mắt; đã xem ảnh khung AI, menu, cửa sổ nhỏ, toàn màn hình, đều đúng.
+- `test-windows.yml` (run 51204109838): 33/33. Mục "đóng app không sót tiến trình" lần này đạt; lỗi ở mục 44b vẫn chưa rõ nguyên nhân.
+- **Chưa kiểm:** giải mã bằng card thật, màu / HDR, CUDA (chờ máy Sơn).
+- Email Gmail của Sơn nằm trong thông tin tác giả của commit đầu be44000 (GitHub tự gắn khi tạo repo). **Chưa xoá**, chờ Sơn quyết: phải viết lại lịch sử main, các tag và nhánh `claude/project-thread-1tu44o`.
