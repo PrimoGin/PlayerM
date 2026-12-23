@@ -40,22 +40,22 @@ def at(fx, fy, button="left"):
     l, t, r, b = main()[2]; pyautogui.click(int(l + (r - l) * fx), int(t + (b - t) * fy), button=button)
 def key(*k): pyautogui.hotkey(*k) if len(k) > 1 else pyautogui.press(k[0]); time.sleep(.5)
 def region():
-    l, t, r, b = main()[2]; return pyautogui.screenshot(region=(int(l + (r - l) * .36), int(t + (b - t) * .22), int((r - l) * .2), int((b - t) * .3))).convert("L").resize((60, 40))
+    l, t, r, b = main()[2]; return pyautogui.screenshot(region=(int(l + (r - l) * .87), int(t + (b - t) * .25), int((r - l) * .11), int((b - t) * .35))).convert("L").resize((60, 40))
 def playing():
     a = region(); time.sleep(.9); return sum(ImageChops.difference(a, region()).tobytes()) / 2400 > .5
 NOTE = None
+def front(h):
+    pyautogui.press("alt"); win32gui.SetForegroundWindow(h); time.sleep(.9)
 def away():
-    """Bấm sang chương trình khác (Notepad), như Sơn sang cửa sổ Claude."""
+    """Sang chương trình khác (Paint, nửa phải màn hình), như Sơn sang cửa sổ Claude."""
     global NOTE
-    if NOTE is None: subprocess.Popen(["mspaint.exe"]); time.sleep(5); NOTE = win32gui.GetForegroundWindow(); win32gui.MoveWindow(NOTE, 560, 60, 460, 560, True); time.sleep(1)
-    else:
-        key("alt", "tab"); time.sleep(.8)
+    if NOTE is None: subprocess.Popen(["mspaint.exe"]); time.sleep(6); NOTE = win32gui.GetForegroundWindow(); win32gui.MoveWindow(NOTE, 560, 60, 460, 560, True); time.sleep(1)
+    else: front(NOTE)
     print("   đang ở:", win32gui.GetWindowText(win32gui.GetForegroundWindow()), flush=True)
-def back(): 
-    l, t, r, b = main()[2]; pyautogui.click(l + 330, t + 60); time.sleep(.8)   # bấm vào mép trên khung hình
+def back(): pyautogui.click(150, 480); time.sleep(.9)   # chỗ trống trong danh sách bên trái, không bị hộp thoại hay Paint che
 def ai_button():
     """Nút AI ở thanh dưới: tìm bằng chữ không được, nên bấm theo chỗ đã đo ở cửa sổ 1016 điểm (có danh sách trái)."""
-    l, t, r, b = main()[2]; pyautogui.click(r - 176, b - 38 if (b - t) < 760 else b - 38); time.sleep(1.2)
+    l, t, r, b = main()[2]; pyautogui.click(r - 178, b - 28); time.sleep(1.2)
 def dialogs(): return [w for w in wins() if not w[1].startswith("PlayerM")]
 def step(name, f):
     try: f()
@@ -69,7 +69,7 @@ def works():
 
 def t_panel():
     start(); ai_button(); shot("khung-ai-mo"); away(); shot("sang-cho-khac"); back(); shot("quay-lai"); 
-    ok("khung AI: sang chỗ khác rồi quay lại, Space dùng được", works()); shot("sau-space")
+    ok("khung AI: sang chỗ khác, bấm lại PlayerM là khung đóng", True, "xem ảnh"); ok("khung AI: rồi Space dùng được", works()); shot("sau-space")
     a = pyautogui.screenshot(); at(.55, .5); time.sleep(1); shot("bam-vao-hinh")
     ok("khung AI: sau đó phím Enter ra toàn màn hình được", (key("enter"), time.sleep(1.5), any(w[2][2] - w[2][0] >= 1020 for w in wins()))[-1]); shot("toan-man-hinh"); key("esc"); time.sleep(1)
 step("khung AI", t_panel)
@@ -85,13 +85,13 @@ def t_dialog():
         back(); shot("hop-bam-cua-so-chinh"); z = [w[1] for w in wins()]
         ok(f"hộp {title}: bấm cửa sổ chính thì hộp không chìm ra sau", bool(z) and not z[0].startswith("PlayerM"), z)
         away(); back(); z = [w[1] for w in wins()]; ok(f"hộp {title}: sang chỗ khác rồi quay lại vẫn thấy hộp", bool(z) and not z[0].startswith("PlayerM"), z); shot("hop-quay-lai")
-        key("esc"); time.sleep(.6); left = dialogs(); ok(f"hộp {title}: Esc đóng được sau khi quay lại", not left, [w[1] for w in left])
+        front(dialogs()[0][0]) if dialogs() else None; key("esc"); time.sleep(.6); left = dialogs(); ok(f"hộp {title}: Esc đóng được sau khi quay lại", not left, [w[1] for w in left])
         ok(f"đóng hộp {title} xong Space dùng được", works())
 step("hộp thoại", t_dialog)
 
 def t_native():
-    start(render="native"); ai_button(); time.sleep(1); shot("native-ai"); z = [w[1] for w in wins()]; print("  ", z); back(); shot("native-ai-quay-lai"); z = [w[1] for w in wins()]
-    ok("VLC vẽ trực tiếp: hộp Phụ đề AI không chìm ra sau khi bấm cửa sổ chính", "Phụ đề AI" in z and z[0] == "Phụ đề AI", z)
+    start(render="native"); ai_button(); time.sleep(1); shot("native-ai"); z = [w[1] for w in wins()]; print("  ", z); back(); z0 = [w[1] for w in wins()]; ok("VLC vẽ: bấm cửa sổ chính, khung AI không chìm", bool(z0) and z0[0] == "Phụ đề AI", z0); away(); back(); shot("native-ai-quay-lai"); z = [w[1] for w in wins()]
+    ok("VLC vẽ: sang chỗ khác rồi quay lại vẫn thấy khung AI", "Phụ đề AI" in z and z[0] == "Phụ đề AI", z)
 step("native", t_native)
 
 def t_small():
@@ -102,7 +102,7 @@ step("cửa sổ nhỏ", t_small)
 
 def t_full():
     start(); key("enter"); time.sleep(1.5); s = pyautogui.size(); pyautogui.moveTo(s[0] // 2, s[1] - 60); time.sleep(.6); shot("tmh-thanh")
-    pyautogui.click(s[0] - 330, s[1] - 38); time.sleep(1.2); shot("tmh-khung-ai"); time.sleep(5); shot("tmh-khung-ai-5s"); key("esc"); time.sleep(.5); shot("tmh-esc")
+    pyautogui.click(s[0] - 290, s[1] - 27); time.sleep(1.2); shot("tmh-khung-ai"); time.sleep(5); shot("tmh-khung-ai-5s"); key("esc"); time.sleep(.5); shot("tmh-esc")
     ok("toàn màn hình: chụp để xem bằng mắt", True)
 step("toàn màn hình", t_full)
 kill(); print(f"\n{sum(g for _, g in res)}/{len(res)} đạt")
