@@ -128,6 +128,8 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
     private var waitStart = 0L
     private var lastErr = ""
     private var spuWasOn: Boolean? = null
+    /** Phim mà Sơn tự bật lại phụ đề thường lúc phụ đề AI đang chạy: mở lại phiên thì để nguyên. */
+    private var ccKept = ""
 
     fun save() {
         Settings.putString("aiMode", mode)
@@ -192,6 +194,8 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
         if (app.aiOn) {
             subSource = ""
             if (mode == "subs") mode = "hear"
+            stopSession()
+            ccKept = ""
             restart()
         }
     }
@@ -200,6 +204,10 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
         job?.cancel()
         job = null
         val id = sessionId
+        spuWasOn?.let { was ->
+            if (app.ccOn) ccKept = sessionKey else if (was) { app.ccOn = true; player.setSubtitlesOn(true) }
+            spuWasOn = null
+        }
         sessionId = ""
         sessionKey = ""
         cues = emptyList()
@@ -207,7 +215,6 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
         allRev = ""
         running = false
         if (waiting) { waiting = false; if (!app.playing && app.current != null) player.togglePlay() }
-        spuWasOn?.let { player.setSubtitlesOn(it); spuWasOn = null }
         if (id.isNotEmpty()) scope.launch(Dispatchers.IO) { runCatching { SubAi.post("/session/close", JSONObject().put("id", id)) } }
     }
 
@@ -227,8 +234,11 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
             sessionId = r.optString("id")
             sessionKey = e.key
             running = true
-            if (mode == "subs") {
+            // hai lớp chữ chồng nhau thì không đọc được: tạm tắt phụ đề thường (kể cả file .srt VLC tự nạp cạnh phim), tắt
+            // phụ đề AI thì bật lại. Muốn xem cả hai thì bấm CC (HANDOFF mục 50)
+            if (mode == "subs" || ccKept != e.key) {
                 spuWasOn = app.ccOn
+                app.ccOn = false
                 player.setSubtitlesOn(false)
             }
             app.status = when (mode) {
@@ -322,6 +332,7 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
         var lastPos = player.smoothTime()
         var lastWall = System.currentTimeMillis()
         var lastNet = 0L
+        var lastSpuCheck = 0L
         var seekFlag = false
         while (scope.isActive && running) {
             val now = System.currentTimeMillis()
@@ -356,6 +367,11 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
                     }
                     delay(1500)
                 }
+            }
+            // VLC chọn phụ đề khi đọc tới track, có thể sau lúc mình đã tắt
+            if (!app.ccOn && spuWasOn != null && now - lastSpuCheck > 1000) {
+                lastSpuCheck = now
+                if (player.spuTrack() != -1) player.setSubtitlesOn(false)
             }
             checkWait(pos)
             render(pos - app.subDelayMs)

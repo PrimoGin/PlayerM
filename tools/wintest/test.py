@@ -283,6 +283,7 @@ def t_nano():
     s = settings(); s.update({"aiMode": "hear", "aiAsr": "cohere-nano", "aiTarget": "vi", "aiTranslator": "hy-mt3", "aiGpuCard": "cpu", "aiAsrCard": "0", "aiDenoise": "0"})
     s.pop("resume", None); kill(); json.dump(s, open(os.path.join(DATA, "settings.json"), "w", encoding="utf-8")); start(A); time.sleep(3); click(.65, .4); key("alt", "i"); time.sleep(1); key("alt", "e")
     for i in range(3): time.sleep(20); shot(f"nano-{20 * (i + 1)}s")
+    key("alt", "h"); time.sleep(2.5); shot("nano-bat-cc"); key("alt", "h"); time.sleep(1.5); shot("nano-tat-cc")
     t = close_app(); ok("đóng app lúc Nano đang nghe", t < 9, f"{t} giây"); time.sleep(2); got = []
     for f in os.listdir(os.path.join(DATA, "cache")):
         j = json.load(open(os.path.join(DATA, "cache", f), encoding="utf-8"))
@@ -311,6 +312,7 @@ def t_formats():
         s = settings(); s["render"] = r; s.pop("resume", None); kill(); json.dump(s, open(os.path.join(DATA, "settings.json"), "w", encoding="utf-8"))
         for f in sorted(os.listdir(d)):
             kill(); start(os.path.join(d, f)); m = moving(); shot(f"dang-{r}-{f}"); ok(f"phát được {f} ({r})", m[0], m[1])
+            if f.endswith("ass.mkv"): click(.65, .4); key("alt", "l"); time.sleep(2.5); shot(f"phu-de-trong-phim-{r}")
     s = settings(); s["render"] = "direct"; kill(); json.dump(s, open(os.path.join(DATA, "settings.json"), "w", encoding="utf-8"))
 step("nhiều dạng phim", t_formats)
 
