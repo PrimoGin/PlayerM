@@ -435,7 +435,7 @@ private fun Controls(app: AppState, player: VideoPlayer, actions: Actions, bg: C
             if (!tiny) Text("${app.volume}%", color = Pal.muted, fontSize = 12.sp, modifier = Modifier.width(40.dp))
             Spacer(Modifier.weight(1f))
             // vẽ native không đặt nút lên hình được: nút Bỏ qua nằm ở đây
-            if (!player.direct) app.skip?.let { PmButton(it.label, { actions.skipNow() }, on = true, modifier = Modifier.tip(it.label, "S")) }
+            if (!player.direct) app.skip?.let { PmButton(if (tight) "Bỏ qua" else it.label, { actions.skipNow() }, on = true, modifier = Modifier.tip(it.label, "S")) }
             PmButton("CC", { actions.cc() }, on = app.ccOn, enabled = has, modifier = Modifier.tip("Bật / tắt phụ đề", "Alt+H"))
             AiButton(app, player, actions)
             PmButton("Câu", { actions.cueList() }, on = app.cueList && !app.fullscreen, enabled = has, modifier = Modifier.tip("Danh sách câu phụ đề AI", "Alt+E"))

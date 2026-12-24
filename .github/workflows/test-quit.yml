@@ -10,6 +10,9 @@ on:
       kieu:
         description: "chuoi = lặp chuỗi thao tác phụ đề AI; lap = mở phim, đóng, lặp 40 lần (nhanh, không phụ đề AI); bỏ trống = các kiểu đóng cơ bản"
         default: ""
+      va:
+        description: "1 = thay mã app bằng file .jar ở release test-jar (thử bản sửa mà chưa dựng)"
+        default: ""
 
 permissions:
   contents: read
@@ -31,6 +34,7 @@ jobs:
         run: |
           gh release download "${{ inputs.tag }}" --repo "$GITHUB_REPOSITORY" -p PlayerM-portable.zip
           7z x PlayerM-portable.zip > /dev/null
+          if [ -n "${{ inputs.va }}" ]; then gh release download test-jar --repo "$GITHUB_REPOSITORY" -p app.jar; cp app.jar "$(ls PlayerM/app/PlayerM-*.jar | head -1)"; ls -la PlayerM/app/PlayerM-*.jar; fi
           pip install pyautogui psutil pywin32 pillow pyperclip > /dev/null
           curl -sL -o ff.zip https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip
           7z e ff.zip -off "*/bin/ffmpeg.exe" -r > /dev/null

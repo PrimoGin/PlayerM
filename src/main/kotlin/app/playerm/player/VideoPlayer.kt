@@ -132,7 +132,17 @@ class VideoPlayer(val direct: Boolean) {
     /** Khung video native (chỉ ở cách vẽ native), để gắn phím và chuột. */
     val surface: java.awt.Component? get() = component?.videoSurfaceComponent()
 
+    /**
+     * Đã giải phóng VLC (lúc thoát). Hỏi VLC sau đó là đụng vùng nhớ đã trả: app không sập mà cả máy ảo Java đứng, cửa sổ và
+     * tiến trình còn nguyên (HANDOFF mục 48f). Vòng lặp A–B, lặp câu, phụ đề AI hỏi giờ vài chục lần một giây nên hay gặp.
+     */
+    @Volatile private var dead = false
+    private val gate = Any()
+
+    private inline fun <T> vlc(none: T, f: () -> T): T = if (dead) none else f()
+
     fun open(mrl: String, options: List<String>) {
+        if (dead) return
         clock.reset()
         lastSpu = -1
         asks = 0
@@ -144,27 +154,29 @@ class VideoPlayer(val direct: Boolean) {
     }
 
     fun togglePlay() {
+        if (dead) return
         if (mp.status().isPlaying) mp.controls().pause() else mp.controls().play()
     }
 
-    fun time(): Long = mp.status().time().coerceAtLeast(0L)
+    fun time(): Long = vlc(0L) { mp.status().time().coerceAtLeast(0L) }
 
     /** Vị trí phát mịn (ms) cho phụ đề: VLC 3 chỉ báo giờ khoảng 250 ms một lần, ở giữa thì tự tính theo tốc độ phát. */
     fun smoothTime(): Long = clock.now(time())
 
-    fun length(): Long = mp.status().length().coerceAtLeast(0L)
+    fun length(): Long = vlc(0L) { mp.status().length().coerceAtLeast(0L) }
 
-    fun seekBy(ms: Long) { mp.controls().skipTime(ms) }
+    fun seekBy(ms: Long) { vlc(Unit) { mp.controls().skipTime(ms) } }
 
-    fun seekTo(ms: Long) { mp.controls().setTime(ms) }
+    fun seekTo(ms: Long) { vlc(Unit) { mp.controls().setTime(ms) } }
 
     /** 0–200, 100 là bình thường. */
-    fun setVolume(v: Int) { mp.audio().setVolume(v) }
+    fun setVolume(v: Int) { vlc(Unit) { mp.audio().setVolume(v) } }
 
-    fun setRate(r: Float) { clock.speed(r); mp.controls().setRate(r) }
+    fun setRate(r: Float) { vlc(Unit) { clock.speed(r); mp.controls().setRate(r) } }
 
     /** Bật/tắt phụ đề thường (phụ đề có trong file hoặc file .srt đã nạp). */
     fun setSubtitlesOn(on: Boolean) {
+        if (dead) return
         val sp = mp.subpictures()
         if (!on) {
             val cur = sp.track()
@@ -178,42 +190,47 @@ class VideoPlayer(val direct: Boolean) {
     }
 
     /** Các track phụ đề: (id, tên). id -1 là "Tắt". */
-    fun spuTracks(): List<Pair<Int, String>> = mp.subpictures().trackDescriptions().map { it.id() to (it.description() ?: "Track ${it.id()}") }
+    fun spuTracks(): List<Pair<Int, String>> =
+        vlc(emptyList()) { mp.subpictures().trackDescriptions().map { it.id() to (it.description() ?: "Track ${it.id()}") } }
 
-    fun spuTrack(): Int = mp.subpictures().track()
+    fun spuTrack(): Int = vlc(-1) { mp.subpictures().track() }
 
-    fun setSpuTrack(id: Int) { mp.subpictures().setTrack(id) }
+    fun setSpuTrack(id: Int) { vlc(Unit) { mp.subpictures().setTrack(id) } }
 
-    fun audioTracks(): List<Pair<Int, String>> = mp.audio().trackDescriptions().map { it.id() to (it.description() ?: "Track ${it.id()}") }
+    fun audioTracks(): List<Pair<Int, String>> =
+        vlc(emptyList()) { mp.audio().trackDescriptions().map { it.id() to (it.description() ?: "Track ${it.id()}") } }
 
-    fun audioTrack(): Int = mp.audio().track()
+    fun audioTrack(): Int = vlc(-1) { mp.audio().track() }
 
-    fun setAudioTrack(id: Int) { mp.audio().setTrack(id) }
+    fun setAudioTrack(id: Int) { vlc(Unit) { mp.audio().setTrack(id) } }
 
-    fun setMute(m: Boolean) { mp.audio().setMute(m) }
+    fun setMute(m: Boolean) { vlc(Unit) { mp.audio().setMute(m) } }
 
     /** Tới khung hình kế (VLC tự tạm dừng). */
-    fun nextFrame() { mp.controls().nextFrame() }
+    fun nextFrame() { vlc(Unit) { mp.controls().nextFrame() } }
 
-    fun setPosition(f: Float) { mp.controls().setPosition(f.coerceIn(0f, 1f)) }
+    fun setPosition(f: Float) { vlc(Unit) { mp.controls().setPosition(f.coerceIn(0f, 1f)) } }
 
     /** Lệch phụ đề / tiếng (ms). VLC tính bằng micro giây. */
-    fun setSpuDelay(ms: Long) { mp.subpictures().setDelay(ms * 1000) }
+    fun setSpuDelay(ms: Long) { vlc(Unit) { mp.subpictures().setDelay(ms * 1000) } }
 
-    fun setAudioDelay(ms: Long) { mp.audio().setDelay(ms * 1000) }
+    fun setAudioDelay(ms: Long) { vlc(Unit) { mp.audio().setDelay(ms * 1000) } }
 
     /** Chụp khung hình gốc ra file .png. */
-    fun snapshot(file: java.io.File): Boolean = runCatching { mp.snapshots().save(file) }.getOrDefault(false)
+    fun snapshot(file: java.io.File): Boolean =
+        synchronized(gate) { vlc(false) { runCatching { mp.snapshots().save(file) }.getOrDefault(false) } }
 
-    fun chapterPrev() { runCatching { mp.chapters().previous() } }
+    fun chapterPrev() { vlc(Unit) { runCatching { mp.chapters().previous() } } }
 
-    fun chapterNext() { runCatching { mp.chapters().next() } }
+    fun chapterNext() { vlc(Unit) { runCatching { mp.chapters().next() } } }
 
     /** Các chương: (bắt đầu, dài, tên). Hỏi được khi phim đã mở. */
     fun chapterList(): List<Triple<Long, Long, String>> =
-        runCatching { mp.chapters().descriptions()?.map { Triple(it.offset(), it.duration(), it.name() ?: "") } }.getOrNull() ?: emptyList()
+        synchronized(gate) {
+            vlc(emptyList()) { runCatching { mp.chapters().descriptions()?.map { Triple(it.offset(), it.duration(), it.name() ?: "") } }.getOrNull() ?: emptyList() }
+        }
 
-    fun chapterCount(): Int = runCatching { mp.chapters().count() }.getOrDefault(0)
+    fun chapterCount(): Int = vlc(0) { runCatching { mp.chapters().count() }.getOrDefault(0) }
 
     private var overlayShown = ""
     private var overlayStyle = SubStyle.load()
@@ -232,7 +249,7 @@ class VideoPlayer(val direct: Boolean) {
      * Sơn không thấy chữ (HANDOFF mục 42). VLC tự xuống dòng câu dài.
      */
     fun setOverlayText(text: String) {
-        if (text == overlayShown) return
+        if (dead || text == overlayShown) return
         overlayShown = text
         runCatching {
             val m = mp.marquee()
@@ -250,19 +267,25 @@ class VideoPlayer(val direct: Boolean) {
     }
 
     /** Tỉ lệ khung hình cho cách vẽ native (cách vẽ trực tiếp tự xử lý khi vẽ). null = tự động. */
-    fun setAspect(a: String?) { mp.video().setAspectRatio(a) }
+    fun setAspect(a: String?) { vlc(Unit) { mp.video().setAspectRatio(a) } }
 
     /** Dừng hẳn và xoá khung hình đang hiện. */
     fun stop() {
+        if (dead) return
         mp.controls().stop()
         frame = null
     }
 
     fun addSubtitleFile(path: String) {
+        if (dead) return
         mp.subpictures().setSubTitleFile(path)
     }
 
     fun release() {
+        synchronized(gate) {
+            if (dead) return
+            dead = true
+        }
         if (component != null) {
             component.release()
         } else {

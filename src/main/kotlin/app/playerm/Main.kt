@@ -678,7 +678,7 @@ private fun exitGuard() {
             }
             java.io.File(app.playerm.data.AppDirs.base, "exit-stuck.txt").writeText(b.toString())
         }
-        Runtime.getRuntime().halt(0)
+        app.playerm.data.ProcGuard.killSelf()
     }, "exit-guard").apply { isDaemon = true }.start()
 }
 

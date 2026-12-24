@@ -28,6 +28,7 @@ object ProcGuard {
         fun AssignProcessToJobObject(job: Pointer, process: Pointer): Boolean
         fun SetPriorityClass(process: Pointer, cls: Int): Boolean
         fun CloseHandle(h: Pointer): Boolean
+        fun TerminateProcess(process: Pointer, code: Int): Boolean
     }
 
     private val k32: K32? by lazy {
@@ -57,6 +58,12 @@ object ProcGuard {
             job?.let { k.AssignProcessToJobObject(it, h) }
             k.CloseHandle(h)
         }
+    }
+
+    /** Tắt ngay chính PlayerM, không chạy phần dọn của các DLL (phần đó cũng có thể kẹt). Trước đó phải lưu xong mọi thứ. */
+    fun killSelf() {
+        runCatching { k32?.TerminateProcess(Pointer.createConstant(-1L), 0) } // -1 = tiến trình này
+        Runtime.getRuntime().halt(0)
     }
 
     private fun pidFile(): File = File(AppDirs.base, "subai.pid")
