@@ -6,6 +6,8 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.Key
 import kotlinx.coroutines.delay
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
@@ -140,6 +142,19 @@ fun PmField(
     )
 }
 
+/**
+ * Đưa con trỏ vào ô chữ [req]. Xin một lần là chưa đủ: máy vẽ chậm thì ô chưa có mặt, lần xin đó mất luôn và phím không vào đâu cả
+ * (HANDOFF mục 52). Xin lại tới khi [got] báo đã vào, nhiều nhất khoảng hai giây.
+ */
+suspend fun grabFocus(req: FocusRequester, first: Long, got: () -> Boolean) {
+    delay(first)
+    repeat(40) {
+        if (got()) return
+        runCatching { req.requestFocus() }
+        delay(50)
+    }
+}
+
 @Composable
 fun LabeledField(
     label: String,
@@ -154,13 +169,14 @@ fun LabeledField(
     onEnter: (() -> Unit)? = null,
 ) {
     val req = remember { FocusRequester() }
-    if (autoFocus) LaunchedEffect(Unit) { delay(80); runCatching { req.requestFocus() } }
+    var focused by remember { mutableStateOf(false) }
+    if (autoFocus) LaunchedEffect(Unit) { grabFocus(req, 80) { focused } }
     Column(modifier.padding(bottom = 10.dp)) {
         Text(label, color = Pal.muted, fontSize = 12.sp)
         Spacer(Modifier.height(4.dp))
         PmField(
             value, onChange,
-            Modifier.fillMaxWidth().focusRequester(req).onPreviewKeyEvent {
+            Modifier.fillMaxWidth().focusRequester(req).onFocusChanged { focused = it.hasFocus }.onPreviewKeyEvent {
                 if (onEnter != null && it.type == KeyEventType.KeyDown && it.key == Key.Enter) { onEnter(); true } else false
             },
             placeholder, password,

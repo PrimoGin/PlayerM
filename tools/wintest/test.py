@@ -199,6 +199,15 @@ def t_wheel():
     click(.65, .4); time.sleep(.6); pyautogui.scroll(120); time.sleep(.6); v2 = settings().get("volume"); ok("lăn chuột trên hình vẫn đổi âm lượng", v2 != v1, f"{v1} → {v2}"); shot("am-luong")
 step("lăn chuột", t_wheel)
 
+def t_palette():
+    """Mở ô tìm nhanh 12 lần liền: lần nào phím cũng phải vào ô (mục 52)."""
+    import pyperclip; n = 0
+    for i in range(12):
+        click(.65, .4); key("ctrl", "k"); time.sleep(.6); pyperclip.copy("Phím tắt"); key("ctrl", "v"); time.sleep(.4); key("enter"); w = wait(lambda: wins("Phím tắt"), 4); n += bool(w); time.sleep(.3); key("esc"); time.sleep(.4)
+        if not w: shot(f"tim-nhanh-hong-{i}"); key("esc"); time.sleep(.4)
+    ok("ô tìm nhanh nhận phím cả 12 lần", n == 12, f"{n}/12")
+step("ô tìm nhanh", t_palette)
+
 def t_look():
     click(.65, .4); key("ctrl", "k"); time.sleep(.6)
     import pyperclip; pyperclip.copy("Kiểu chữ"); key("ctrl", "v"); time.sleep(.6); key("enter"); w = wait(lambda: wins("Kiểu chữ"), 6); time.sleep(.8); shot("kieu-chu"); ok("hộp Kiểu chữ mở từ ô tìm nhanh", bool(w))
@@ -328,8 +337,8 @@ def t_subcat():
     f = os.path.join(VID, "rieng", "Interstellar.2014.1080p.mp4"); shutil.copy(B, f); kill(); start(f); click(.65, .4)
     key("ctrl", "k"); time.sleep(.8); pyperclip.copy("Tìm phụ đề trên mạng"); key("ctrl", "v"); time.sleep(.6); key("enter"); w = wait(lambda: wins("Tìm phụ đề"), 6); time.sleep(8); shot("subcat-ket-qua")
     ok("hộp Tìm phụ đề mở", bool(w)); h, _, l, t, r, b = w[0]
-    pyautogui.click((l + r) // 2, t + 228); time.sleep(6); shot("subcat-tieng"); pyautogui.click(r - 58, t + 232); time.sleep(8); shot("subcat-dung")
-    d = os.path.join(DATA, "subs"); print("  tệp phụ đề:", os.listdir(d) if os.path.isdir(d) else "không có", flush=True)
+    pyautogui.click((l + r) // 2, t + 190); time.sleep(6); shot("subcat-tieng"); pyautogui.click(r - 58, t + 232); time.sleep(8); shot("subcat-dung")
+    d = os.path.join(DATA, "subs"); fs = os.listdir(d) if os.path.isdir(d) else []; ok("tải được phụ đề từ SubtitleCat", bool(fs) and not wins("Tìm phụ đề"), fs)
 step("SubtitleCat", t_subcat)
 
 def t_formats():

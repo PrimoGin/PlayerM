@@ -38,6 +38,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -99,9 +100,10 @@ fun PaletteLayer(open: Boolean, onClose: () -> Unit, items: () -> List<PaletteIt
     val reveal = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         delay(16)
-        try { focus.requestFocus() } catch (_: Exception) { }
         reveal.animateTo(1f, tween(600, easing = UxEase))
     }
+    var focused by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { grabFocus(focus, 16) { focused } }
     val fq = fold(q.trim())
     // cửa sổ thấp thì ít dòng hơn, không để dòng cuối nằm khuất dưới mép
     var maxRows by remember { mutableStateOf(MAX_ROWS) }
@@ -163,6 +165,7 @@ fun PaletteLayer(open: Boolean, onClose: () -> Unit, items: () -> List<PaletteIt
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .focusRequester(focus)
+                                .onFocusChanged { focused = it.hasFocus }
                                 .onPreviewKeyEvent { e ->
                                     if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                                     when (e.key) {

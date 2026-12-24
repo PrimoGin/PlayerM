@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isBackPressed
@@ -68,11 +69,11 @@ fun LibraryPanel(app: AppState, actions: Actions, modifier: Modifier = Modifier.
     LaunchedEffect(app.stackKey(), app.reloadTick) { app.load() }
 
     val searchFocus = remember { FocusRequester() }
+    var searchOn by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     LaunchedEffect(app.focusSearch) {
         if (app.focusSearch > 0) {
-            delay(60) // cửa sổ danh sách tách riêng cần lên trước đã
-            runCatching { searchFocus.requestFocus() }
+            grabFocus(searchFocus, 60) { searchOn } // cửa sổ danh sách tách riêng cần lên trước đã
             app.focusSearch = 0 // về 0, không thì lần sau danh sách hiện lại sẽ giành con trỏ
         }
     }
@@ -104,7 +105,7 @@ fun LibraryPanel(app: AppState, actions: Actions, modifier: Modifier = Modifier.
                 PmField(
                     value = url,
                     onChange = { url = it },
-                    modifier = Modifier.weight(1f).focusRequester(searchFocus).onPreviewKeyEvent {
+                    modifier = Modifier.weight(1f).focusRequester(searchFocus).onFocusChanged { searchOn = it.hasFocus }.onPreviewKeyEvent {
                         when {
                             it.type != KeyEventType.KeyDown -> false
                             it.key == Key.Enter -> { go(); true }
@@ -126,7 +127,7 @@ fun LibraryPanel(app: AppState, actions: Actions, modifier: Modifier = Modifier.
             PmField(
                 value = app.query,
                 onChange = { app.query = it },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp).focusRequester(searchFocus).onPreviewKeyEvent {
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp).focusRequester(searchFocus).onFocusChanged { searchOn = it.hasFocus }.onPreviewKeyEvent {
                     // Esc / Enter: thôi gõ, trả bàn phím cho phím tắt (chữ tìm vẫn giữ)
                     if (it.type == KeyEventType.KeyDown && (it.key == Key.Escape || it.key == Key.Enter)) { focus.clearFocus(); true } else false
                 },
