@@ -1,6 +1,6 @@
 # Hướng dẫn PlayerM: mô hình, card đồ hoạ, đo tốc độ
 
-Viết theo build-32. Bản này nói về phụ đề AI và card; danh sách phím nằm trong app (chuột phải › **Phím tắt**).
+Viết theo build-33. Bản này nói về phụ đề AI và card; danh sách phím nằm trong app (chuột phải › **Phím tắt**).
 
 1. [Bật phụ đề AI lần đầu](#1-bật-phụ-đề-ai-lần-đầu)
 2. [Chọn mô hình nghe](#2-chọn-mô-hình-nghe)
@@ -117,6 +117,7 @@ Làm từng bước, mỗi bước xem lại CPU trong Task Manager:
 | Hiện tượng | Thử |
 |---|---|
 | Có chữ gốc nhưng không có bản dịch | Xem dòng trạng thái đầu khung AI: thường là thiếu khoá hoặc hết lượt trong ngày |
+| Bật phụ đề AI thì phụ đề thường biến mất | App tự tắt để chữ không chồng nhau (từ build-33). Bấm **CC** để xem cả hai |
 | Nghe sai tiếng | Chọn thẳng mô hình của tiếng đó thay vì "Tự chọn" |
 | Hy-MT3 báo "đang mở" rất lâu | Lần đầu dùng CUDA phải chờ vài phút |
 | App không tắt được khi đang lặp A–B (build-32) | Bấm `\` trước khi đóng; đã kẹt thì tắt bằng Task Manager |

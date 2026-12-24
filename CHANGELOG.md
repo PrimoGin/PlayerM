@@ -2,11 +2,16 @@
 
 Giờ Việt Nam. Bản tải ở [Releases](https://github.com/PrimoGin/PlayerM/releases), chỉ giữ 3 bản mới nhất. Cách dùng: [HUONG-DAN.md](HUONG-DAN.md).
 
-- [Chưa dựng](#chưa-dựng)
-- [Các bản đã dựng](#build-32--24122026)
+- [Các bản đã dựng](#build-33--24122026)
 - [Cần cải thiện so với player khác](#cần-cải-thiện-so-với-player-khác)
 
-## Chưa dựng
+## build-33 – 24/12/2026
+
+**Tốt hơn**
+- Nâng lõi VLC từ 3.0.21 lên 3.0.24: vá hơn 130 lỗi bảo mật, kèm bộ giải mã mới (FFmpeg 8.1.2).
+
+**Đổi cách làm**
+- Bật phụ đề AI thì phụ đề thường tự tắt để hai lớp chữ không chồng nhau; tắt phụ đề AI thì bật lại. Muốn xem cả hai thì bấm **CC**.
 
 **Sửa lỗi**
 - Đóng app lúc đang lặp A–B có thể làm cửa sổ đứng, tiến trình còn sống. Thử đóng 40 lần trên Windows: trước khi sửa kẹt 12 lần, sau khi sửa không kẹt lần nào.
@@ -26,7 +31,7 @@ Giờ Việt Nam. Bản tải ở [Releases](https://github.com/PrimoGin/PlayerM
 - Groq: chạy theo hạn mức mới (100 lượt mỗi ngày), chọn một trong hai mô hình.
 - Thoát quá 6 giây chưa xong thì app tự tắt.
 
-**Lỗi đã biết:** xem mục Chưa dựng. Trước khi đóng app, bấm `\` để thôi lặp A–B.
+**Lỗi đã biết, đã sửa ở build-33:** đóng app lúc đang lặp A–B có thể bị kẹt. Bấm `\` để thôi lặp trước khi đóng.
 
 ## build-31 – 23/12/2026
 
@@ -90,7 +95,6 @@ So ngày 24/12/2026, chỉ xét phần **phát phim**, với mpv 0.42, PotPlayer
 
 | Việc | PlayerM bây giờ | Player khác |
 |---|---|---|
-| **Nâng lõi VLC** | Đi kèm VLC 3.0.21 | VLC 3.0.24 (22/9/2026) vá [hơn 130 lỗi bảo mật](https://betanews.com/article/vlc-3-0-24-fixes-130-security-flaws/). PlayerM mở cả phim tải từ mạng nên cần nâng |
 | **Phim 4K nhẹ hơn** | Cách "PlayerM vẽ hình": card đã giải mã được (từ build-30) nhưng mỗi khung hình vẫn phải chép về RAM rồi mới vẽ, chưa đo lại trên máy thật. Cách "VLC vẽ trực tiếp" nhẹ hơn nhiều: cùng một phim 4K, CPU cả máy từ 97% còn 26% (đo một lần) | [MPC-HC](https://www.techspot.com/downloads/4411-media-player-classic-home-cinema.html) và PotPlayer giải mã, vẽ thẳng trên card |
 | **HDR** | "PlayerM vẽ hình" nhận khung hình 8-bit nên không xuất được HDR; chưa kiểm phim HDR lên màu ra sao ở cả hai cách vẽ | mpv, PotPlayer, [MPC-HC](https://github.com/clsid2/mpc-hc) phát được HDR; PotPlayer còn cho [chọn kiểu đổi HDR sang SDR](https://www.videohelp.com/software/PotPlayer/version-history) |
 | **Cài đặt và cập nhật** | Chỉ có file zip; tự tay gắn đuôi phim với PlayerM, tự tải bản mới | MPC-HC, PotPlayer, VLC có bộ cài |
