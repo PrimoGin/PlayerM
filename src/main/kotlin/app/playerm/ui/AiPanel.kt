@@ -277,8 +277,8 @@ fun AiPanel(app: AppState, actions: Actions, maxHeight: androidx.compose.ui.unit
                 Spacer(Modifier.height(10.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("Dừng chờ phụ đề khi tua", color = Pal.text, fontSize = 13.sp)
-                        Text("Tua tới chỗ chưa nghe: tạm dừng phim tới khi có câu đầu", color = Pal.muted, fontSize = 11.sp)
+                        Text("Dừng chờ phụ đề", color = Pal.text, fontSize = 13.sp)
+                        Text("Mở phim hay tua tới chỗ chưa nghe: tạm dừng tới khi có câu đầu", color = Pal.muted, fontSize = 11.sp)
                     }
                     Toggle(ai.waitOnSeek) { ai.waitOnSeek = !ai.waitOnSeek; ai.changed(restart = false) }
                 }
@@ -300,6 +300,7 @@ fun AiPanel(app: AppState, actions: Actions, maxHeight: androidx.compose.ui.unit
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 PmButton(if (app.ccOn) "Tắt phụ đề (CC)" else "Bật phụ đề (CC)", { actions.cc() })
                 PmButton("Nạp phụ đề từ file…", { onClose(); actions.subtitleFile() })
+                PmButton("Tìm trên mạng…", { onClose(); app.dialog = Dlg.SubCat }, enabled = app.current != null)
             }
         }
         if (maxHeight != null) Box(Modifier.matchParentSize()) { PmScrollbar(scroll) }

@@ -1,0 +1,13 @@
+package app.playerm.core;
+import com.sun.net.httpserver.*; import java.net.*; import java.nio.file.*; import java.util.*;
+public class LoiTest { public static void main(String[] a) throws Exception {
+ for(int kb: new int[]{0,1,60,70,200,3000}){ byte[] d=new byte[kb*1024+188*2000]; new Random(kb).nextBytes(d); for(int i=kb*1024;i<d.length;i+=188) d[i]=0x47; int o=Hls.tsStart(d); System.out.println((o==kb*1024?"ĐẠT ":"HỎNG ")+"phần giả "+kb+" KB → "+o); }
+ int nham=0; for(int s=0;s<40;s++){ byte[] d=new byte[4<<20]; new Random(s).nextBytes(d); if(Hls.tsStart(d)!=0) nham++; } System.out.println((nham==0?"ĐẠT ":"HỎNG ")+"40 file ngẫu nhiên 4 MB, nhầm "+nham);
+ for(String n:new String[]{"Ten.Phim.2014.2160p.BluRay.x265.10bit.mkv","[Nhom] Ten Phim - 03 [1080p].mkv","The.Show.S01E02.720p.WEB-DL.mkv","ABC-123.mp4","Phim khong co nam.mp4","Movie (2019) [1080p].mp4","x264-1080p.mkv"}) System.out.println("  "+n+" → "+SubCat.guess(n));
+ String list="<table><tr><td><a href=\"subs/1734/Film.2014 [HEVC].html\">Film.2014 [HEVC]</a> (translated from English)</td><td>23 downloads</td><td>23 languages</td></tr><tr><td><a class='x' href='/subs/9/B&amp;C.html'>B&amp;C &#39;x&#39;</a></td></tr><tr><td><a href=\"/login.html\">Login</a></td></tr></table>";
+ String page="<a id=\"download_en\" href=\"/subs/1734/Film.2014-en.srt\">Download</a><a href=\"/subs/1734/Film.2014-vi.srt\">Download</a><a href='/subs/1734/Film.2014-zh-CN.srt'>D</a><a href='/subs/1734/Film.2014-xx-YYYYY.html'>D</a>";
+ HttpServer s=HttpServer.create(new InetSocketAddress("127.0.0.1",8098),0); s.createContext("/",e->{ String p=e.getRequestURI().toString(); String b=p.startsWith("/index.php")?(p.contains("khongco")?"<p>0 subtitles found</p>":list):p.endsWith(".html")?page:p.endsWith("en.srt")?"<html>loi</html>":srt(); byte[] x=b.getBytes("UTF-8"); e.sendResponseHeaders(200,x.length); e.getResponseBody().write(x); e.close(); }); s.start(); SubCat.host="http://127.0.0.1:8098";
+ var r=SubCat.search("film x"); for(var x:r) System.out.println("  "+x.title+" | "+x.info+" | "+x.url); System.out.println("  rỗng: "+SubCat.search("khongco").size());
+ var l=SubCat.languages(r.get(0).url); for(var x:l) System.out.println("  "+x.code+" "+x.label+" "+x.url); System.out.println("  "+SubCat.download(l.get(0),Files.createTempDirectory("s").toFile()).getName()); try{ SubCat.download(l.get(1),Files.createTempDirectory("s").toFile()); }catch(Exception e){ System.out.println("  lỗi đúng ý: "+e.getMessage()); }
+ if(a.length==0) System.exit(0); }
+ static String srt(){ StringBuilder b=new StringBuilder(); for(int i=0;i<60;i++) b.append(i+1).append(String.format("\n00:%02d:%02d,000 --> 00:%02d:%02d,900\nCâu số %d trên mạng\n\n",i*3/60,i*3%60,(i*3+2)/60,(i*3+2)%60,i)); return b.toString(); } }

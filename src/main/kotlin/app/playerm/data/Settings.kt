@@ -115,6 +115,18 @@ object Settings {
         save()
     }
 
+    /** Phụ đề Sơn đã tải trên mạng cho phim [key]: lần sau mở phim thì nạp lại. "" = không có. */
+    @Synchronized
+    fun subFile(key: String): String = o.optJSONObject("subFiles")?.optString(key, "") ?: ""
+
+    @Synchronized
+    fun setSubFile(key: String, path: String) {
+        val m = o.optJSONObject("subFiles") ?: JSONObject().also { o.put("subFiles", it) }
+        if (path.isEmpty()) m.remove(key) else m.put(key, path)
+        if (m.length() > 300) m.keys().asSequence().firstOrNull { it != key }?.let { m.remove(it) }
+        save()
+    }
+
     /** Bảng tên riêng khi dịch của một thư mục phim: (tên trong tiếng gốc, cách viết tiếng Việt). */
     @Synchronized
     fun names(scope: String): List<Pair<String, String>> {

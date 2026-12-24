@@ -153,6 +153,13 @@ class AppState {
     /** Lặp đoạn A–B (phím [ và ]), ms; -1 = chưa đặt. */
     var abA by mutableStateOf(-1L)
     var abB by mutableStateOf(-1L)
+    /** Hẹn giờ tắt: lúc tắt (ms, 0 = không hẹn), hoặc hết phim đang xem. */
+    var sleepAt by mutableStateOf(0L)
+    var sleepAtEnd by mutableStateOf(false)
+    /** Đến giờ thì đóng luôn PlayerM (không thì chỉ dừng phim). */
+    var sleepQuit by mutableStateOf(Settings.string("sleepQuit") == "1")
+    /** Nhờ Main đóng app như bấm nút ✕. */
+    var quitAsked by mutableStateOf(false)
     /** Các chương của phim đang phát (rỗng = phim không chia chương). */
     var chapters by mutableStateOf<List<Chapter>>(emptyList())
     /** Đoạn mở đầu / kết thúc đang chiếu, để mời bỏ qua. */

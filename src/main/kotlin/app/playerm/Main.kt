@@ -178,6 +178,7 @@ fun main(args: Array<String>) {
         }
 
         LaunchedEffect(Unit) { app.ai.prepare() }
+        LaunchedEffect(app.quitAsked) { if (app.quitAsked) quit() }
         LaunchedEffect(app.playing, winState.isMinimized) { KeepAwake.set(app.playing, !winState.isMinimized) }
         // lưu chỗ xem dở mỗi 30 giây: máy tắt ngang hay app văng cũng chỉ mất tối đa 30 giây
         LaunchedEffect(Unit) {
@@ -441,6 +442,22 @@ private fun buildMenu(app: AppState, a: Actions, player: VideoPlayer, quit: () -
                 MenuEntry("Lặp lại một video", checked = app.repeat == "one") { a.setRepeat("one") },
                 MenuEntry("Lặp lại cả danh sách", checked = app.repeat == "all") { a.setRepeat("all") },
                 MenuEntry(sep = true),
+                MenuEntry(
+                    "Hẹn giờ tắt" + when {
+                        app.sleepAtEnd -> " (hết phim này)"
+                        app.sleepAt > 0 -> " (còn ${((app.sleepAt - System.currentTimeMillis()) / 60_000 + 1).coerceAtLeast(1)} phút)"
+                        else -> ""
+                    },
+                    children = listOf(15, 30, 45, 60, 90, 120).map { m -> MenuEntry("Sau $m phút", enabled = has) { a.sleep(m) } } + listOf(
+                        MenuEntry("Hết phim này", checked = app.sleepAtEnd, enabled = has) { a.sleep(-1) },
+                        MenuEntry("Thôi hẹn giờ", enabled = app.sleepAt > 0 || app.sleepAtEnd) { a.sleep(0) },
+                        MenuEntry(sep = true),
+                        MenuEntry("Đến giờ thì đóng PlayerM", checked = app.sleepQuit) {
+                            app.sleepQuit = !app.sleepQuit
+                            Settings.putString("sleepQuit", if (app.sleepQuit) "1" else "0")
+                        },
+                    ),
+                ),
                 // danh sách tốc độ nằm ở nhánh riêng, không thì menu Phát cao hơn cửa sổ nhỏ
                 MenuEntry("Tốc độ (${app.speed}x)", children = SPEEDS.mapIndexed { i, sp ->
                     MenuEntry("Tốc độ ${sp}x", checked = app.speedIdx == i) {
@@ -456,6 +473,7 @@ private fun buildMenu(app: AppState, a: Actions, player: VideoPlayer, quit: () -
             children = listOf(
                 MenuEntry("Bật / tắt phụ đề", checked = app.ccOn, enabled = has) { a.cc() },
                 MenuEntry("Nạp phụ đề từ file…", enabled = has) { a.subtitleFile() },
+                MenuEntry("Tìm phụ đề trên mạng…", enabled = has) { app.dialog = Dlg.SubCat },
             ) + (app.current?.takeIf { it.src == "web" }?.let { app.web.subs(it.loc) }?.takeIf { it.isNotEmpty() }?.let { l ->
                 listOf(MenuEntry("Phụ đề của trang web", children = l.map { s -> MenuEntry(s.label) { a.webSub(s) } }))
             } ?: emptyList()) + listOf(
@@ -596,7 +614,7 @@ private fun aiMenu(app: AppState, a: Actions): MenuEntry {
                     MenuEntry(ai.showLabel(k), checked = ai.show == k) { ai.show = k; ai.changed(restart = false) }
                 },
             ),
-            MenuEntry("Dừng chờ phụ đề khi tua", checked = ai.waitOnSeek) { ai.waitOnSeek = !ai.waitOnSeek; ai.changed(restart = false) },
+            MenuEntry("Dừng chờ phụ đề khi mở phim và tua", checked = ai.waitOnSeek) { ai.waitOnSeek = !ai.waitOnSeek; ai.changed(restart = false) },
             MenuEntry("Danh sách câu", "Alt+E", checked = app.cueList) { a.cueList() },
             MenuEntry("Kiểu chữ (cỡ, vị trí, màu)…") { app.dialog = Dlg.SubLook },
             MenuEntry("Tên riêng khi dịch…", enabled = has) { app.dialog = Dlg.NameTable },
@@ -692,6 +710,7 @@ private fun wire(app: AppState, player: VideoPlayer, a: Actions) {
             player.setVolume(app.volume)
             player.setRate(app.speed)
             if (app.chapters.isEmpty()) a.loadChapters()
+            a.loadPendingSub()
             player.setMute(app.muted)
         }
     }

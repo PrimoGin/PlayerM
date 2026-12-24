@@ -197,8 +197,24 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
             stopSession()
             ccKept = ""
             restart()
+            waitAtOpen()
         }
     }
+
+    /** Vừa mở phim mà "Dừng chờ phụ đề" đang bật: đợi phim bắt đầu chạy rồi dừng tới khi nghe được đoạn đầu. */
+    private fun waitAtOpen() {
+        if (!waitOnSeek || mode != "hear") return
+        val e = app.current
+        openWait?.cancel()
+        openWait = scope.launch {
+            val until = System.currentTimeMillis() + 15_000
+            while (!app.playing && System.currentTimeMillis() < until) delay(50)
+            // mở lại phim đã nghe rồi thì câu có sẵn, khỏi dừng
+            if (app.current === e && app.aiOn && app.playing && heardTo < player.time() + 5000 && !cueNear(player.time())) startWait()
+        }
+    }
+
+    private var openWait: Job? = null
 
     private fun stopSession() {
         job?.cancel()
@@ -214,7 +230,9 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
         allCues = emptyList()
         allRev = ""
         running = false
-        if (waiting) { waiting = false; if (!app.playing && app.current != null) player.togglePlay() }
+        openWait?.cancel()
+        heardTo = -1
+        endWait()
         if (id.isNotEmpty()) scope.launch(Dispatchers.IO) { runCatching { SubAi.post("/session/close", JSONObject().put("id", id)) } }
     }
 
@@ -251,6 +269,8 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
             throw ce
         } catch (ex: Exception) {
             running = false
+            openWait?.cancel()
+            endWait()
             statusText = "Lỗi: ${ex.message ?: ex}"
             app.status = "Không bật được phụ đề AI: ${ex.message ?: ex}"
         }
@@ -316,7 +336,7 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
         if (mode == "pikpak") {
             if (e.src != "pk") throw IllegalStateException("Phụ đề AI PikPak chỉ dùng cho phim trên PikPak")
             val api = Services.pikpak
-            val f = api.getFile(e.loc)
+            val f = app.pikpak.file(e)
             if (f.hash.isNullOrEmpty()) throw IllegalStateException("PikPak không cho mã nội dung của phim này")
             o.put("gcid", f.hash).put("fileId", e.loc)
             val media = runCatching { java.net.URI(url).rawQuery?.split("&")?.firstOrNull { it.startsWith("g=") }?.substring(2) }.getOrNull()
@@ -440,10 +460,16 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
     private fun checkWait(pos: Long) {
         if (!waiting) return
         val ready = heardTo == Long.MAX_VALUE || heardTo >= pos + 5000 || cueNear(pos)
-        if (ready || System.currentTimeMillis() - waitStart > 90_000) {
-            waiting = false
-            if (!app.playing) player.togglePlay()
-        }
+        if (ready || System.currentTimeMillis() - waitStart > 90_000) endWait()
+    }
+
+    /** Thôi chờ mà không phát tiếp (hẹn giờ tắt). */
+    fun dropWait() { waiting = false }
+
+    private fun endWait() {
+        if (!waiting) return
+        waiting = false
+        if (!app.playing && app.current != null) player.togglePlay()
     }
 
     // ------------------------------------------------------------------ hiện
@@ -489,7 +515,7 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
         val dir = if (cut > 0) e.loc.substring(0, cut) else ""
         val pk = app.pkFolder
         return when {
-            e.src == "pk" && pk != null -> "pk::${pk.loc}" to "thư mục ${pk.name}"
+            e.src == "pk" && pk != null -> "pk:${pk.nasId}:${pk.loc}" to "thư mục ${pk.name}"
             (e.src == "local" || e.src == "nas") && dir.isNotEmpty() ->
                 "${e.src}:${e.nasId}:$dir" to "thư mục " + dir.substring(dir.lastIndexOfAny(charArrayOf('/', '\\')) + 1).ifEmpty { dir }
             else -> e.key to "phim này"
@@ -512,6 +538,7 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
                 if (s.optBoolean("text")) out += "embedded:${s.optInt("index")}" to "Trong phim: ${name.ifEmpty { "phụ đề ${i + 1}" }}"
             }
         }
+        Settings.subFile(e.key).takeIf { it.isNotEmpty() && File(it).isFile }?.let { out += it to "Đã tải trên mạng (SubtitleCat)" }
         if (e.src == "web") app.web.subs(e.loc).forEachIndexed { i, s -> out += "$WEB_SUB$i" to "Trên trang web: ${s.label}" }
         if (e.src == "local") {
             val f = File(e.loc)
@@ -521,6 +548,15 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
             }?.sortedBy { it.name }?.forEach { out += it.absolutePath to "File: ${it.name}" }
         }
         return out
+    }
+
+    /** Dịch phụ đề có sẵn [src] (đường dẫn file, hoặc "embedded:n"). */
+    fun translateSub(src: String) {
+        subSource = src
+        mode = "subs"
+        if (target.isEmpty()) target = "vi"
+        save()
+        if (app.aiOn) restart() else on()
     }
 
     /** Phụ đề đã chọn trong hộp thoại thành thứ SubAI đọc được: phụ đề của trang web thì tải về máy trước. */

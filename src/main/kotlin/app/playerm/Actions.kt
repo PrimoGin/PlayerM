@@ -10,6 +10,9 @@ import app.playerm.ui.PickReq
 import app.playerm.data.Entry
 import app.playerm.data.Settings
 import app.playerm.data.fmtTime
+import app.playerm.data.isPikPakShare
+import app.playerm.core.PikPakApi
+import app.playerm.ui.Dlg
 import app.playerm.player.VideoPlayer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -33,7 +36,8 @@ class Actions(
 
     /** Phát [e]; [queue] là danh sách để chuyển tập trước/sau (mặc định: các video cùng thư mục). */
     fun play(e: Entry, queue: List<Entry>? = null) {
-        if (queue != null) app.queue = queue.filter { !it.dir }
+        if (e.src == "web" && isPikPakShare(e.loc)) { openShare(e.loc); return }
+        if (queue != null) app.queue = queue.filter { !it.dir && !(it.src == "web" && isPikPakShare(it.loc)) }
         if (queue != null || e.src != "pk") app.pkFolder = if (e.src == "pk") app.stack("pk").lastOrNull() else null
         app.loopCue = null
         app.chapters = emptyList()
@@ -55,6 +59,7 @@ class Actions(
                 app.time = start
                 app.length = e.durationSec * 1000
                 app.ccOn = true
+                pendingSub = Settings.subFile(e.key)
                 player.open(url, opts)
                 app.subDelayMs = 0
                 app.audioDelayMs = 0
@@ -66,6 +71,127 @@ class Actions(
                 app.status = "Không mở được ${e.name}: ${ex.message ?: ex}"
             }
         }
+    }
+
+    /** Phụ đề đã tải trên mạng cho phim này, nạp khi phim bắt đầu chạy (trước đó VLC chưa nhận). */
+    private var pendingSub = ""
+
+    fun loadPendingSub() {
+        val p = pendingSub
+        pendingSub = ""
+        if (p.isNotEmpty() && File(p).isFile) player.addSubtitleFile(p)
+    }
+
+    /** Dùng phụ đề [f] vừa tải trên mạng cho phim [e], nhớ cho lần sau. */
+    fun useFoundSub(e: Entry, f: File, label: String) {
+        Settings.setSubFile(e.key, f.absolutePath)
+        if (app.current?.key != e.key) return
+        player.addSubtitleFile(f.absolutePath)
+        app.ccOn = true
+        app.status = "Đã nạp phụ đề $label"
+    }
+
+    // ---- link chia sẻ PikPak
+
+    fun openShare(url: String, pass: String = "") {
+        openJob?.cancel()
+        val me = ++linkSeq
+        scope.launch {
+            app.status = "Đang mở link chia sẻ PikPak…"
+            try {
+                val (root, items) = withContext(Dispatchers.IO) { app.pikpak.openShare(url, pass) }
+                // nhớ kèm mật khẩu của link để lần sau mở lại được
+                val keep = if (pass.isBlank() || Regex("[?&#](pwd|password|pass_code|code)=").containsMatchIn(url)) url
+                else url + (if ('?' in url) "&" else "?") + "pwd=" + java.net.URLEncoder.encode(pass.trim(), Charsets.UTF_8)
+                withContext(Dispatchers.IO) { if (keep != url) app.web.forget(url); app.web.remember(keep, items.firstOrNull()?.name ?: "Link chia sẻ PikPak", "") }
+                if (me != linkSeq) return@launch
+                app.dialog = null
+                app.libVisible = true
+                app.fullscreen = false
+                app.query = ""
+                val only = items.singleOrNull()
+                app.invalidate("pk")
+                app.stacks["pk"] = if (only?.dir == true) listOf(root, only) else listOf(root)
+                app.tab = "pk"
+                app.status = if (items.isEmpty()) "Link chia sẻ không có phim" else ""
+                if (only != null && !only.dir) play(only, items)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (ex: PikPakApi.NeedPassCodeException) {
+                app.status = ""
+                app.dialog = Dlg.SharePass(url, ex.wrong)
+            } catch (ex: Exception) {
+                app.status = "Không mở được link chia sẻ: ${ex.message ?: ex}"
+                if (!app.pikpak.loggedIn) app.dialog = Dlg.PikPak
+            }
+        }
+    }
+
+    /** Phim đang xem thuộc link chia sẻ chưa lưu (PikPak có thể chỉ cho xem một đoạn). */
+    val sharedNow: Boolean get() = app.pikpak.shareOf(app.current) != null
+
+    /** Lưu phim chia sẻ đang xem vào PikPak của Sơn rồi phát tiếp bản đó. */
+    fun saveShared() {
+        val e = app.current ?: return
+        if (!sharedNow || savingShare) return
+        savingShare = true
+        scope.launch {
+            app.status = "Đang lưu vào PikPak, có thể mất tới 90 giây…"
+            try {
+                val mine = withContext(Dispatchers.IO) { app.pikpak.saveShared(e) }
+                if (app.current?.key != e.key) { app.status = "Đã lưu vào PikPak: thư mục Pack From Shared"; return@launch }
+                val at = maxOf(player.time(), Settings.resume(e.key))
+                if (at > 0) Settings.setResume(mine.key, at)
+                Settings.subFile(e.key).takeIf { it.isNotEmpty() }?.let { Settings.setSubFile(mine.key, it) }
+                app.queue = app.queue.map { if (it.key == e.key) mine else it }
+                play(mine)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (ex: Exception) {
+                app.status = "Không lưu được: ${ex.message ?: ex}"
+            } finally {
+                savingShare = false
+            }
+        }
+    }
+
+    private var savingShare = false
+
+    // ---- hẹn giờ tắt
+
+    private var sleepJob: Job? = null
+
+    /** [min] phút nữa thì tắt; 0 = thôi hẹn; -1 = hết phim đang xem. */
+    fun sleep(min: Int) {
+        sleepJob?.cancel()
+        app.sleepAt = 0
+        app.sleepAtEnd = min < 0
+        val what = if (app.sleepQuit) "đóng PlayerM" else "dừng phim"
+        app.status = if (min == 0) "Thôi hẹn giờ" else if (min < 0) "Hết phim này thì $what" else "$min phút nữa thì $what"
+        if (min <= 0) return
+        val at = System.currentTimeMillis() + min * 60_000L
+        app.sleepAt = at
+        sleepJob = scope.launch {
+            // hỏi giờ thật từng giây: máy ngủ rồi thức dậy thì vẫn đúng giờ hẹn
+            var told = false
+            while (true) {
+                val left = at - System.currentTimeMillis()
+                if (left <= 0) break
+                if (left < 60_000 && !told) { told = true; app.status = "1 phút nữa thì $what · huỷ ở menu Phát › Hẹn giờ tắt" }
+                delay(minOf(1000, left))
+            }
+            sleepNow()
+        }
+    }
+
+    private fun sleepNow() {
+        app.sleepAt = 0
+        app.sleepAtEnd = false
+        saveResume()
+        if (app.sleepQuit) { app.quitAsked = true; return }
+        aiSubs.dropWait()
+        if (app.playing) player.togglePlay()
+        app.status = "Đã dừng phim theo hẹn giờ"
     }
 
     private var openJob: Job? = null
@@ -447,6 +573,7 @@ class Actions(
             app.status = "Link phải bắt đầu bằng http:// hoặc https://"
             return
         }
+        if (isPikPakShare(u)) { openShare(u); return }
         openJob?.cancel()
         val me = ++linkSeq
         scope.launch {
@@ -558,9 +685,17 @@ class Actions(
 
     /** VLC báo hết video. */
     fun onFinished() {
-        Settings.removeResume(app.current?.key)
         val cur = app.current ?: return
+        // link chia sẻ chưa lưu: PikPak cắt sau chừng 10 phút, VLC tưởng hết phim; đừng sang tập kế
+        if (sharedNow && cur.durationSec > 0 && app.length in 1 until cur.durationSec * 1000 - 60_000) {
+            Settings.setResume(cur.key, (app.length - 5000).coerceAtLeast(0))
+            ended = true
+            app.status = "PikPak chỉ cho xem một đoạn của link chia sẻ. Bấm Lưu và xem tiếp ở dưới danh sách để lưu vào PikPak của anh"
+            return
+        }
+        Settings.removeResume(cur.key)
         ended = true // play() ở dưới đặt lại false
+        if (app.sleepAtEnd) { sleepNow(); return }
         when {
             app.repeat == "one" -> play(cur)
             app.autoNext || app.repeat == "all" -> {

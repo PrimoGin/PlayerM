@@ -378,12 +378,8 @@ fun AiSubPickDialog(app: AppState) {
             }
             return
         }
-        ai.subSource = src
-        ai.mode = "subs"
-        if (ai.target.isEmpty()) ai.target = "vi"
-        ai.save()
         app.dialog = null
-        if (app.aiOn) ai.restart() else ai.on()
+        ai.translateSub(src)
     }
     PmDialog("Dịch phụ đề có sẵn", 520.dp, 460.dp, { app.dialog = null }) {
         NoteText("Chọn phụ đề để dịch sang " + (if (ai.target == "en") "tiếng Anh" else "tiếng Việt") + " bằng " + ai.mtLabel() + ". Phụ đề gốc của VLC tạm tắt để không hiện hai lần.")

@@ -222,9 +222,11 @@ fun LibraryPanel(app: AppState, actions: Actions, modifier: Modifier = Modifier.
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(info, color = Pal.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(if (app.tab == "pk" && actions.sharedNow) "Link chia sẻ, chưa lưu" else info, color = Pal.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             Spacer(Modifier.width(8.dp))
-            PmButton(btn, { app.dialog = dlg })
+            if (app.tab == "pk" && actions.sharedNow) PmButton("Lưu và xem tiếp", { actions.saveShared() }, primary = true,
+                modifier = Modifier.tip("Lưu phim chia sẻ đang xem vào PikPak của mình rồi phát tiếp"))
+            else PmButton(btn, { app.dialog = dlg })
         }
     }
 }

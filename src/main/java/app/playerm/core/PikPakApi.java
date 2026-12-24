@@ -33,8 +33,9 @@ public class PikPakApi {
     static final String PACKAGE_NAME = "mypikpak.com";
     static final String USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:129.0) Gecko/20100101 Firefox/129.0";
-    static final String USER_HOST = "https://user.mypikpak.com";
-    static final String DRIVE_HOST = "https://api-drive.mypikpak.com";
+    /** Không final: bài thử trỏ sang máy chủ giả. */
+    static String USER_HOST = "https://user.mypikpak.com";
+    static String DRIVE_HOST = "https://api-drive.mypikpak.com";
     public static final String CAPTCHA_REDIRECT = "xlaccsdk01://xbase.cloud/callback?state=harbor";
 
     private static final String[] SALTS = {

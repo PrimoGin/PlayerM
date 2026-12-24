@@ -448,10 +448,28 @@ public final class Session {
         }
     }
 
+    /**
+     * SenseVoice nghe nhạc nền ra "The.", "I." (gắn tiếng Anh) hay một chữ Hán gắn tiếng Anh: không phải lời nói, bỏ (HANDOFF
+     * mục 51). "Yeah.", "Okay." thì để, có thể là lời thật.
+     */
+    static boolean musicNoise(String text, String lang) {
+        String w = text.replaceAll("[\\p{Punct}\\s。，、！？…]+", " ").trim().toLowerCase(java.util.Locale.ROOT);
+        if (w.equals("the") || w.equals("i") || w.equals("a")) return true;
+        return "en".equals(lang) && !w.isEmpty() && w.codePointCount(0, w.length()) <= 2 && w.codePoints().allMatch(Character::isIdeographic);
+    }
+
+    /** Đủ chữ để tin tiếng mô hình đoán: từ hai từ trở lên, hoặc từ ba chữ Nhật, Trung, Hàn. Một từ lẻ hay là nhạc. */
+    static boolean tellsMuch(String text) {
+        String w = text.replaceAll("[\\p{Punct}\\s。，、！？…]+", " ").trim();
+        int cjk = 0;
+        for (int i = 0; i < w.length(); i++) if (w.charAt(i) >= 0x2E80) cjk++;
+        return cjk >= 3 || (cjk == 0 && w.indexOf(' ') > 0);
+    }
+
     /** Câu ngắn hay bị đoán nhầm tiếng: khi các câu dài đầu tiên phần lớn cùng một tiếng, giữ tiếng đó cho cả phim. */
     private void voteLang(String spoken, int samples, String text) {
         if (!"auto".equals(asrChoice) || !"auto".equals(heardLang) || langVoteN >= LANG_GIVE_UP) return;
-        if (samples < RATE || text == null || text.trim().length() < 2) return;
+        if (samples < RATE || text == null || !tellsMuch(text)) return;
         String l = spoken == null ? "" : spoken;
         if (!Langs.SV.contains(l)) return;
         langVotes.merge(l, 1, Integer::sum);
@@ -575,7 +593,7 @@ public final class Session {
                 if (held != null && !held.equals(heardLang)) { heardLang = held; dirty = true; }
                 String sp = alt != null && !alt.equals("qwen3-asr") && !alt.equals("cohere-nano") ? heardLang : h.lang;
                 dropOld(en);
-                addLines(h.text, sp, st, en, h, x0);
+                if (!asr.tellsLang() || h.text == null || !musicNoise(h.text, h.lang)) addLines(h.text, sp, st, en, h, x0);
                 rest(st, System.currentTimeMillis() - t0);
                 if (asr.tellsLang()) voteLang(h.lang, smp.length, h.text);
             } catch (IOException e) {

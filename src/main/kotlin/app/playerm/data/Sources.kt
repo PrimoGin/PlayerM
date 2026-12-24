@@ -81,19 +81,55 @@ class NasSource : MediaSource {
     override fun playUrl(e: Entry) = StreamServer.url(e.nasId, e.loc)
 }
 
+/** Link chia sẻ PikPak (https://mypikpak.com/s/…). */
+fun isPikPakShare(url: String) = Regex("(?i)^https?://([a-z0-9-]+\\.)*[a-z0-9-]*pikpak[a-z0-9-]*\\.[a-z]+/s/[A-Za-z0-9_-]+").containsMatchIn(url.trim())
+
 class PikPakSource(private val api: PikPakApi) : MediaSource {
     override val id = "pk"
     override val label = "PikPak"
 
+    val loggedIn: Boolean get() = api.isLoggedIn
+
+    /** Link chia sẻ đã mở trong phiên này: mục của nó có nasId = "s:<mã>" (HANDOFF mục 52). */
+    private val shares = java.util.concurrent.ConcurrentHashMap<String, PikPakApi.Share>()
+
+    fun shareOf(e: Entry?): PikPakApi.Share? = e?.nasId?.takeIf { it.startsWith("s:") }?.let { shares[it.substring(2)] }
+
+    /** Mở link chia sẻ: hỏi PikPak luôn để biết link còn dùng được, cần mật khẩu không. Trả thư mục gốc của link và các mục. */
+    fun openShare(url: String, pass: String): Pair<Entry, List<Entry>> {
+        if (!api.isLoggedIn) throw IOException("đăng nhập PikPak trước (tab PikPak › Đăng nhập)")
+        val s = PikPakApi.Share.parse(url, pass) ?: throw IOException("không phải link chia sẻ PikPak")
+        val items = api.shareList(s, "")
+        shares[s.id] = s
+        val root = Entry(id, "Link chia sẻ", "", true, nasId = "s:" + s.id)
+        return root to entries(items, root.nasId)
+    }
+
+    private fun entries(l: List<PikPakApi.PFile>, nasId: String) = l
+        .filter { it.isFolder || it.isVideo || it.isAudio }
+        .map { Entry(id, it.name ?: "?", it.id, it.isFolder, it.size, it.durationSec, nasId = nasId, mtime = it.mtime, thumb = it.thumbnail ?: "") }
+
     override fun list(folder: Entry?): List<Entry> {
         if (!api.isLoggedIn) throw IOException("Chưa đăng nhập PikPak. Bấm Đăng nhập ở dưới, hoặc Sửa > Tài khoản PikPak…")
-        return api.list(folder?.loc ?: "")
-            .filter { it.isFolder || it.isVideo || it.isAudio }
-            .map { Entry(id, it.name ?: "?", it.id, it.isFolder, it.size, it.durationSec, mtime = it.mtime, thumb = it.thumbnail ?: "") }
+        val s = shareOf(folder)
+        return if (s != null) entries(api.shareList(s, folder!!.loc), folder.nasId) else entries(api.list(folder?.loc ?: ""), "")
+    }
+
+    /** Thông tin file của [e], kèm link phát. */
+    fun file(e: Entry): PikPakApi.PFile {
+        if (!e.nasId.startsWith("s:")) return api.getFile(e.loc)
+        val s = shareOf(e) ?: throw IOException("mở lại link chia sẻ của phim này trước")
+        return api.shareFile(s, e.loc)
+    }
+
+    /** Lưu phim [e] của link chia sẻ vào PikPak của Sơn, trả mục mới. Có thể mất tới 90 giây. */
+    fun saveShared(e: Entry): Entry {
+        val s = shareOf(e) ?: throw IOException("mở lại link chia sẻ của phim này trước")
+        return entries(listOf(api.saveFromShare(s, api.shareFile(s, e.loc))), "").firstOrNull() ?: throw IOException("PikPak lưu xong nhưng không trả phim")
     }
 
     override fun playUrl(e: Entry): String {
-        val f = api.getFile(e.loc)
+        val f = file(e)
         val url = if (f.hasOriginal()) f.originalLink() else f.bestLink(true)
         if (url.isNullOrEmpty()) throw IOException("PikPak chưa cho link phát của file này. Thử lại sau ít phút.")
         return url

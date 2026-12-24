@@ -308,6 +308,30 @@ def t_web():
     d = os.path.join(DATA, "websubs"); print("  tệp phụ đề:", os.listdir(d) if os.path.isdir(d) else "không có")
 if WITH_AI: step("YouTube", t_web)
 
+def t_wait():
+    """Dừng chờ phụ đề lúc mở phim (HANDOFF mục 52): bật AI ở phim B, mở phim A thì phải dừng rồi tự chạy tiếp."""
+    shutil.rmtree(os.path.join(DATA, "cache"), ignore_errors=True)
+    s = settings(); s.update({"aiMode": "hear", "aiAsr": "sensevoice", "aiTarget": "", "aiAsrCard": "0", "aiDenoise": "0", "aiWait": "1"}); s.pop("resume", None)
+    kill(); json.dump(s, open(os.path.join(DATA, "settings.json"), "w", encoding="utf-8")); start(B); time.sleep(2); click(.65, .4); key("alt", "i"); time.sleep(12)
+    subprocess.Popen([EXE, A], cwd=APP); t0 = time.time(); wait(lambda: main_win() and "phim-a" in main_win()[1], 15); seen = []
+    while time.time() - t0 < 40:
+        seen.append((round(time.time() - t0, 1), moving()[0]))
+        if len(seen) == 2: shot("cho-luc-mo-phim")
+        if any(not m for _, m in seen) and all(m for _, m in seen[-3:]): break
+    shot("cho-xong"); ok("mở phim thì dừng chờ phụ đề rồi tự chạy", any(not m for _, m in seen) and seen[-1][1], seen)
+    s = settings(); s["aiWait"] = "0"; kill(); json.dump(s, open(os.path.join(DATA, "settings.json"), "w", encoding="utf-8"))
+if WITH_AI: step("chờ lúc mở phim", t_wait)
+
+def t_subcat():
+    """SubtitleCat thật: tìm, chọn bản đầu, dùng. Trang web có thể chặn máy GitHub nên chỉ ghi lại."""
+    import pyperclip
+    f = os.path.join(VID, "rieng", "Interstellar.2014.1080p.mp4"); shutil.copy(B, f); kill(); start(f); click(.65, .4)
+    key("ctrl", "k"); time.sleep(.8); pyperclip.copy("Tìm phụ đề trên mạng"); key("ctrl", "v"); time.sleep(.6); key("enter"); w = wait(lambda: wins("Tìm phụ đề"), 6); time.sleep(8); shot("subcat-ket-qua")
+    ok("hộp Tìm phụ đề mở", bool(w)); h, _, l, t, r, b = w[0]
+    pyautogui.click((l + r) // 2, t + 228); time.sleep(6); shot("subcat-tieng"); pyautogui.click(r - 58, t + 232); time.sleep(8); shot("subcat-dung")
+    d = os.path.join(DATA, "subs"); print("  tệp phụ đề:", os.listdir(d) if os.path.isdir(d) else "không có", flush=True)
+step("SubtitleCat", t_subcat)
+
 def t_formats():
     """Nhiều dạng phim ở cả hai cách vẽ: hình phải chạy (HANDOFF mục 50)."""
     d = os.path.join(VID, "dang")

@@ -92,6 +92,8 @@ sealed class Dlg {
     object AiPanel : Dlg()
     object SubLook : Dlg()
     object NameTable : Dlg()
+    object SubCat : Dlg()
+    data class SharePass(val url: String, val wrong: Boolean) : Dlg()
     data class ConnEdit(val conn: SubAi.Conn?) : Dlg()
     data class Info(val title: String, val text: String) : Dlg()
 }
@@ -113,6 +115,8 @@ fun AppDialogs(app: AppState) {
         Dlg.AsrBench -> AsrBenchDialog(app)
         Dlg.SubLook -> SubLookDialog(app)
         Dlg.NameTable -> NameTableDialog(app)
+        Dlg.SubCat -> SubCatDialog(app)
+        is Dlg.SharePass -> SharePassDialog(app, d)
         // cả bảng cao theo nội dung, chỉ hộp thoại cuộn (hai lớp cuộn lồng nhau thì khó lăn tới cuối)
         Dlg.AiPanel -> PmDialog("Phụ đề AI", 470.dp, 760.dp, { app.dialog = null }) { AiPanel(app, app.actions, null) { app.dialog = null } }
         is Dlg.ConnEdit -> ConnEditDialog(app, d.conn)
@@ -766,7 +770,7 @@ private fun OpenLinkDialog(app: AppState) {
         app.actions.openLink(url, referer)
     }
     PmDialog("Mở link", 560.dp, 420.dp, { app.dialog = null }) {
-        LabeledField("Link video hoặc trang web", url, { url = it }, placeholder = "https://… (.mp4, .m3u8, YouTube…)",
+        LabeledField("Link video, trang web, hoặc link chia sẻ PikPak", url, { url = it }, placeholder = "https://… (.mp4, .m3u8, YouTube, mypikpak.com/s/…)",
             autoFocus = true, onEnter = { go() })
         if (clip.isNotEmpty()) NoteText("Đã lấy link trong bộ nhớ tạm.", Pal.ok)
         LabeledField("Trang gốc (Referer, nếu link cần)", referer, { referer = it }, placeholder = "để trống nếu không cần", onEnter = { go() })
@@ -777,6 +781,25 @@ private fun OpenLinkDialog(app: AppState) {
         ButtonRow {
             PmButton("Huỷ", { app.dialog = null })
             PmButton("Phát", { go() }, primary = true, enabled = url.isNotBlank())
+        }
+    }
+}
+
+/** Link chia sẻ PikPak có mật khẩu. */
+@Composable
+private fun SharePassDialog(app: AppState, d: Dlg.SharePass) {
+    var pass by remember { mutableStateOf("") }
+    fun go() {
+        if (pass.isBlank()) return
+        app.dialog = null
+        app.actions.openShare(d.url.replace(Regex("[?&](pwd|password|pass_code|code)=[^&#\\s]*"), ""), pass.trim())
+    }
+    PmDialog("Mật khẩu link chia sẻ", 440.dp, 230.dp, { app.dialog = null }) {
+        if (d.wrong) NoteText("Mật khẩu chưa đúng, thử lại.", Pal.accent)
+        LabeledField("Link này cần mật khẩu", pass, { pass = it }, autoFocus = true, onEnter = { go() })
+        ButtonRow {
+            PmButton("Huỷ", { app.dialog = null })
+            PmButton("Mở", { go() }, primary = true, enabled = pass.isNotBlank())
         }
     }
 }

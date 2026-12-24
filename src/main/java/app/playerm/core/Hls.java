@@ -331,9 +331,13 @@ public final class Hls {
      */
     public static int tsStart(byte[] d) {
         if (d.length > 188 && d[0] == 0x47 && d[188] == 0x47) return 0;
-        int lim = Math.min(d.length - 377, 64 * 1024);
+        // có trang chèn ảnh giả dài hơn 64 KB (HANDOFF mục 51): dò tới 4 MB, xa hơn thì đòi 5 gói liền cho khỏi nhầm với ảnh
+        int lim = Math.min(d.length - 377, 4 * 1024 * 1024);
         for (int o = 0; o < lim; o++) {
-            if (d[o] == 0x47 && d[o + 188] == 0x47 && d[o + 376] == 0x47) return o;
+            if (d[o] != 0x47) continue;
+            int need = o + 188 * 4 < d.length ? 5 : 3, k = 1;
+            while (k < need && d[o + 188 * k] == 0x47) k++;
+            if (k == need) return o;
         }
         return 0;
     }
