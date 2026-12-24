@@ -322,12 +322,15 @@ def t_wait():
     shutil.rmtree(os.path.join(DATA, "cache"), ignore_errors=True)
     s = settings(); s.update({"aiMode": "hear", "aiAsr": "sensevoice", "aiTarget": "", "aiAsrCard": "0", "aiDenoise": "0", "aiWait": "1"}); s.pop("resume", None)
     kill(); json.dump(s, open(os.path.join(DATA, "settings.json"), "w", encoding="utf-8")); start(B); time.sleep(2); click(.65, .4); key("alt", "i"); time.sleep(12)
-    subprocess.Popen([EXE, A], cwd=APP); t0 = time.time(); wait(lambda: main_win() and "phim-a" in main_win()[1], 15); seen = []
-    while time.time() - t0 < 40:
-        seen.append((round(time.time() - t0, 1), moving()[0]))
-        if len(seen) == 2: shot("cho-luc-mo-phim")
-        if any(not m for _, m in seen) and all(m for _, m in seen[-3:]): break
-    shot("cho-xong"); ok("mở phim thì dừng chờ phụ đề rồi tự chạy", any(not m for _, m in seen) and seen[-1][1], seen)
+    # đổi qua lại giữa các phim: phim trước đang chạy là lúc dễ dừng nhầm phim cũ; mỗi lượt xoá bộ nhớ đệm để phải nghe lại
+    for i, f in enumerate([A, B, A, B, A]):
+        shutil.rmtree(os.path.join(DATA, "cache"), ignore_errors=True)
+        n = os.path.basename(f)[:6]; subprocess.Popen([EXE, f], cwd=APP); t0 = time.time(); wait(lambda: main_win() and n in main_win()[1], 15); seen = []
+        while time.time() - t0 < 40:
+            seen.append((round(time.time() - t0, 1), moving()[0]))
+            if len(seen) == 2: shot(f"cho-luc-mo-phim-{i + 1}")
+            if any(not m for _, m in seen) and all(m for _, m in seen[-3:]): break
+        shot(f"cho-xong-{i + 1}"); ok(f"mở phim thì dừng chờ phụ đề rồi tự chạy, lượt {i + 1}", any(not m for _, m in seen) and seen[-1][1], seen[:12]); time.sleep(3)
     s = settings(); s["aiWait"] = "0"; kill(); json.dump(s, open(os.path.join(DATA, "settings.json"), "w", encoding="utf-8"))
 if WITH_AI: step("chờ lúc mở phim", t_wait)
 
@@ -360,7 +363,7 @@ kill()
 for f in ("subai.log", "llama-server.log"):
     for base in (DATA, os.path.join(APP, "data")):
         p = os.path.join(base, f)
-        if os.path.isfile(p): shutil.copy(p, os.path.join(OUT, f))
+        if os.path.isfile(p): shutil.copy(p, os.path.join(OUT, f if base == DATA else "portable-" + f))
 bad = [r for r in results if not r[1]]
 open(os.path.join(OUT, "ket-qua.txt"), "w", encoding="utf-8").write("\n".join(("ĐẠT  " if g else "HỎNG ") + a + "  · " + str(c) for a, g, c in results))
 print(f"\n{len(results) - len(bad)}/{len(results)} đạt")

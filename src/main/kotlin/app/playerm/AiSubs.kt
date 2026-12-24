@@ -206,15 +206,22 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
         if (!waitOnSeek || mode != "hear") return
         val e = app.current
         openWait?.cancel()
+        // app.playing lúc này còn là của phim trước: dừng theo nó là dừng nhầm phim cũ, phim mới vẫn chạy (HANDOFF mục 52)
+        started = false
         openWait = scope.launch {
             val until = System.currentTimeMillis() + 15_000
-            while (!app.playing && System.currentTimeMillis() < until) delay(50)
+            while (!started && System.currentTimeMillis() < until) delay(50)
+            if (!started) return@launch
             // mở lại phim đã nghe rồi thì câu có sẵn, khỏi dừng
             if (app.current === e && app.aiOn && app.playing && heardTo < player.time() + 5000 && !cueNear(player.time())) startWait()
         }
     }
 
     private var openWait: Job? = null
+    private var started = false
+
+    /** VLC báo phim đang mở đã bắt đầu chạy. */
+    fun onStarted() { started = true }
 
     private fun stopSession() {
         job?.cancel()

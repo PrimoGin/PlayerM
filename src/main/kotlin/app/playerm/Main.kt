@@ -711,6 +711,7 @@ private fun wire(app: AppState, player: VideoPlayer, a: Actions) {
             player.setRate(app.speed)
             if (app.chapters.isEmpty()) a.loadChapters()
             a.loadPendingSub()
+            app.ai.onStarted()
             player.setMute(app.muted)
         }
     }
