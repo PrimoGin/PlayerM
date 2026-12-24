@@ -14,6 +14,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Bắt đầu 19/12/2026, cập
 - **Bản mới nhất: build-33** (24/12/2026 14:05 giờ VN, run 51532435215, commit 2f0e612): VLC 3.0.24, hết lỗi không thoát hẳn, bật phụ đề AI thì tắt phụ đề thường (mục 48f, 50). **Sơn chưa thử.** Trước đó: build-32 (24/12, mục 48), build-31 (mục 45, 46).
 - **Repo đã PUBLIC từ 23/12/2026** (Sơn đổi): ai cũng đọc được mã, HANDOFF, log và release. Không ghi khoá, mật khẩu, tên phim riêng, địa chỉ NAS thật, thông tin cá nhân vào đây.
 - **Chưa dựng:** không còn mã app nào chờ dựng.
+- **CHỜ SƠN DUYỆT (24/12, mục 51), chưa viết mã:** 2 lỗi đã tái hiện (SenseVoice nghe nhạc ra "The."; phần ảnh giả HLS dài hơn 64 KB) và 4 tính năng lấy từ readerPM.
 - **Tài liệu cho người dùng (24/12, mục 49):** `CHANGELOG.md` (lịch sử + việc cần cải thiện so với player khác), `HUONG-DAN.md` (mô hình, card, đo tốc độ), `README.md`. **Mỗi lần dựng: chuyển mục "Chưa dựng" của CHANGELOG thành build-N; đổi nút, mô hình thì sửa HUONG-DAN.**
 - **Chờ Sơn nghe thử Cohere Nano** rồi mới cho "Tự chọn" dùng (phim Hàn trước).
 - **Tạm dừng:** ý 7 "Xem gần đây" (Sơn 22/12 16:11: "tạm dừng để đó"), chưa viết gì.
@@ -1022,3 +1023,11 @@ Ba việc: sửa bộ dịch (47a–47d), thêm Cohere Nano (47e), và 4 mục �
 - **Bộ thử thêm:** 6 dạng phim (AV1, HEVC 10-bit + AC3 + ASS, MPEG-2, MPEG-4, VP9, WMV) ở cả hai cách vẽ, phụ đề trong phim; đầu vào `chi` để chạy riêng một bước.
 - Chưa sửa, có từ trước: phim có phụ đề mà không đánh dấu mặc định thì VLC không tự bật, trong khi nút CC vẫn sáng.
 - **Thử lại chính bản build-33 đã phát hành:** `test-windows` 50/50, `test-gui` 18/18, lặp đóng app 0/40 lần kẹt (run 51532888685, 51532892483, 51532895656).
+
+## 51. 24/12/2026 15:14 — Sơn gửi file "Đối chiếu ba bản reader" (Android, iOS, PlayerM) — ĐÃ KIỂM PHẦN PLAYERM, CHƯA VIẾT MÃ, CHỜ SƠN DUYỆT
+
+File xếp sáu lỗi cần bù; PlayerM dính **hai**, cả hai đã tái hiện trên mã hiện tại:
+1. **HLS có "đầu giả" dài hơn 64 KB:** `Hls.tsStart` chỉ dò 64 KB đầu. Thử: phần giả 60 KB tìm ra, 70 KB và 200 KB trả 0 (không cắt) → VLC và SubAI không đọc được. Sửa: dò tới 4 MB, đòi nhiều byte đồng bộ liên tiếp hơn cho khỏi nhầm.
+2. **SenseVoice nghe nhạc ra chữ:** 60 đoạn nhạc tổng hợp cho 28 lần "The.", 18 lần "I.", còn lại "Yeah.", "Okay.", "我."; 56/60 bị gắn tiếng Anh. `Session.voteLang` nhận mọi câu từ 2 ký tự, đủ 12 câu mà 3/4 cùng tiếng thì khoá tiếng → phim Nhật mở đầu bằng bài hát có thể bị giữ ở tiếng Anh và chuyển nhầm sang Parakeet. Chưa thử phim thật; trong app còn có VAD và DPDFNet lọc trước. Sửa: câu chỉ có một từ kiểu này không được bỏ phiếu; "The.", "I." đứng một mình thì không hiện. Cohere Nano không dính (bỏ phiếu theo chữ viết).
+
+Bốn tính năng file đề nghị thêm vào PlayerM, đã kiểm là chưa có: mở link chia sẻ PikPak (lõi `PikPakApi.Share`, `shareList` có sẵn, thiếu giao diện), tìm phụ đề SubtitleCat, hẹn giờ tắt, dừng chờ phụ đề AI lúc mở phim (giờ chỉ có lúc tua, tắt sẵn). Bốn lỗi kia không phải của PlayerM: phần Gemini đã sửa ở mục 48, phần tải HLS thì PlayerM không có tính năng tải.
