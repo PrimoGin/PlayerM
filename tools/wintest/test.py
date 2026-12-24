@@ -255,6 +255,55 @@ def t_native():
     s = settings(); s["render"] = "direct"; kill(); json.dump(s, open(os.path.join(DATA, "settings.json"), "w", encoding="utf-8"))
 if WITH_AI: step("VLC vẽ trực tiếp", t_native)
 
+def resume_of(name):
+    return next((v for k, v in settings().get("resume", {}).items() if name in k), None)
+
+def close_app():
+    w = main_win(); win32gui.PostMessage(w[0], win32con.WM_CLOSE, 0, 0); t = time.time()
+    while procs() and time.time() - t < 15: time.sleep(.2)
+    return round(time.time() - t, 1)
+
+def t_chapter():
+    """Chương, phím S, lặp A–B (HANDOFF mục 48)."""
+    kill(); T = os.path.join(VID, "tap", "tap-1.mkv"); start(T); time.sleep(2); click(.65, .4)
+    for _ in range(4): key("right")
+    time.sleep(1.5); shot("chuong-mo-dau"); key("s"); time.sleep(1.5); shot("sau-bo-qua")
+    key("["); time.sleep(3); key("]"); time.sleep(12); shot("lap-a-b"); t = close_app()
+    r = resume_of("tap-1"); ok("S bỏ qua mở đầu, lặp A–B giữ trong đoạn", bool(r) and 49000 <= r <= 60000, f"chỗ dừng {r} ms"); ok("đóng app", t < 5, f"{t} giây")
+    start(T); time.sleep(3); click(.65, .4, button="right"); time.sleep(1); shot("menu-chinh"); key("esc")
+    for _ in range(5): key("ctrl", "right")
+    time.sleep(1.5); shot("chuong-ket-thuc"); key("s"); time.sleep(5); ok("S ở đoạn kết: sang tập kế", "tap-2" in main_win()[1], main_win()[1]); shot("tap-ke")
+    s = settings(); s["render"] = "native"; kill(); json.dump(s, open(os.path.join(DATA, "settings.json"), "w", encoding="utf-8"))
+    start(T); time.sleep(2); click(.65, .4)
+    for _ in range(3): key("right")
+    time.sleep(1.5); shot("native-chuong"); s = settings(); s["render"] = "direct"; kill(); json.dump(s, open(os.path.join(DATA, "settings.json"), "w", encoding="utf-8"))
+step("chương, lặp A–B", t_chapter)
+
+def t_nano():
+    s = settings(); s.update({"aiMode": "hear", "aiAsr": "cohere-nano", "aiTarget": "vi", "aiTranslator": "hy-mt3", "aiGpuCard": "cpu", "aiAsrCard": "0", "aiDenoise": "0"})
+    s.pop("resume", None); kill(); json.dump(s, open(os.path.join(DATA, "settings.json"), "w", encoding="utf-8")); start(A); time.sleep(3); click(.65, .4); key("alt", "i"); time.sleep(1); key("alt", "e")
+    for i in range(3): time.sleep(20); shot(f"nano-{20 * (i + 1)}s")
+    t = close_app(); ok("đóng app lúc Nano đang nghe", t < 9, f"{t} giây"); time.sleep(2); got = []
+    for f in os.listdir(os.path.join(DATA, "cache")):
+        j = json.load(open(os.path.join(DATA, "cache", f), encoding="utf-8"))
+        if j.get("asr") == "cohere-nano": got += j.get("lines", [])
+    ok("Cohere Nano nghe được trên Windows", len(got) > 5, f"{len(got)} câu; vd. {[(l['t'], l.get('vi')) for l in got[:4]]}")
+if WITH_AI: step("Cohere Nano", t_nano)
+
+def t_web():
+    """Link YouTube thật. Máy của GitHub hay bị YouTube chặn, nên chỉ ghi lại kết quả, không tính là hỏng."""
+    import pyperclip
+    exe = os.path.join(DATA, "models", "ytdlp", "yt-dlp.exe"); U = "https://www.youtube.com/watch?v=jNQXAC9IVRw"
+    r = subprocess.run([exe, "-J", "--no-playlist", U], capture_output=True, text=True, errors="replace", timeout=120)
+    try:
+        j = json.loads(r.stdout); print("  yt-dlp:", j.get("extractor_key"), "phụ đề", list((j.get("subtitles") or {}))[:20], "máy nghe", [k for k in (j.get("automatic_captions") or {}) if k.endswith("-orig") or k == "vi"], "dạng", [x.get("ext") for x in next(iter((j.get("subtitles") or {}).values()), [])])
+    except Exception: print("  yt-dlp không lấy được:", r.stderr[-300:]); return
+    kill(); start(A); click(.65, .4); pyperclip.copy(U); key("ctrl", "v"); time.sleep(20); shot("youtube"); ok("mở link YouTube", True, main_win()[1])
+    click(.65, .4, button="right"); time.sleep(1); shot("youtube-menu"); key("esc")
+    key("ctrl", "k"); time.sleep(.8); pyperclip.copy("Phụ đề của trang web"); key("ctrl", "v"); time.sleep(.8); shot("youtube-tim-phu-de"); key("enter"); time.sleep(6); shot("youtube-phu-de")
+    d = os.path.join(DATA, "websubs"); print("  tệp phụ đề:", os.listdir(d) if os.path.isdir(d) else "không có")
+if WITH_AI: step("YouTube", t_web)
+
 def t_portable():
     kill(); d = os.path.join(APP, "data"); os.makedirs(d, exist_ok=True); open(os.path.join(d, "import-from.txt"), "w").write(DATA)
     start(A); time.sleep(3); ok("portable: chép cài đặt và phát được", os.path.isfile(os.path.join(d, "settings.json")) and not os.path.exists(os.path.join(d, "import-from.txt")) and "phim-a" in main_win()[1], os.listdir(d)); shot("portable")

@@ -258,7 +258,10 @@ public final class Gemini implements Mt {
             // bản mới có thêm mô hình: hỏi lại danh sách; hỏi không được thì tạm dùng chuỗi cũ
             try { pickModel(); } catch (Refused e) { if (e.badKey) throw e; } catch (IOException ignored) { }
         }
-        String src = Langs.of(lines, spoken);
+        return batch(context, lines, Langs.of(lines, spoken), target, stop);
+    }
+
+    private String[] batch(List<Item> context, List<String> lines, String src, String target, BooleanSupplier stop) throws IOException {
         String in = input(context, lines, names), sys = system(target, src);
         int n = lines.size();
         String[] keep = null; // câu đã có từ lần trả lời thiếu, để không mất khi đổi mô hình
@@ -298,6 +301,11 @@ public final class Gemini implements Mt {
                     // mã 200 mà danh sách rỗng hay thiếu quá nửa: coi như hỏng, không thì mất câu dịch
                     why = new IOException("Gemini trả thiếu bản dịch");
                     rest = 10 * 60_000;
+                    if (n < FEW) {
+                        // chỉ còn vài câu hỏi lại: nhiều khi tại câu, không tại mô hình. Nghỉ ngắn, Session hỏi lại vài lần rồi thôi
+                        COOL.put(id, System.currentTimeMillis() + 60_000);
+                        return keep;
+                    }
                 } catch (Refused e) {
                     if (e.badKey) throw e;
                     if (e.daily) { markOut(id); continue; }
@@ -305,6 +313,21 @@ public final class Gemini implements Mt {
                     rest = Math.max(e.busy ? 5 * 60_000 : 60_000, e.retryMs);
                 } catch (Net.Stopped e) {
                     throw e;
+                } catch (Blocked e) {
+                    // Google chặn vì nội dung: mô hình khác của Google cũng vậy. Chia đôi để chỉ mất đúng câu bị chặn
+                    Log.w("Gemini " + id + ": " + e.getMessage() + ", " + n + " câu");
+                    if (n == 1) return new String[]{""};
+                    int half = n / 2;
+                    String[] a = batch(context, lines.subList(0, half), src, target, stop), b;
+                    String[] all = java.util.Arrays.copyOf(a, n);
+                    try {
+                        b = batch(context, lines.subList(half, n), src, target, stop);
+                    } catch (Net.Stopped x) {
+                        if (x.done != null) System.arraycopy(x.done, 0, all, half, x.done.length);
+                        throw new Net.Stopped(all);
+                    }
+                    System.arraycopy(b, 0, all, half, b.length);
+                    return all;
                 } catch (java.net.http.HttpTimeoutException | NoAnswer e) {
                     why = e instanceof NoAnswer ? e : new IOException("Gemini trả lời quá lâu");
                     rest = 10 * 60_000;
@@ -325,7 +348,15 @@ public final class Gemini implements Mt {
         return r;
     }
 
-    /** Mô hình trả lời mà không có bản dịch (từ chối câu, hoặc rỗng). */
+    private static final int FEW = 4;
+    private static final java.util.Set<String> BLOCKS = java.util.Set.of("SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "RECITATION", "SPII", "OTHER");
+
+    /** Google không dịch đoạn này vì nội dung. */
+    private static final class Blocked extends IOException {
+        Blocked(String why) { super("Google không dịch đoạn này (" + why + ")"); }
+    }
+
+    /** Mô hình trả lời mà không có bản dịch. */
     private static final class NoAnswer extends IOException {
         NoAnswer(String m) { super(m); }
     }
@@ -411,7 +442,8 @@ public final class Gemini implements Mt {
                 if (!Json.bool(pm, "thought", false)) sb.append(Json.str(pm, "text", ""));
             }
             if (sb.length() == 0) {
-                String why = Json.str(first, "finishReason", "");
+                String why = Json.str(first, "finishReason", Json.str(Json.map(j, "promptFeedback"), "blockReason", ""));
+                if (BLOCKS.contains(why)) throw new Blocked(why);
                 throw new NoAnswer("Gemini không trả bản dịch" + (why.isEmpty() ? "" : " (" + why + ")"));
             }
             return sb.toString();

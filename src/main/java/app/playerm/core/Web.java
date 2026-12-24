@@ -36,6 +36,9 @@ public final class Web {
         public long durationSec;
         /** yt-dlp đã lấy (link trang), hay link video trực tiếp. */
         public boolean viaYtdlp;
+        /** Phụ đề và chương trang web có sẵn. */
+        public List<WebSubs.Sub> subs = List.of();
+        public List<WebSubs.Chapter> chapters = List.of();
         public long at = System.currentTimeMillis();
     }
 
@@ -132,6 +135,8 @@ public final class Web {
         r.viaYtdlp = true;
         r.title = j.optString("title", nameOf(url));
         r.durationSec = (long) j.optDouble("duration", 0);
+        r.subs = WebSubs.subs(j);
+        r.chapters = WebSubs.chapters(j);
         JSONObject hh = j.optJSONObject("http_headers");
         JSONArray rf = j.optJSONArray("requested_formats");
         if (rf != null && rf.length() > 0) {

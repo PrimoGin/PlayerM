@@ -904,7 +904,7 @@ Run 51186915605 (test-gui) không khởi động: "recent account payments have 
 - **Chưa kiểm:** giải mã bằng card thật, màu / HDR, CUDA (chờ máy Sơn).
 - Email Gmail của Sơn nằm trong thông tin tác giả của commit đầu be44000 (GitHub tự gắn khi tạo repo). **Sơn chốt 23/12 07:35: tạm không cần xoá, để nguyên.** Nếu sau này đổi ý: phải viết lại lịch sử main, các tag và nhánh `claude/project-thread-1tu44o`.
 
-## 47. 24/12/2026 11:17 — So với file bàn giao "dịch và nghe AI" của readerPM — CHỜ SƠN DUYỆT, CHƯA VIẾT MÃ
+## 47. 24/12/2026 11:17 — So với file bàn giao "dịch và nghe AI" của readerPM — SƠN DUYỆT 11:24, ĐÃ LÀM Ở MỤC 48
 
 Sơn gửi file `HANDOFF-dich-va-nghe-AI.md` (phiên readerPM viết 24/12 11:05): "so với code hiện tại của mình rồi nói anh biết cần sửa gì. Bàn với anh trước". Mã mẫu: repo `PrimoGin/readerPM`, nhánh `claude/project-thread-4u05yu`, `Gemini.java`, `Groq.java`, `AutoSub.java` (`hearNano`, `nanoPass`, `scriptLang`, `voteNano`), `ModelPack.java` (`NANO`); HANDOFF bên đó mục 15ap–15as.
 
@@ -963,3 +963,32 @@ Sơn gửi file `HANDOFF-dich-va-nghe-AI.md` (phiên readerPM viết 24/12 11:05
 1. Duyệt sửa bộ dịch (47a–47d).
 2. Thêm Cohere Nano làm mô hình chọn tay; có cho "Tự chọn" dùng Nano với phim Hàn không.
 3. Gộp với 4 mục đề nghị cho v32 (vạch chương + Bỏ qua, phụ đề có sẵn của YouTube, chốt chặn khi thoát, lặp A–B).
+
+## 48. 24/12/2026 11:24 — Sơn: "Làm hết 3 việc trên rồi build đi" — build-32
+
+Ba việc: sửa bộ dịch (47a–47d), thêm Cohere Nano (47e), và 4 mục đề nghị cho v32. Nano chỉ **chọn tay**, "Tự chọn" chưa dùng (kể cả phim Hàn), chờ Sơn nghe thử.
+
+### 48a. Dịch
+- `Gemini.java`: làm đủ 47a, 47b, 47c. `pick(n)` chọn mô hình theo số câu; `COOL` cho mô hình nghỉ; `LAST` nhớ giờ gọi theo từng mô hình; `call()` bỏ phần `thinking` / khuôn JSON khi bị 400; `salvage()` cứu JSON bị cắt; `parse()` trả `null` cho câu thiếu.
+- Thêm ngoài bảng 47a: (1) còn dưới 4 câu mà mô hình không trả thì chỉ nghỉ 1 phút và trả `null`, không đổi hết các mô hình vì một câu khó; (2) Google chặn vì nội dung (`blockReason`, `finishReason` SAFETY…) thì chia đôi đoạn tới khi chỉ còn câu bị chặn, câu đó hiện tiếng gốc.
+- `Session.java`: câu `null` được hỏi lại ở lô sau, 3 lần vẫn thiếu thì để tiếng gốc. Bộ nhớ phim có `trv: 2`; bộ nhớ của bản cũ có câu dịch rỗng thì dịch lại đúng các câu đó.
+- `Groq.java`: 50 câu mỗi lượt, giãn ít nhất 6,3 s và theo số token Groq trả về (7.600/phút); hai mô hình (nút chọn trong hộp Khoá Groq); đếm x/100.
+- `Langs.of` / `Langs.script`: tiếng của đoạn theo mô hình nghe, không có thì đoán theo chữ. `Names.RULE` ghi rõ bảng tên của Sơn thắng luật viết tên.
+- **Thử:** `tools/mttest` (máy chủ giả, không cần khoá) 19/19. Chạy: `javac` các tệp `subai/*.java` + `tools/mttest/…/MtTest.java` với `-sourcepath <sherpa-onnx java-api>:src/main/java`, rồi `java app.playerm.subai.MtTest`. Thêm một lượt SubAI đầy đủ với Gemini giả: câu bị bỏ sót được hỏi lại, mở lại phim không gọi nữa, file .srt đủ. **Chưa gọi Google / Groq thật từ đây** (không có khoá).
+
+### 48b. Cohere Nano
+- Gói `cohere-nano` trong `catalog.json`; `Asr.Sherpa` engine `cohere`: `hearNano`, `nanoPass`, `voteNano`, `heldLang()`. Biết trước tiếng (lần nghe trước, nhãn bản tiếng) thì đặt luôn.
+- **Thử ở đây (Linux):** tải qua SubAI đúng sha256; đoạn Nhật 1:50 phút nghe đủ 32 câu và giữ tiếng Nhật; đoạn trộn Anh, Hàn, Trung, Nhật ra đúng tiếng từng câu.
+
+### 48c. Chương, Bỏ qua, lặp A–B
+- `Chapters.kt`: chương lấy từ file (`VideoPlayer.chapterList`, vlcj `chapters().descriptions()`), không có thì từ trang web (yt-dlp `chapters`). Vạch trên thanh tua, tên chương trong bong bóng, menu Phát › Chương.
+- Nút "Bỏ qua mở đầu / kết thúc" (phím **S**): theo **tên chương** (Opening, OP, Intro, Ending, ED, Credits, tiếng Việt, Nhật, Trung, Hàn), mở đầu dài tối đa 4 phút, kết thúc tối đa 12 phút. Hiện 12 giây đầu, sau đó hiện khi rê chuột. Đoạn kết là chương cuối thì nút thành "Tập kế tiếp". Phim không chia chương thì không có nút. Cách "VLC vẽ trực tiếp" không vẽ lên hình được nên nút nằm trong thanh điều khiển.
+- Lặp A–B: phím PotPlayer **[** (đầu), **]** (cuối), **\** (thôi). Tua hẳn ra ngoài đoạn thì để yên, xem tới điểm cuối mới quay lại.
+- Menu Phát dài quá cửa sổ nhỏ: tốc độ chuyển vào nhánh "Tốc độ".
+
+### 48d. Phụ đề có sẵn của trang web
+- `core/WebSubs.java`: đọc `subtitles`, `automatic_captions`, `chapters` trong `yt-dlp -J`. Kể ra: phụ đề người đăng làm, phụ đề máy nghe tiếng gốc (`xx-orig`), bản YouTube tự dịch sang tiếng Việt. YouTube thì lấy dạng `json3` rồi tự đổi thành .srt, vì .vtt máy nghe lặp câu. Tệp ở `<dữ liệu>\websubs`, xoá sau 14 ngày.
+- Chỗ dùng: menu Phụ đề › Phụ đề của trang web (hiện như phụ đề thường); hộp "Dịch phụ đề có sẵn" (dòng "Trên trang web: …").
+
+### 48e. Chốt chặn khi thoát
+- `exitGuard()` trong `Main.kt`: quá 6 giây từ lúc bấm thoát mà app còn thì ghi các luồng vào `<dữ liệu>\exit-stuck.txt` rồi tự tắt hẳn. Thử bằng bản cố ý treo: tắt ở khoảng 6,5 giây; bản thường tắt trong 2 giây. Sơn thấy tệp này thì gửi, để biết kẹt ở đâu.

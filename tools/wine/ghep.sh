@@ -9,6 +9,9 @@ j=sys.argv[1]; new={}
 for d in ('/tmp/full/k','/tmp/full/j'):
     for r,_,fs in os.walk(d):
         for f in fs: p=os.path.join(r,f); new[os.path.relpath(p,d)]=p
+R='/home/claude/playerm/src/main/resources'
+for r,_,fs in os.walk(R):
+    for f in fs: p=os.path.join(r,f); new[os.path.relpath(p,R)]=p
 z=zipfile.ZipFile(j); o=zipfile.ZipFile(j+'.n','w',zipfile.ZIP_DEFLATED)
 for i in z.infolist():
     if i.filename.startswith('app/playerm/') and i.filename.endswith('.class'): continue

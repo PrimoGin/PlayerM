@@ -150,6 +150,17 @@ class AppState {
     var typingCue by mutableStateOf(false)
     /** Câu phụ đề đang lặp lại (phím R); null = không lặp. */
     var loopCue by mutableStateOf<AiCue?>(null)
+    /** Lặp đoạn A–B (phím [ và ]), ms; -1 = chưa đặt. */
+    var abA by mutableStateOf(-1L)
+    var abB by mutableStateOf(-1L)
+    /** Các chương của phim đang phát (rỗng = phim không chia chương). */
+    var chapters by mutableStateOf<List<Chapter>>(emptyList())
+    /** Đoạn mở đầu / kết thúc đang chiếu, để mời bỏ qua. */
+    val skip: Skip? get() {
+        if (chapters.isEmpty() || current == null) return null
+        val i = queue.indexOfFirst { it.key == current?.key }
+        return Chapters.skip(chapters, time, length, i >= 0 && i + 1 < queue.size)
+    }
     /** Chuột đang ở thanh tua / âm lượng / tốc độ: lăn chuột ở đó không đổi âm lượng của khung video. */
     var wheelOver = false
     /** Thư mục PikPak của danh sách đang phát (PikPak không cho biết thư mục của một file), để tìm bảng tên riêng. */

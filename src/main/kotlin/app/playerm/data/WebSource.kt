@@ -1,6 +1,7 @@
 package app.playerm.data
 
 import app.playerm.core.Web
+import app.playerm.core.WebSubs
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -123,6 +124,18 @@ class WebSource : MediaSource {
         val keep = JSONArray()
         for (i in 0 until a.length()) if (a.getJSONObject(i).optString("url") != url) keep.put(a.getJSONObject(i))
         Settings.putString("webRecent", keep.toString())
+    }
+
+    /** Phụ đề và chương trang web có sẵn cho link đã mở (YouTube…). */
+    fun subs(url: String): List<WebSubs.Sub> = resolved[url]?.subs ?: emptyList()
+
+    fun chapters(url: String): List<WebSubs.Chapter> = resolved[url]?.chapters ?: emptyList()
+
+    /** Tải phụ đề [s] về máy, trả file. Chạy chặn. */
+    fun fetchSub(url: String, s: WebSubs.Sub): File {
+        val dir = File(AppDirs.base, "websubs")
+        dir.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 14 * 86_400_000L }?.forEach { it.delete() }
+        return WebSubs.fetch(s, url, resolved[url]?.headers ?: emptyMap(), dir)
     }
 
     /** Cho phụ đề AI: link gốc của tiếng (không qua proxy), header, HLS hay không. */

@@ -209,6 +209,10 @@ class VideoPlayer(val direct: Boolean) {
 
     fun chapterNext() { runCatching { mp.chapters().next() } }
 
+    /** Các chương: (bắt đầu, dài, tên). Hỏi được khi phim đã mở. */
+    fun chapterList(): List<Triple<Long, Long, String>> =
+        runCatching { mp.chapters().descriptions()?.map { Triple(it.offset(), it.duration(), it.name() ?: "") } }.getOrNull() ?: emptyList()
+
     fun chapterCount(): Int = runCatching { mp.chapters().count() }.getOrDefault(0)
 
     private var overlayShown = ""

@@ -61,6 +61,10 @@ fun BubbleSlider(
     modifier: Modifier = Modifier,
     color: Color = Pal.accent,
     hoverBubble: Boolean = true,
+    /** Vạch chia trên thanh (đầu các chương), 0..1. */
+    marks: List<Float> = emptyList(),
+    /** Đoạn tô khác màu (lặp A–B), 0..1; cuối < 0 = mới đặt điểm đầu. */
+    span: Pair<Float, Float>? = null,
     /** Vẽ thêm phía trên bong bóng khi rê / kéo (ảnh xem trước của thanh tua), nhận vị trí 0..1. */
     preview: (@Composable (Float) -> Unit)? = null,
 ) {
@@ -151,6 +155,15 @@ fun BubbleSlider(
             val r = CornerRadius(trackH / 2)
             drawRoundRect(Color(0x33FFF4FA), Offset(0f, cy - trackH / 2), Size(size.width, trackH), r)
             drawRoundRect(color, Offset(0f, cy - trackH / 2), Size(size.width * frac, trackH), r)
+            for (m in marks) if (m > 0.001f && m < 0.999f)
+                drawRect(Pal.bg, Offset(size.width * m - 1.dp.toPx(), cy - trackH), Size(2.dp.toPx(), trackH * 2))
+            if (span != null) {
+                val a = size.width * span.first
+                val h = 7.dp.toPx()
+                if (span.second >= 0) drawRect(Pal.accent2.copy(alpha = 0.55f), Offset(a, cy - trackH / 2), Size(size.width * span.second - a, trackH))
+                for (x in listOf(span.first, span.second)) if (x >= 0)
+                    drawRect(Pal.accent2, Offset(size.width * x - 1.dp.toPx(), cy - h), Size(2.dp.toPx(), h * 2))
+            }
             val tx = size.width * frac
             val rad = 7.dp.toPx() * thumbScale
             if (dragging) drawCircle(color.copy(alpha = 0.25f), rad + 5.dp.toPx(), Offset(tx, cy))

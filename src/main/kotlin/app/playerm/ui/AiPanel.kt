@@ -140,7 +140,7 @@ fun AiPanel(app: AppState, actions: Actions, maxHeight: androidx.compose.ui.unit
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(
                         "auto" to "Tự chọn", "sensevoice" to "SenseVoice", "parakeet" to "Parakeet", "haas-ja" to "Haas-ja (Nhật)",
-                        "qwen3-asr" to "Qwen3-ASR", "zipformer-vi" to "Zipformer tiếng Việt",
+                        "cohere-nano" to "Cohere Nano", "qwen3-asr" to "Qwen3-ASR", "zipformer-vi" to "Zipformer tiếng Việt",
                     ).forEach { (id, label) ->
                         val packId = if (id == "auto") "sensevoice" else id
                         Chip(label, ai.asr == id, dot = packs[packId]?.first == false) { ai.asr = id; ai.changed() }
@@ -154,6 +154,7 @@ fun AiPanel(app: AppState, actions: Actions, maxHeight: androidx.compose.ui.unit
                         "auto" -> "SenseVoice nhận tiếng phim, rồi tự chuyển: Parakeet (Anh, châu Âu), Haas-ja (Nhật), Moonshine (Nhật, Hàn, Trung, Việt khi xem PikPak) nếu đã tải.\nMoonshine có thể chậm hơn nếu nghe bằng card (GPU)."
                         "haas-ja" -> "Haas-ja: chỉ tiếng Nhật, chính xác hơn SenseVoice."
                         "qwen3-asr" -> "Qwen3-ASR: 30 thứ tiếng kể cả tiếng Việt, chịu nhạc nền, chậm hơn.\nCó thể chậm hơn nếu nghe bằng card (GPU)."
+                        "cohere-nano" -> "Cohere Nano: Việt, Anh, Nhật, Hàn, Trung và 9 tiếng châu Âu, Ả Rập; tự nhận tiếng, nhanh hơn Qwen3-ASR nhiều. Mới thêm, đang thử; tốn khoảng 1,5 GB RAM, nghe bằng CPU."
                         "parakeet" -> "Parakeet: tiếng Anh và 24 tiếng châu Âu, chính xác hơn, chậm hơn."
                         "zipformer-vi" -> "Zipformer: chỉ phim nói tiếng Việt."
                         "sensevoice" -> "SenseVoice: không tự chuyển sang Parakeet."
@@ -234,7 +235,7 @@ fun AiPanel(app: AppState, actions: Actions, maxHeight: androidx.compose.ui.unit
                         Text("Chưa có khoá Groq", color = Pal.accent, fontSize = 11.sp, modifier = Modifier.weight(1f))
                         PmButton("Nhập khoá", { onClose(); app.dialog = Dlg.Groq })
                     }
-                    ai.translator == "groq" -> Hint("Groq dịch qua mạng (mặc định gpt-oss-120b); hết lượt thì sang Gemini (nếu có khoá), rồi Hy-MT3.")
+                    ai.translator == "groq" -> Hint("Groq dịch qua mạng (mặc định gpt-oss-120b), khoá miễn phí 100 lượt mỗi ngày; hết lượt thì sang Gemini (nếu có khoá), rồi Hy-MT3.")
                     ai.translator == "hy-mt3" -> {
                         Hint("Hy-MT3 dịch không cần mạng, chạy trên card đồ hoạ nếu có.")
                         NeedPack("hy-mt3", packs, ::download)

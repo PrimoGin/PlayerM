@@ -356,7 +356,28 @@ fun AiSubPickDialog(app: AppState) {
             emptyList()
         }
     }
-    fun pick(src: String) {
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf("") }
+    fun pick(src: String, label: String = "") {
+        if (busy.isNotEmpty()) return
+        val e = app.current
+        if (src.startsWith("web:")) {
+            busy = "Đang tải ${label.removePrefix("Trên trang web: ")}…"
+            err = ""
+            scope.launch {
+                try {
+                    val f = ai.fetchChoice(src)
+                    busy = ""
+                    if (app.current === e) pick(f)
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (ex: Exception) {
+                    busy = ""
+                    err = ex.message ?: ex.toString()
+                }
+            }
+            return
+        }
         ai.subSource = src
         ai.mode = "subs"
         if (ai.target.isEmpty()) ai.target = "vi"
@@ -375,10 +396,11 @@ fun AiSubPickDialog(app: AppState) {
                 Text(
                     label, color = Pal.text, fontSize = 13.sp,
                     modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp).clip(shape).background(Pal.bg).border(1.dp, Pal.line, shape)
-                        .clickable { pick(src) }.padding(10.dp),
+                        .clickable { pick(src, label) }.padding(10.dp),
                 )
             }
         }
+        if (busy.isNotEmpty()) NoteText(busy) else if (err.isNotEmpty() && !list.isNullOrEmpty()) NoteText("Lỗi: $err", Pal.accent)
         ButtonRow {
             PmButton("Chọn file phụ đề khác…", {
                 app.pick = PickReq("Chọn file phụ đề", dirs = false, exts = PickExt.subs, kind = "sub") { pick(it.absolutePath) }

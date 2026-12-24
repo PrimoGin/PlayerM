@@ -56,6 +56,11 @@ object Shortcuts {
         Bind("Phát", "Tập kế tiếp", listOf(k(AwtKey.VK_PAGE_DOWN))) { _, a -> a.next(); true },
         Bind("Phát", "Chương trước", listOf(k(AwtKey.VK_PAGE_UP, shift = true))) { _, a -> a.chapter(false); true },
         Bind("Phát", "Chương sau", listOf(k(AwtKey.VK_PAGE_DOWN, shift = true))) { _, a -> a.chapter(true); true },
+        Bind("Phát", "Bỏ qua mở đầu / kết thúc", listOf(k(AwtKey.VK_S))) { _, a -> a.skipNow(); true },
+        // đúng phím PotPlayer
+        Bind("Phát", "Lặp đoạn: đặt điểm đầu (A)", listOf(k(AwtKey.VK_OPEN_BRACKET))) { _, a -> a.abSet(false); true },
+        Bind("Phát", "Lặp đoạn: đặt điểm cuối (B)", listOf(k(AwtKey.VK_CLOSE_BRACKET))) { _, a -> a.abSet(true); true },
+        Bind("Phát", "Thôi lặp đoạn", listOf(k(AwtKey.VK_BACK_SLASH))) { _, a -> a.abOff(); true },
         // ---- âm thanh
         Bind("Âm thanh", "Tăng âm lượng 5%", listOf(k(AwtKey.VK_UP))) { _, a -> a.volume(5); true },
         Bind("Âm thanh", "Giảm âm lượng 5%", listOf(k(AwtKey.VK_DOWN))) { _, a -> a.volume(-5); true },
@@ -163,6 +168,9 @@ object Shortcuts {
         AwtKey.VK_COMMA -> ","
         AwtKey.VK_PERIOD -> "."
         AwtKey.VK_SLASH -> "/"
+        AwtKey.VK_OPEN_BRACKET -> "["
+        AwtKey.VK_CLOSE_BRACKET -> "]"
+        AwtKey.VK_BACK_SLASH -> "\\"
         AwtKey.VK_BACK_SPACE -> "Backspace"
         AwtKey.VK_DELETE -> "Delete"
         AwtKey.VK_HOME -> "Home"

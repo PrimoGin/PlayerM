@@ -64,6 +64,7 @@ import app.playerm.core.NasFs
 import app.playerm.core.PikPakApi
 import app.playerm.data.Services
 import app.playerm.data.Settings
+import app.playerm.subai.Groq
 import app.playerm.data.humanSize
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -638,7 +639,7 @@ private fun GeminiDialog(app: AppState) {
     PmDialog("Khoá Gemini", 500.dp, 400.dp, { app.dialog = null }) {
         NoteText(if (has) "Đã có khoá. Nhập khoá mới để thay." else "Chưa có khoá.", if (has) Pal.ok else Pal.muted)
         LabeledField("Khoá API Gemini (AI Studio)", key, { key = it }, password = true)
-        NoteText("Khoá chỉ lưu trên máy này, mã hoá bằng Windows (DPAPI). Dùng để dịch phụ đề AI, chỉ mô hình miễn phí (Flash, Flash Lite), tự chuyển mô hình khi hết lượt trong ngày.")
+        NoteText("Khoá chỉ lưu trên máy này, mã hoá bằng Windows (DPAPI). Dùng để dịch phụ đề AI, chỉ mô hình miễn phí (Flash, Flash Lite, Gemma), tự chuyển mô hình khi quá tải hay hết lượt trong ngày.")
         if (info.isNotEmpty()) NoteText(info, if (info.startsWith("Lỗi")) Pal.accent else Pal.ok)
         ButtonRow {
             if (has) PmButton("Xoá khoá", {
@@ -786,23 +787,18 @@ private fun OpenLinkDialog(app: AppState) {
 private fun GroqDialog(app: AppState) {
     var key by remember { mutableStateOf("") }
     var has by remember { mutableStateOf(Settings.secret("groq").isNotEmpty()) }
-    var model by remember { mutableStateOf(Settings.string("groqModel")) }
-    var models by remember { mutableStateOf<List<String>>(emptyList()) }
+    var model by remember { mutableStateOf(Settings.string("groqModel").let { if (it in Groq.MODELS) it else Groq.DEFAULT_MODEL }) }
     var info by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     PmDialog("Khoá Groq", 520.dp, 560.dp, { app.dialog = null }) {
         NoteText(if (has) "Đã có khoá. Nhập khoá mới để thay." else "Chưa có khoá.", if (has) Pal.ok else Pal.muted)
         LabeledField("Khoá API Groq (console.groq.com)", key, { key = it }, password = true)
-        LabeledField("Mô hình", model, { model = it }, placeholder = "openai/gpt-oss-120b (mặc định)")
-        if (models.isNotEmpty()) {
-            Text("Groq cho dùng (bấm để chọn):", color = Pal.muted, fontSize = 12.sp)
-            models.take(40).forEach { m ->
-                Text(m, color = if (m == model) Pal.accent2 else Pal.text, fontSize = 12.sp,
-                    modifier = Modifier.fillMaxWidth().clickable { model = m }.padding(vertical = 3.dp, horizontal = 6.dp))
-            }
+        Text("Mô hình", color = Pal.muted, fontSize = 12.sp)
+        Row(Modifier.padding(top = 6.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Groq.MODELS.forEach { m -> PmButton(m.substringAfter('/') + if (m == Groq.DEFAULT_MODEL) " (mặc định)" else "", { model = m }, on = m == model) }
         }
-        NoteText("Khoá chỉ lưu trên máy này, mã hoá bằng Windows (DPAPI). Groq dịch qua mạng, miễn phí theo hạn mức của khoá. " +
+        NoteText("Khoá chỉ lưu trên máy này, mã hoá bằng Windows (DPAPI). Groq dịch qua mạng, khoá miễn phí được 100 lượt mỗi ngày, mỗi lượt khoảng 50 câu. " +
             "Chọn Groq làm bộ dịch, hoặc để nó thay Gemini khi Gemini hết lượt (và ngược lại).")
         if (info.isNotEmpty()) NoteText(info, if (info.startsWith("Lỗi")) Pal.accent else Pal.ok)
         ButtonRow {
@@ -818,8 +814,9 @@ private fun GroqDialog(app: AppState) {
                     info = try {
                         val r = withContext(Dispatchers.IO) { SubAi.post("/groq/check", JSONObject().put("key", k), 60) }
                         val a = r.optJSONArray("models")
-                        models = if (a == null) emptyList() else (0 until a.length()).map { a.optString(it) }
-                        "Dùng được · ${models.size} mô hình · " + r.optString("usage")
+                        val on = if (a == null) emptyList() else (0 until a.length()).map { a.optString(it) }
+                        if (on.isNotEmpty() && model !in on) "Khoá dùng được nhưng Groq không còn mô hình " + model.substringAfter('/') + ", chọn mô hình kia"
+                        else "Dùng được · " + r.optString("usage")
                     } catch (ce: CancellationException) {
                         throw ce
                     } catch (e: Exception) {

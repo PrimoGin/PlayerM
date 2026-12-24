@@ -142,6 +142,17 @@ public class MtTest {
         try { go(g, 30); check("khoá sai: báo ngay", false, ""); }
         catch (Mt.Refused e) { check("khoá sai: báo ngay", e.badKey && calls.size() == 1, calls); }
 
+        g = fresh();
+        reply = (m, b, n) -> b.contains("Line number 17\\") || b.contains("Line number 17\"")
+                ? new Object[]{200, "{\"promptFeedback\":{\"blockReason\":\"PROHIBITED_CONTENT\"}}"} : good.of(m, b, n);
+        r = go(g, 30); none = 0; for (String x : r) if (x == null || x.isEmpty()) none++;
+        check("bị chặn vì một câu: chỉ mất câu đó", none == 1 && r[17].isEmpty() && calls.size() <= 12, none + " " + calls);
+
+        g = fresh();
+        reply = (m, b, n) -> new Object[]{200, wrap("[]")};
+        r = go(g, 2);
+        check("hai câu mà không trả: không đổi hết mô hình", calls.size() == 1 && r[0] == null, calls);
+
         // chuỗi lưu của bản cũ: hỏi lại danh sách, giữ số lượt đã đếm
         g = fresh(); reply = good; go(g, 30);
         Map<String, Object> st = state(); st.remove("plan_v"); st.put("chain", List.of(Json.of("id", "gemini-3.5-flash-lite", "label", "cũ", "rpm", 15, "rpd", 500)));

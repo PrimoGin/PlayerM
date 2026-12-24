@@ -9,7 +9,7 @@ on:
         description: "Bản cần thử (build-N)"
         required: true
       ai:
-        description: "Thử cả phụ đề AI (tải ~1,6 GB mô hình)"
+        description: "Thử cả phụ đề AI (tải ~2,3 GB mô hình)"
         default: "1"
 
 permissions:
@@ -50,11 +50,17 @@ jobs:
           ff/ffmpeg -v error -y -f lavfi -i testsrc2=s=1280x720:r=30 -f lavfi -i sine=300 -t 90 -vf "hue=h=90,$v" -c:v libx264 -preset veryfast -c:a aac vid/phim-b.mp4
           ff/ffmpeg -v error -y -f lavfi -i testsrc2=s=1280x720:r=30 -f lavfi -i sine=300 -t 7 -vf $v -c:v libx264 -preset veryfast -c:a aac vid/rieng/ngan.mp4
           ff/ffmpeg -v error -y -f lavfi -i testsrc2=s=3840x2160:r=30 -f lavfi -i sine=300 -t 30 -vf $v -c:v libx264 -preset ultrafast -c:a aac vid/phim-4k.mp4
+          # hai tập có chương: mở đầu, nội dung, kết thúc (HANDOFF mục 48)
+          ";FFMETADATA1" | Out-File -Encoding ascii ch.txt
+          foreach ($c in @(@(0,20,"Prologue"), @(20,50,"Opening"), @(50,200,"Part A"), @(200,240,"Ending"))) { "[CHAPTER]`nTIMEBASE=1/1`nSTART=$($c[0])`nEND=$($c[1])`ntitle=$($c[2])" | Out-File -Append -Encoding ascii ch.txt }
+          mkdir vid/tap | Out-Null
+          ff/ffmpeg -v error -y -f lavfi -i testsrc2=s=1280x720:r=30 -f lavfi -i sine=300 -i ch.txt -map 0 -map 1 -map_metadata 2 -map_chapters 2 -t 240 -vf $v -c:v libx264 -preset veryfast -c:a aac vid/tap/tap-1.mkv
+          copy vid/tap/tap-1.mkv vid/tap/tap-2.mkv
           dir vid
-      - name: Tải mô hình qua SubAI (SenseVoice, Hy-MT3)
+      - name: Tải mô hình qua SubAI (SenseVoice, Hy-MT3, Cohere Nano, yt-dlp)
         if: ${{ inputs.ai == '1' }}
         shell: bash
-        run: python tools/wintest/models.py PlayerM sensevoice silero-vad hy-mt3
+        run: python tools/wintest/models.py PlayerM sensevoice silero-vad hy-mt3 cohere-nano ytdlp
       - name: Chạy thử
         shell: bash
         run: python tools/wintest/test.py PlayerM ${{ inputs.ai == '1' && 'ai' || '' }}

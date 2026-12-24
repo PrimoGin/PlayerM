@@ -1,5 +1,6 @@
 package app.playerm
 
+import app.playerm.data.fmtTime
 import app.playerm.data.KeepAwake
 import androidx.compose.ui.window.WindowPosition
 import app.playerm.ui.CueList
@@ -165,6 +166,7 @@ fun main(args: Array<String>) {
         val listTips = remember { TipHost(scope) }
 
         fun quit() {
+            exitGuard()
             SingleInstance.release()
             KeepAwake.set(false)
             actions.saveResume()
@@ -423,23 +425,40 @@ private fun buildMenu(app: AppState, a: Actions, player: VideoPlayer, quit: () -
                 MenuEntry("Tập kế tiếp", "PgDn", enabled = has) { a.next() },
                 MenuEntry("Tự phát tập kế tiếp", checked = app.autoNext) { a.toggleAutoNext() },
                 MenuEntry(sep = true),
+                MenuEntry("Bỏ qua mở đầu / kết thúc", "S", enabled = has && app.skip != null) { a.skipNow() },
+                MenuEntry("Chương", enabled = has && app.chapters.isNotEmpty(), children = if (app.chapters.isEmpty()) listOf(MenuEntry("(Phim không có chương)", enabled = false))
+                else app.chapters.take(80).map { c -> MenuEntry("${fmtTime(c.start)}  ${c.name.take(60)}", checked = Chapters.at(app.chapters, app.time) === c) { a.toChapter(c) } }),
+                MenuEntry(
+                    "Lặp đoạn A–B",
+                    children = listOf(
+                        MenuEntry("Đặt điểm đầu (A)", "[", enabled = has) { a.abSet(false) },
+                        MenuEntry("Đặt điểm cuối (B)", "]", enabled = has && app.abA >= 0) { a.abSet(true) },
+                        MenuEntry("Thôi lặp đoạn", "\\", enabled = app.abA >= 0) { a.abOff() },
+                    ),
+                ),
+                MenuEntry(sep = true),
                 MenuEntry("Không lặp lại", checked = app.repeat == "off") { a.setRepeat("off") },
                 MenuEntry("Lặp lại một video", checked = app.repeat == "one") { a.setRepeat("one") },
                 MenuEntry("Lặp lại cả danh sách", checked = app.repeat == "all") { a.setRepeat("all") },
                 MenuEntry(sep = true),
-            ) + SPEEDS.mapIndexed { i, sp ->
-                MenuEntry("Tốc độ ${sp}x", checked = app.speedIdx == i) {
-                    app.speedIdx = i
-                    player.setRate(sp)
-                    app.status = "Tốc độ ${sp}x"
-                }
-            },
+                // danh sách tốc độ nằm ở nhánh riêng, không thì menu Phát cao hơn cửa sổ nhỏ
+                MenuEntry("Tốc độ (${app.speed}x)", children = SPEEDS.mapIndexed { i, sp ->
+                    MenuEntry("Tốc độ ${sp}x", checked = app.speedIdx == i) {
+                        app.speedIdx = i
+                        player.setRate(sp)
+                        app.status = "Tốc độ ${sp}x"
+                    }
+                }),
+            ),
         ),
         MenuEntry(
             "Phụ đề",
             children = listOf(
                 MenuEntry("Bật / tắt phụ đề", checked = app.ccOn, enabled = has) { a.cc() },
                 MenuEntry("Nạp phụ đề từ file…", enabled = has) { a.subtitleFile() },
+            ) + (app.current?.takeIf { it.src == "web" }?.let { app.web.subs(it.loc) }?.takeIf { it.isNotEmpty() }?.let { l ->
+                listOf(MenuEntry("Phụ đề của trang web", children = l.map { s -> MenuEntry(s.label) { a.webSub(s) } }))
+            } ?: emptyList()) + listOf(
                 MenuEntry(sep = true),
             ) + (if (spu.isEmpty()) listOf(MenuEntry("(Video không có phụ đề)", enabled = false))
             else spu.map { (id, name) -> MenuEntry(if (id == -1) "Tắt" else name, checked = id == curSpu) { a.setSubTrack(id, name) } }) +
@@ -540,7 +559,7 @@ private fun aiMenu(app: AppState, a: Actions): MenuEntry {
     val has = app.current != null
     val conns = SubAi.conns()
     fun set(block: () -> Unit) { block(); ai.changed() }
-    val asrIds = listOf("auto", "sensevoice", "parakeet", "haas-ja", "qwen3-asr", "zipformer-vi") + conns.filter { it.kind == "asr" }.map { "conn:" + it.id }
+    val asrIds = listOf("auto", "sensevoice", "parakeet", "haas-ja", "cohere-nano", "qwen3-asr", "zipformer-vi") + conns.filter { it.kind == "asr" }.map { "conn:" + it.id }
     val mtIds = listOf("gemini", "groq", "hy-mt3") + conns.filter { it.kind == "mt" }.map { "conn:" + it.id }
     return MenuEntry(
         "Phụ đề AI",
@@ -641,15 +660,38 @@ private fun handleKey(ev: KeyEvent, app: AppState, a: Actions, typingHere: Boole
     return Shortcuts.handle(ev.key.nativeKeyCode, ev.isCtrlPressed, ev.isShiftPressed, ev.isAltPressed, app, a, typingHere)
 }
 
+private val quitting = java.util.concurrent.atomic.AtomicBoolean(false)
+
+/**
+ * Thoát mà quá 6 giây chưa xong (VLC hay SubAI kẹt lúc đóng, gặp một lần trong bài thử build-30) thì tự tắt hẳn. Trước đó
+ * ghi các luồng đang chạy vào exit-stuck.txt trong thư mục dữ liệu, để biết kẹt ở đâu. Chỗ xem dở đã lưu ở đầu quit().
+ */
+private fun exitGuard() {
+    if (quitting.getAndSet(true)) return
+    Thread({
+        Thread.sleep(6000)
+        runCatching {
+            val b = StringBuilder(java.time.LocalDateTime.now().toString()).append('\n')
+            for ((t, st) in Thread.getAllStackTraces()) if (!t.isDaemon || st.any { it.className.startsWith("app.playerm") || it.className.contains("vlcj") }) {
+                b.append(t.name).append('\n')
+                st.take(25).forEach { b.append("    ").append(it).append('\n') }
+            }
+            java.io.File(app.playerm.data.AppDirs.base, "exit-stuck.txt").writeText(b.toString())
+        }
+        Runtime.getRuntime().halt(0)
+    }, "exit-guard").apply { isDaemon = true }.start()
+}
+
 /** Nối sự kiện của VLC vào trạng thái, và phím/chuột trên khung video native. */
 private fun wire(app: AppState, player: VideoPlayer, a: Actions) {
     player.onTime = { if (!app.dragging) app.time = it }
-    player.onLength = { app.length = it }
+    player.onLength = { app.length = it; a.loadChapters() }
     player.onPlaying = { playing ->
         app.playing = playing
         if (playing) {
             player.setVolume(app.volume)
             player.setRate(app.speed)
+            if (app.chapters.isEmpty()) a.loadChapters()
             player.setMute(app.muted)
         }
     }

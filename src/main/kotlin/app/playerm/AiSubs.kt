@@ -30,6 +30,9 @@ data class AiCue(val start: Long, val end: Long, val text: String, val tr: Strin
  * điền app.subLine1/subLine2 theo cách hiện đã chọn. Tua xa: SubAI nghe lại từ chỗ mới (giữ phần đã nghe);
  * bật "Dừng chờ phụ đề khi tua" thì PlayerM tạm dừng tới khi câu đầu sẵn sàng.
  */
+/** Tiền tố của phụ đề trang web trong [AiSubs.subChoices]. */
+private const val WEB_SUB = "web:"
+
 class AiSubs(private val app: AppState, private val player: VideoPlayer, private val scope: CoroutineScope) {
 
     // ---- lựa chọn (lưu trong settings.json)
@@ -493,6 +496,7 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
                 if (s.optBoolean("text")) out += "embedded:${s.optInt("index")}" to "Trong phim: ${name.ifEmpty { "phụ đề ${i + 1}" }}"
             }
         }
+        if (e.src == "web") app.web.subs(e.loc).forEachIndexed { i, s -> out += "$WEB_SUB$i" to "Trên trang web: ${s.label}" }
         if (e.src == "local") {
             val f = File(e.loc)
             val base = f.nameWithoutExtension
@@ -503,6 +507,14 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
         return out
     }
 
+    /** Phụ đề đã chọn trong hộp thoại thành thứ SubAI đọc được: phụ đề của trang web thì tải về máy trước. */
+    suspend fun fetchChoice(src: String): String {
+        val e = app.current
+        if (!src.startsWith(WEB_SUB) || e == null) return src
+        val s = app.web.subs(e.loc).getOrNull(src.removePrefix(WEB_SUB).toInt()) ?: throw IllegalStateException("không còn phụ đề này")
+        return withContext(Dispatchers.IO) { app.web.fetchSub(e.loc, s) }.absolutePath
+    }
+
     // ------------------------------------------------------------------ tên để hiện
 
     fun asrLabel(id: String = asr): String = when {
@@ -511,6 +523,7 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
         id == "zipformer-vi" -> "Zipformer tiếng Việt"
         id == "haas-ja" -> "Haas-ja (tiếng Nhật)"
         id == "qwen3-asr" -> "Qwen3-ASR (30 tiếng)"
+        id == "cohere-nano" -> "Cohere Nano (14 tiếng)"
         id.startsWith("moon-") -> "Moonshine " + id.removePrefix("moon-")
         id == "sensevoice" -> "SenseVoice"
         id.startsWith("conn:") -> SubAi.conns().firstOrNull { "conn:" + it.id == id }?.title ?: id

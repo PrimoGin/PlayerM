@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -73,6 +74,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.playerm.Actions
 import app.playerm.AppState
+import app.playerm.Chapters
 import app.playerm.data.Settings
 import app.playerm.data.fmtTime
 import app.playerm.player.VideoPlayer
@@ -202,6 +204,8 @@ fun PlayerPane(app: AppState, player: VideoPlayer, actions: Actions, modifier: M
                 // Phụ đề AI: gốc trên (trắng), dịch dưới (tím), hoặc theo cách hiện đã chọn
                 SubtitleOverlay(app, overlayControls && showOverlay, Modifier)
 
+                SkipButton(app, actions, showOverlay || !app.playing, overlayControls && showOverlay, Modifier.align(Alignment.BottomEnd))
+
                 if (overlayControls) {
                     SlideUp(showOverlay || !app.playing, Modifier.align(Alignment.BottomCenter)) {
                         Box(Modifier.hoverable(barSrc)) { Controls(app, player, actions, Pal.surface.copy(alpha = 0.88f)) }
@@ -224,6 +228,26 @@ fun PlayerPane(app: AppState, player: VideoPlayer, actions: Actions, modifier: M
         }
 
         if (!overlayControls) Controls(app, player, actions, Pal.surface)
+    }
+}
+
+/** Nút Bỏ qua mở đầu / kết thúc (phim có chương mang tên đó): hiện 12 giây đầu của đoạn, sau đó chỉ hiện khi rê chuột. */
+@Composable
+private fun SkipButton(app: AppState, actions: Actions, awake: Boolean, controlsShown: Boolean, modifier: Modifier) {
+    val s = app.skip
+    val last = remember { arrayOfNulls<String>(1) }
+    if (s != null) last[0] = s.label
+    AnimatedVisibility(
+        visible = s != null && (awake || app.time - s.since < 12_000),
+        modifier = modifier.padding(end = 24.dp, bottom = if (controlsShown) 116.dp else 28.dp),
+        enter = fadeIn(tween(260)), exit = fadeOut(tween(240)),
+    ) {
+        val shape = RoundedCornerShape(8.dp)
+        Text(
+            (last[0] ?: "") + "  »", color = Pal.text, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.clip(shape).background(Pal.surface.copy(alpha = 0.92f)).border(1.dp, Pal.accent2, shape)
+                .clickable { actions.skipNow() }.padding(horizontal = 18.dp, vertical = 10.dp),
+        )
     }
 }
 
@@ -356,7 +380,13 @@ private fun Controls(app: AppState, player: VideoPlayer, actions: Actions, bg: C
             BubbleSlider(
                 value = if (len > 0) (app.time.toFloat() / len).coerceIn(0f, 1f) else 0f,
                 enabled = has && len > 0,
-                label = { f -> fmtTime((f * len).toLong()) },
+                label = { f ->
+                    val at = (f * len).toLong()
+                    val c = Chapters.at(app.chapters, at)
+                    fmtTime(at) + if (c != null) " · " + c.name.take(40) else ""
+                },
+                marks = if (len > 0) app.chapters.map { it.start.toFloat() / len } else emptyList(),
+                span = if (len > 0 && app.abA >= 0) (app.abA.toFloat() / len) to (if (app.abB >= 0) app.abB.toFloat() / len else -1f) else null,
                 onChange = { app.dragging = true; app.dragFrac = it },
                 onFinish = { f ->
                     if (len > 0) {
@@ -404,6 +434,8 @@ private fun Controls(app: AppState, player: VideoPlayer, actions: Actions, bg: C
             )
             if (!tiny) Text("${app.volume}%", color = Pal.muted, fontSize = 12.sp, modifier = Modifier.width(40.dp))
             Spacer(Modifier.weight(1f))
+            // vẽ native không đặt nút lên hình được: nút Bỏ qua nằm ở đây
+            if (!player.direct) app.skip?.let { PmButton(it.label, { actions.skipNow() }, on = true, modifier = Modifier.tip(it.label, "S")) }
             PmButton("CC", { actions.cc() }, on = app.ccOn, enabled = has, modifier = Modifier.tip("Bật / tắt phụ đề", "Alt+H"))
             AiButton(app, player, actions)
             PmButton("Câu", { actions.cueList() }, on = app.cueList && !app.fullscreen, enabled = has, modifier = Modifier.tip("Danh sách câu phụ đề AI", "Alt+E"))

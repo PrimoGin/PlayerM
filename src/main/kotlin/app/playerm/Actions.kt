@@ -4,6 +4,7 @@ import kotlinx.coroutines.delay
 import app.playerm.ui.lastStarted
 import kotlinx.coroutines.Job
 import app.playerm.core.Web
+import app.playerm.core.WebSubs
 import app.playerm.ui.PickExt
 import app.playerm.ui.PickReq
 import app.playerm.data.Entry
@@ -35,6 +36,8 @@ class Actions(
         if (queue != null) app.queue = queue.filter { !it.dir }
         if (queue != null || e.src != "pk") app.pkFolder = if (e.src == "pk") app.stack("pk").lastOrNull() else null
         app.loopCue = null
+        app.chapters = emptyList()
+        abClear()
         ended = false
         linkSeq++
         // bấm phim khác khi phim trước còn đang lấy link: bỏ lần trước, chỉ mở phim bấm sau cùng
@@ -206,6 +209,98 @@ class Actions(
         if (app.current == null) return
         if (player.chapterCount() <= 1) { app.status = "Phim không có chương"; return }
         if (next) player.chapterNext() else player.chapterPrev()
+    }
+
+    /** Đọc danh sách chương: của file (VLC), không có thì của trang web (YouTube). Gọi khi VLC báo độ dài hay bắt đầu phát. */
+    fun loadChapters() {
+        val e = app.current ?: return
+        val len = app.length
+        scope.launch {
+            val l = withContext(Dispatchers.IO) {
+                Chapters.of(player.chapterList(), len).ifEmpty {
+                    if (e.src == "web") Chapters.of(app.web.chapters(e.loc).map { Triple(it.startMs, it.endMs - it.startMs, it.title) }, len) else emptyList()
+                }
+            }
+            if (app.current === e && l != app.chapters && (l.isNotEmpty() || len > 0)) app.chapters = l
+        }
+    }
+
+    fun toChapter(c: Chapter) {
+        player.seekTo(c.start)
+        app.time = c.start
+        app.status = c.name
+    }
+
+    /** S, nút Bỏ qua: hết đoạn mở đầu / kết thúc thì nhảy tới chương sau, là cuối phim thì sang tập kế. */
+    fun skipNow() {
+        if (app.current == null) return
+        val s = app.skip
+        if (s == null) { app.status = if (app.chapters.isEmpty()) "Phim không có chương" else "Đoạn này không phải mở đầu hay kết thúc"; return }
+        val to = s.to
+        if (to == null) next() else { player.seekTo(to); app.time = to }
+    }
+
+    // ---- lặp đoạn A–B (phím của PotPlayer: [ ] \)
+
+    private var abJob: Job? = null
+    private var abAimAt = 0L
+
+    fun abClear() { app.abA = -1; app.abB = -1; abJob?.cancel() }
+
+    fun abOff() {
+        if (app.abA < 0) { app.status = "Chưa đặt đoạn lặp"; return }
+        abClear()
+        app.status = "Thôi lặp đoạn"
+    }
+
+    fun abSet(end: Boolean) {
+        if (app.current == null) return
+        val p = player.smoothTime()
+        if (!end) {
+            app.abA = p
+            if (app.abB in 0..(p + 499)) app.abB = -1
+            app.status = "Điểm A: ${fmtTime(p)}" + if (app.abB < 0) " · bấm ] ở cuối đoạn" else " · đang lặp tới ${fmtTime(app.abB)}"
+        } else {
+            if (app.abA < 0) { app.status = "Đặt điểm đầu trước: bấm ["; return }
+            if (p < app.abA + 500) { app.status = "Điểm cuối phải ở sau điểm đầu (${fmtTime(app.abA)})"; return }
+            // sát cuối phim thì chừa một chút, không thì VLC báo hết phim trước khi kịp quay lại
+            app.abB = if (app.length > 0) minOf(p, app.length - 700).coerceAtLeast(app.abA + 300) else p
+            app.status = "Lặp ${fmtTime(app.abA)} – ${fmtTime(app.abB)} · bấm \\ để thôi"
+        }
+        app.loopCue = null
+        if (app.abB < 0) return
+        abJob?.cancel()
+        abJob = scope.launch {
+            while (app.abB >= 0) {
+                // tua hẳn ra ngoài đoạn thì để yên, xem tới điểm cuối mới quay lại
+                if (app.loopCue == null && System.currentTimeMillis() - abAimAt > 900 && player.smoothTime() in app.abB..(app.abB + 1500)) {
+                    abAimAt = System.currentTimeMillis()
+                    player.seekTo(app.abA)
+                }
+                delay(40)
+            }
+        }
+    }
+
+    // ---- phụ đề có sẵn của trang web
+
+    /** Tải phụ đề của trang web rồi hiện như phụ đề thường. */
+    fun webSub(s: WebSubs.Sub) {
+        val e = app.current ?: return
+        app.status = "Đang tải phụ đề ${s.label}…"
+        scope.launch {
+            try {
+                val f = withContext(Dispatchers.IO) { app.web.fetchSub(e.loc, s) }
+                if (app.current !== e) return@launch
+                player.addSubtitleFile(f.absolutePath)
+                app.ccOn = true
+                app.status = "Đã nạp phụ đề ${s.label}"
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (ex: Exception) {
+                app.status = "Không tải được phụ đề: ${ex.message ?: ex}"
+            }
+        }
     }
 
     /** Ctrl+Y: mở lại phim vừa xem. */
@@ -526,6 +621,8 @@ class Actions(
     fun closeVideo() {
         openJob?.cancel()
         linkSeq++
+        app.chapters = emptyList()
+        abClear()
         ended = false
         lastClosed = app.current ?: lastClosed
         if (app.current == null) return
