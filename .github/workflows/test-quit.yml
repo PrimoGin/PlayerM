@@ -8,7 +8,7 @@ on:
         description: "Bản cần thử (build-N)"
         required: true
       kieu:
-        description: "chuoi = lặp chuỗi thao tác phụ đề AI; bỏ trống = các kiểu đóng cơ bản"
+        description: "chuoi = lặp chuỗi thao tác phụ đề AI; lap = mở phim, đóng, lặp 40 lần (nhanh, không phụ đề AI); bỏ trống = các kiểu đóng cơ bản"
         default: ""
 
 permissions:
@@ -46,10 +46,15 @@ jobs:
           $s.Dispose()
           $v = "drawtext=fontfile='C\:/Windows/Fonts/arial.ttf':text='%{pts\:hms}':fontsize=h/8:fontcolor=white:x=(w-tw)/2:y=h/3"
           ff/ffmpeg -v error -y -f lavfi -i testsrc2=s=1280x720:r=30 -i noi.wav -shortest -vf $v -c:v libx264 -preset veryfast -c:a aac vid/phim-a.mp4
+          ";FFMETADATA1" | Out-File -Encoding ascii ch.txt
+          foreach ($c in @(@(0,20,"Prologue"), @(20,50,"Opening"), @(50,200,"Part A"), @(200,240,"Ending"))) { "[CHAPTER]`nTIMEBASE=1/1`nSTART=$($c[0])`nEND=$($c[1])`ntitle=$($c[2])" | Out-File -Append -Encoding ascii ch.txt }
+          mkdir vid/tap | Out-Null
+          ff/ffmpeg -v error -y -f lavfi -i testsrc2=s=1280x720:r=30 -f lavfi -i sine=300 -i ch.txt -map 0 -map 1 -map_metadata 2 -map_chapters 2 -t 240 -vf $v -c:v libx264 -preset veryfast -c:a aac vid/tap/tap-1.mkv
           dir vid
       - name: Tải mô hình qua SubAI (SenseVoice, Hy-MT3)
+        if: ${{ inputs.kieu != 'lap' }}
         shell: bash
         run: python tools/wintest/models.py PlayerM sensevoice silero-vad hy-mt3
       - name: Đo
         shell: bash
-        run: python tools/wintest/quit.py PlayerM ${{ inputs.kieu == 'chuoi' && 'chuoi' || '' }}
+        run: python tools/wintest/${{ inputs.kieu == 'lap' && 'quit2.py PlayerM 40' || inputs.kieu == 'chuoi' && 'quit.py PlayerM chuoi' || 'quit.py PlayerM' }}
