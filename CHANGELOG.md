@@ -2,8 +2,24 @@
 
 Giờ Việt Nam. Bản tải ở [Releases](https://github.com/PrimoGin/PlayerM/releases), chỉ giữ 3 bản mới nhất. Cách dùng: [HUONG-DAN.md](HUONG-DAN.md).
 
+- [Chưa dựng](#chưa-dựng)
 - [Các bản đã dựng](#build-33--24122026)
 - [Cần cải thiện so với player khác](#cần-cải-thiện-so-với-player-khác)
+
+## Chưa dựng
+
+Đã viết và thử, sẽ có ở bản kế tiếp.
+
+**Mới**
+- Mở link chia sẻ PikPak: dán link vào "Mở link…" (`Ctrl+U`), có hỏi mật khẩu nếu link cần. Phim chưa lưu thì PikPak có thể chỉ cho xem một đoạn; bấm "Lưu và xem tiếp" để lưu vào PikPak của mình.
+- Tìm phụ đề trên mạng (SubtitleCat): menu Phụ đề › "Tìm phụ đề trên mạng…". Dùng ngay hoặc đem dịch sang tiếng Việt; lần sau mở phim tự nạp lại.
+- Hẹn giờ tắt: menu Phát › "Hẹn giờ tắt", từ 15 đến 120 phút hoặc hết phim này. Đến giờ thì dừng phim, hoặc đóng luôn PlayerM.
+- "Dừng chờ phụ đề" trong khung AI: vừa mở phim hay vừa tua thì dừng tới khi có câu đầu rồi tự chạy. Tắt sẵn.
+
+**Sửa lỗi**
+- SenseVoice nghe nhạc ra "The.", "I." và có thể tưởng nhầm phim nói tiếng Anh.
+- Một số link web phát bị lỗi vì phần ảnh giả ở đầu đoạn phim dài hơn 64 KB.
+- Ô Tìm nhanh (`Ctrl+K`) thỉnh thoảng mở ra mà gõ không vào chữ.
 
 ## build-33 – 24/12/2026
 
@@ -103,7 +119,6 @@ So ngày 24/12/2026, chỉ xét phần **phát phim**, với mpv 0.42, PotPlayer
 
 | Việc | Player đã có |
 |---|---|
-| Tìm phụ đề trên mạng | MPC-HC, PotPlayer |
 | Xoay, lật, phóng to hình | MPC-HC, PotPlayer, VLC, mpv |
 | Chỉnh sáng, tương phản, màu | PotPlayer, VLC, mpv |
 | Chỉnh âm sắc (equalizer) | PotPlayer, VLC |

@@ -51,6 +51,7 @@ Khoá chỉ nhập trong app và được mã hoá trên máy. Đừng gửi kho
 - Gemini hoặc Groq hết lượt trong ngày thì app tự chuyển sang bộ kia (nếu có khoá), rồi tới Hy-MT3 (nếu đã tải).
 - Tên nhân vật dịch mỗi lúc một kiểu: khung AI › **Tên riêng…**, ghi tên gốc và cách viết. Các câu có tên đó được dịch lại.
 - Phim đã có phụ đề chữ: chọn **Dịch phụ đề có sẵn…**, nhanh và đúng hơn nghe tiếng.
+- Phim chưa có phụ đề (từ build-34): bấm **Tìm trên mạng…** trong khung AI. Bản tiếng Việt thì bấm **Dùng**, bản tiếng khác thì bấm **Dịch sang tiếng Việt**. Nhiều bản trên SubtitleCat do máy dịch, chữ lệch tiếng thì thử bản khác.
 
 ## 4. Chọn card đồ hoạ
 
@@ -118,6 +119,7 @@ Làm từng bước, mỗi bước xem lại CPU trong Task Manager:
 |---|---|
 | Có chữ gốc nhưng không có bản dịch | Xem dòng trạng thái đầu khung AI: thường là thiếu khoá hoặc hết lượt trong ngày |
 | Bật phụ đề AI thì phụ đề thường biến mất | App tự tắt để chữ không chồng nhau (từ build-33). Bấm **CC** để xem cả hai |
+| Mở phim hay tua xong, vài giây đầu chưa có chữ | Bật **Dừng chờ phụ đề** trong khung AI: phim dừng tới khi có câu đầu rồi tự chạy (lúc mở phim: từ build-34) |
 | Nghe sai tiếng | Chọn thẳng mô hình của tiếng đó thay vì "Tự chọn" |
 | Hy-MT3 báo "đang mở" rất lâu | Lần đầu dùng CUDA phải chờ vài phút |
 | App không tắt được khi đang lặp A–B (build-32) | Bấm `\` trước khi đóng; đã kẹt thì tắt bằng Task Manager |

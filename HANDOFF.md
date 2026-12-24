@@ -13,8 +13,8 @@ Tài liệu bàn giao cho phiên làm việc sau. Bắt đầu 19/12/2026, cập
 ### 0a. Đang ở đâu
 - **Bản mới nhất: build-33** (24/12/2026 14:05 giờ VN, run 51532435215, commit 2f0e612): VLC 3.0.24, hết lỗi không thoát hẳn, bật phụ đề AI thì tắt phụ đề thường (mục 48f, 50). **Sơn chưa thử.** Trước đó: build-32 (24/12, mục 48), build-31 (mục 45, 46).
 - **Repo đã PUBLIC từ 23/12/2026** (Sơn đổi): ai cũng đọc được mã, HANDOFF, log và release. Không ghi khoá, mật khẩu, tên phim riêng, địa chỉ NAS thật, thông tin cá nhân vào đây.
-- **Chưa dựng:** không còn mã app nào chờ dựng.
-- **CHỜ SƠN DUYỆT (24/12, mục 51), chưa viết mã:** 2 lỗi đã tái hiện (SenseVoice nghe nhạc ra "The."; phần ảnh giả HLS dài hơn 64 KB) và 4 tính năng lấy từ readerPM.
+- **Chưa dựng, chờ Sơn nói "build" (thành build-34), mục 52:** 2 lỗi (nhạc ra "The.", ảnh giả HLS dài), 4 tính năng (dừng chờ phụ đề lúc mở phim, link chia sẻ PikPak, tìm phụ đề SubtitleCat, hẹn giờ tắt) và lỗi ô Tìm nhanh không nhận phím. Lúc dựng: đổi mục "Chưa dựng" của CHANGELOG thành build-34, sửa "Viết theo build-33" trong HUONG-DAN.
+- **Sơn duyệt mục 51 lúc 15:34 24/12**, đã viết xong, xem mục 52.
 - **Tài liệu cho người dùng (24/12, mục 49):** `CHANGELOG.md` (lịch sử + việc cần cải thiện so với player khác), `HUONG-DAN.md` (mô hình, card, đo tốc độ), `README.md`. **Mỗi lần dựng: chuyển mục "Chưa dựng" của CHANGELOG thành build-N; đổi nút, mô hình thì sửa HUONG-DAN.**
 - **Chờ Sơn nghe thử Cohere Nano** rồi mới cho "Tự chọn" dùng (phim Hàn trước).
 - **Tạm dừng:** ý 7 "Xem gần đây" (Sơn 22/12 16:11: "tạm dừng để đó"), chưa viết gì.
@@ -1031,3 +1031,25 @@ File xếp sáu lỗi cần bù; PlayerM dính **hai**, cả hai đã tái hiệ
 2. **SenseVoice nghe nhạc ra chữ:** 60 đoạn nhạc tổng hợp cho 28 lần "The.", 18 lần "I.", còn lại "Yeah.", "Okay.", "我."; 56/60 bị gắn tiếng Anh. `Session.voteLang` nhận mọi câu từ 2 ký tự, đủ 12 câu mà 3/4 cùng tiếng thì khoá tiếng → phim Nhật mở đầu bằng bài hát có thể bị giữ ở tiếng Anh và chuyển nhầm sang Parakeet. Chưa thử phim thật; trong app còn có VAD và DPDFNet lọc trước. Sửa: câu chỉ có một từ kiểu này không được bỏ phiếu; "The.", "I." đứng một mình thì không hiện. Cohere Nano không dính (bỏ phiếu theo chữ viết).
 
 Bốn tính năng file đề nghị thêm vào PlayerM, đã kiểm là chưa có: mở link chia sẻ PikPak (lõi `PikPakApi.Share`, `shareList` có sẵn, thiếu giao diện), tìm phụ đề SubtitleCat, hẹn giờ tắt, dừng chờ phụ đề AI lúc mở phim (giờ chỉ có lúc tua, tắt sẵn). Bốn lỗi kia không phải của PlayerM: phần Gemini đã sửa ở mục 48, phần tải HLS thì PlayerM không có tính năng tải.
+
+## 52. 24/12/2026 15:34 — Sơn: "Ok sửa 2 lỗi rồi viết 4 tính năng kia đi" — ĐÃ VIẾT, ĐÃ THỬ, CHƯA DỰNG (chờ "build")
+
+### 52a. Hai lỗi
+- `Hls.tsStart`: dò tới 4 MB, đòi 5 byte đồng bộ liên tiếp (gần cuối thì 3). Thử phần giả 0 / 1 / 60 / 70 / 200 / 3000 KB đều đúng, 0/40 tệp ngẫu nhiên bị nhận nhầm.
+- `Session.musicNoise` bỏ "The.", "I.", "A." đứng một mình; `tellsMuch`: câu từ 2 chữ (hoặc 3 ký tự Á Đông) mới được bỏ phiếu tiếng phim. 60 đoạn nhạc tổng hợp: 0 câu được bỏ phiếu, còn 7 câu hiện ra ("Yeah."…). Chưa thử phim thật.
+
+### 52b. Bốn tính năng
+- **Dừng chờ lúc mở phim** (`AiSubs.waitAtOpen`): dùng chung công tắc "Dừng chờ phụ đề" với lúc tua (`aiWait`, tắt sẵn). Hai điều phải giữ: (1) đợi `onStarted()` do VLC báo cho **phim mới**, không nhìn `app.playing` vì lúc đó còn là của phim trước (bản đầu dừng nhầm phim cũ, phim mới vẫn chạy); (2) đợi giờ phát nhích hai lần mới dừng, không thì màn hình đứng ở hình phim cũ.
+- **Link chia sẻ PikPak** (`PikPakSource.openShare`, `Actions.openShare / saveShared`): dán vào "Mở link…"; sai hoặc thiếu mật khẩu thì hiện hộp hỏi; link nhớ kèm mật khẩu trong danh sách link. Mục trong link có `nasId = "s:<mã chia sẻ>"`. PikPak cắt ngắn phim chưa lưu (readerPM ghi khoảng 10 phút): `onFinished` thấy phim ngắn hơn hẳn thời lượng thật thì không nhảy tập, mời bấm "Lưu và xem tiếp".
+- **SubtitleCat** (`core/SubCat.java`, `ui/SubCatDialog.kt`): tự đọc HTML, không thêm thư viện. Tệp tải về nằm ở `<dữ liệu>/subs`, `Settings.subFile(key)` nhớ theo phim.
+- **Hẹn giờ tắt** (`Actions.sleep`): số phút, 0 = thôi, -1 = hết phim này; "Đến giờ thì đóng PlayerM" nhớ trong `sleepQuit`.
+
+### 52c. Lỗi thấy thêm khi thử: ô Tìm nhanh không nhận phím
+Có từ trước. Ô chỉ xin con trỏ một lần sau 16 ms; máy vẽ chậm hơn thì lần xin mất luôn. Ô tìm thư viện và ô nhập trong hộp thoại viết cùng kiểu. Sửa: `grabFocus` (Theme.kt) xin lại tới khi vào được. **Ô chữ nào cần con trỏ sẵn thì dùng hàm này.**
+
+### 52d. Kết quả thử
+- Windows (mã mới ghép vào build-33): cả bộ 53/54 (run 51553087138), cái hỏng là "dừng chờ lúc mở phim"; sửa xong chạy riêng bước đó 5/5 (run 51559232347): đổi phim 5 lượt, mỗi lượt dừng đúng một lần khoảng 1 giây. Chưa chạy lại cả bộ sau lần sửa cuối. Rà giao diện 18/18 (run 51553135299). Ô Tìm nhanh 12/12.
+- SubtitleCat **trang thật**: tìm, liệt kê tiếng, tải và nạp được.
+- PikPak: chỉ thử với **máy chủ giả** (`tools/wine/gia/`): mật khẩu sai / đúng, thư mục, phim bị cắt, lưu rồi xem tiếp. **Chưa thử link thật**, máy thử không có tài khoản.
+- Hẹn giờ: thử trong Wine với đồng hồ chạy nhanh: dừng phim, đóng app, hết phim này đều đúng.
+- Bài thử mới trong `tools/wintest/test.py`: "ô tìm nhanh", "chờ lúc mở phim", "SubtitleCat". Nhật ký của lần chạy portable giờ lưu tên riêng, không ghi đè nhật ký chính.
