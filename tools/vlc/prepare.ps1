@@ -6,7 +6,8 @@ New-Item -ItemType Directory -Force build/vlc-staging | Out-Null
 $ver = "3.0.24"
 $url = "https://download.videolan.org/pub/videolan/vlc/$ver/win64/vlc-$ver-win64.zip"
 Invoke-WebRequest -Uri $url -OutFile vlc.zip
-$want = ((Invoke-WebRequest -Uri "$url.sha256").Content | ForEach-Object { if ($_ -is [byte[]]) { [Text.Encoding]::ASCII.GetString($_) } else { "$_" } }).Trim().Split(" ")[0]
+Invoke-WebRequest -Uri "$url.sha256" -OutFile vlc.zip.sha256
+$want = (Get-Content vlc.zip.sha256 -Raw).Trim().Split(" ")[0]
 $got = (Get-FileHash vlc.zip -Algorithm SHA256).Hash
 Write-Host "VLC $ver sha256 $got"
 if ($got -ne $want) { throw "vlc.zip sai sha256 (cần $want)" }
