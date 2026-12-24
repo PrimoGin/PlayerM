@@ -304,6 +304,16 @@ def t_web():
     d = os.path.join(DATA, "websubs"); print("  tệp phụ đề:", os.listdir(d) if os.path.isdir(d) else "không có")
 if WITH_AI: step("YouTube", t_web)
 
+def t_formats():
+    """Nhiều dạng phim ở cả hai cách vẽ: hình phải chạy (HANDOFF mục 50)."""
+    d = os.path.join(VID, "dang")
+    for r in ("direct", "native"):
+        s = settings(); s["render"] = r; s.pop("resume", None); kill(); json.dump(s, open(os.path.join(DATA, "settings.json"), "w", encoding="utf-8"))
+        for f in sorted(os.listdir(d)):
+            kill(); start(os.path.join(d, f)); m = moving(); shot(f"dang-{r}-{f}"); ok(f"phát được {f} ({r})", m[0], m[1])
+    s = settings(); s["render"] = "direct"; kill(); json.dump(s, open(os.path.join(DATA, "settings.json"), "w", encoding="utf-8"))
+step("nhiều dạng phim", t_formats)
+
 def t_portable():
     kill(); d = os.path.join(APP, "data"); os.makedirs(d, exist_ok=True); open(os.path.join(d, "import-from.txt"), "w").write(DATA)
     start(A); time.sleep(3); ok("portable: chép cài đặt và phát được", os.path.isfile(os.path.join(d, "settings.json")) and not os.path.exists(os.path.join(d, "import-from.txt")) and "phim-a" in main_win()[1], os.listdir(d)); shot("portable")

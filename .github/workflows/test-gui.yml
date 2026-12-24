@@ -7,6 +7,9 @@ on:
       tag:
         description: "Bản cần thử (build-N)"
         required: true
+      va:
+        description: "1 = thay mã app và VLC bằng bản hiện tại của nhánh main (thử bản sửa mà chưa dựng)"
+        default: ""
 
 permissions:
   contents: write
@@ -31,6 +34,19 @@ jobs:
           pip install pyautogui psutil pywin32 pillow pyperclip > /dev/null
           curl -sL -o ff.zip https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip
           7z e ff.zip -off "*/bin/ffmpeg.exe" -r > /dev/null
+      - uses: actions/setup-java@v4
+        if: ${{ inputs.va == '1' }}
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        if: ${{ inputs.va == '1' }}
+        with:
+          gradle-version: '8.10'
+      - name: Thay mã app và VLC bằng bản hiện tại
+        if: ${{ inputs.va == '1' }}
+        shell: bash
+        run: bash tools/wintest/thay-ma.sh
       - name: Làm phim thử (có tiếng nói tiếng Anh)
         shell: pwsh
         run: |

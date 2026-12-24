@@ -11,7 +11,7 @@ on:
         description: "chuoi = lặp chuỗi thao tác phụ đề AI; lap = mở phim, đóng, lặp 40 lần (nhanh, không phụ đề AI); bỏ trống = các kiểu đóng cơ bản"
         default: ""
       va:
-        description: "1 = biên dịch mã hiện tại của nhánh main rồi thay vào bản build-N (thử bản sửa mà chưa dựng)"
+        description: "1 = thay mã app và VLC bằng bản hiện tại của nhánh main (thử bản sửa mà chưa dựng)"
         default: ""
 
 permissions:
@@ -46,15 +46,10 @@ jobs:
         if: ${{ inputs.va == '1' }}
         with:
           gradle-version: '8.10'
-      - name: Thay mã app bằng mã hiện tại
+      - name: Thay mã app và VLC bằng bản hiện tại
         if: ${{ inputs.va == '1' }}
         shell: bash
-        run: |
-          git clone --depth 1 --branch v2.0.4 --filter=blob:none --sparse https://github.com/k2-fsa/sherpa-onnx build/sherpa-java
-          git -C build/sherpa-java sparse-checkout set sherpa-onnx/java-api
-          gradle jar --console=plain -q
-          ls -la build/libs PlayerM/app/PlayerM-*.jar
-          cp "$(ls build/libs/*.jar | head -1)" "$(ls PlayerM/app/PlayerM-*.jar | head -1)"
+        run: bash tools/wintest/thay-ma.sh
       - name: Làm phim thử (có tiếng nói tiếng Anh)
         shell: pwsh
         run: |

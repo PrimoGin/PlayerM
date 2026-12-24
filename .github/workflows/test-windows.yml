@@ -11,6 +11,9 @@ on:
       ai:
         description: "Thử cả phụ đề AI (tải ~2,3 GB mô hình)"
         default: "1"
+      va:
+        description: "1 = thay mã app và VLC bằng bản hiện tại của nhánh main (thử bản sửa mà chưa dựng)"
+        default: ""
 
 permissions:
   contents: write
@@ -35,6 +38,19 @@ jobs:
           pip install pyautogui psutil pywin32 pillow pyperclip > /dev/null
           curl -sL -o ff.zip https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip
           7z e ff.zip -off "*/bin/ffmpeg.exe" -r > /dev/null
+      - uses: actions/setup-java@v4
+        if: ${{ inputs.va == '1' }}
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        if: ${{ inputs.va == '1' }}
+        with:
+          gradle-version: '8.10'
+      - name: Thay mã app và VLC bằng bản hiện tại
+        if: ${{ inputs.va == '1' }}
+        shell: bash
+        run: bash tools/wintest/thay-ma.sh
       - name: Làm phim thử (có tiếng nói tiếng Anh)
         shell: pwsh
         run: |
@@ -56,6 +72,16 @@ jobs:
           mkdir vid/tap | Out-Null
           ff/ffmpeg -v error -y -f lavfi -i testsrc2=s=1280x720:r=30 -f lavfi -i sine=300 -i ch.txt -map 0 -map 1 -map_metadata 2 -map_chapters 2 -t 240 -vf $v -c:v libx264 -preset veryfast -c:a aac vid/tap/tap-1.mkv
           copy vid/tap/tap-1.mkv vid/tap/tap-2.mkv
+          # nhiều dạng phim, để chắc VLC mới (ffmpeg mới, đã bỏ bớt plugin) vẫn đọc được
+          mkdir vid/dang | Out-Null
+          "1`n00:00:01,000 --> 00:00:20,000`nPhụ đề trong phim: ổn" | Out-File -Encoding utf8 phu.srt
+          $src = "-f","lavfi","-i","testsrc2=s=1280x720:r=30","-f","lavfi","-i","sine=300"
+          ff/ffmpeg -v error -y @src -i phu.srt -map 0 -map 1 -map 2 -t 20 -vf $v -c:v libx265 -x265-params log-level=error -preset ultrafast -pix_fmt yuv420p10le -c:a ac3 -c:s ass vid/dang/hevc10-ac3-ass.mkv
+          ff/ffmpeg -v error -y @src -t 20 -vf $v -c:v libvpx-vp9 -deadline realtime -cpu-used 8 -c:a libopus vid/dang/vp9-opus.webm
+          ff/ffmpeg -v error -y @src -t 20 -vf $v -c:v libsvtav1 -preset 12 -c:a aac vid/dang/av1-aac.mp4
+          ff/ffmpeg -v error -y @src -t 20 -vf $v -c:v mpeg2video -b:v 6M -c:a mp2 vid/dang/mpeg2-mp2.ts
+          ff/ffmpeg -v error -y @src -t 20 -vf $v -c:v mpeg4 -b:v 4M -c:a libmp3lame vid/dang/mpeg4-mp3.avi
+          ff/ffmpeg -v error -y @src -t 20 -vf $v -c:v wmv2 -b:v 4M -c:a wmav2 vid/dang/wmv2-wma.wmv
           dir vid
       - name: Tải mô hình qua SubAI (SenseVoice, Hy-MT3, Cohere Nano, yt-dlp)
         if: ${{ inputs.ai == '1' }}

@@ -25,33 +25,7 @@ jobs:
 
       - name: Chuẩn bị VLC đóng gói sẵn
         shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force build/vlc-staging | Out-Null
-          Invoke-WebRequest -Uri https://download.videolan.org/pub/videolan/vlc/3.0.21/win64/vlc-3.0.21-win64.zip -OutFile vlc.zip
-          Expand-Archive vlc.zip -DestinationPath vlc-tmp -Force
-          $dir = Get-ChildItem vlc-tmp -Directory | Select-Object -First 1
-          Move-Item $dir.FullName build/vlc-staging/vlc
-          Test-Path build/vlc-staging/vlc/libvlc.dll
-          # Làm nhẹ (HANDOFF mục 22, cách 3): PlayerM chỉ dùng libvlc để phát. Bỏ bản dịch giao diện VLC, giao diện
-          # Qt/skins, phát sóng/ghi luồng, hiệu ứng nhạc, dò mạng, bộ mã hoá x264/x265, vài nguồn hiếm (SRT, VNC, DCP,
-          # DirectShow, thẻ TV), nhạc game; giữ mọi bộ giải mã, đọc định dạng, đường vào, xuất hình/tiếng, phụ đề.
-          $v = "build/vlc-staging/vlc"
-          $before = (Get-ChildItem $v -Recurse -File | Measure-Object Length -Sum).Sum
-          foreach ($d in "locale","skins","lua/http","plugins/gui","plugins/access_output","plugins/stream_out","plugins/mux","plugins/visualization","plugins/services_discovery") {
-            if (Test-Path "$v/$d") { Remove-Item -Recurse -Force "$v/$d" }
-          }
-          foreach ($f in "plugins/codec/libx265_plugin.dll","plugins/codec/libx264_plugin.dll","plugins/codec/libx26410b_plugin.dll","plugins/codec/libschroedinger_plugin.dll","plugins/access/libaccess_srt_plugin.dll","plugins/access/libvnc_plugin.dll","plugins/access/libdcp_plugin.dll","plugins/access/libdshow_plugin.dll","plugins/access/libdtv_plugin.dll","plugins/demux/libsid_plugin.dll","plugins/demux/libgme_plugin.dll","plugins/demux/libmod_plugin.dll","axvlc.dll","npvlc.dll") {
-            if (Test-Path "$v/$f") { Remove-Item -Force "$v/$f" }
-          }
-          # Dựng lại danh mục plugin (plugins.dat) cho đúng các plugin còn lại; không được thì xoá để libvlc tự dò.
-          & "$v/vlc-cache-gen.exe" "$v/plugins"
-          if ($LASTEXITCODE -ne 0) { Write-Host "vlc-cache-gen lỗi $($LASTEXITCODE), xoá plugins.dat"; Remove-Item -Force "$v/plugins/plugins.dat" -ErrorAction SilentlyContinue }
-          Remove-Item -Force "$v/vlc-cache-gen.exe","$v/vlc.exe" -ErrorAction SilentlyContinue
-          $after = (Get-ChildItem $v -Recurse -File | Measure-Object Length -Sum).Sum
-          Write-Host ("VLC: {0:N1} MB -> {1:N1} MB" -f ($before/1MB), ($after/1MB))
-          foreach ($f in "libvlc.dll","libvlccore.dll","plugins/codec/libavcodec_plugin.dll","plugins/demux/libmkv_plugin.dll","plugins/video_output/libdirect3d11_plugin.dll","plugins/audio_output/libmmdevice_plugin.dll") {
-            if (-not (Test-Path "$v/$f")) { throw "VLC thiếu $f" }
-          }
+        run: ./tools/vlc/prepare.ps1
 
       # SubAI: mã nguồn API Java của sherpa-onnx (biên dịch chung) và các chương trình đi kèm.
       # llama-server (Hy-MT3) và yt-dlp + deno không còn đóng kèm: app tải khi cần (HANDOFF mục 22, cách 1–2).
