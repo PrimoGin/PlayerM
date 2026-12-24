@@ -77,7 +77,10 @@ def on_top(title):
     if not w: return False
     h, _, l, t, r, b = w[0]; return win32gui.GetAncestor(win32gui.WindowFromPoint(((l + r) // 2, (t + b) // 2)), win32con.GA_ROOT) == h
 
+ONLY = next((a[4:] for a in sys.argv[2:] if a.startswith("chi:")), "")
+
 def step(name, f):
+    if ONLY and ONLY not in name: return
     try: f()
     except Exception as e:
         ok(name, False, "lỗi khi thử: " + repr(e)); traceback.print_exc(); shot("loi-" + name.replace(" ", "-")[:30])

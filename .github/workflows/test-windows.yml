@@ -11,6 +11,9 @@ on:
       ai:
         description: "Thử cả phụ đề AI (tải ~2,3 GB mô hình)"
         default: "1"
+      chi:
+        description: "Chỉ chạy các bước có tên chứa chữ này (bỏ trống = tất cả)"
+        default: ""
       va:
         description: "1 = thay mã app và VLC bằng bản hiện tại của nhánh main (thử bản sửa mà chưa dựng)"
         default: ""
@@ -74,7 +77,7 @@ jobs:
           copy vid/tap/tap-1.mkv vid/tap/tap-2.mkv
           # nhiều dạng phim, để chắc VLC mới (ffmpeg mới, đã bỏ bớt plugin) vẫn đọc được
           mkdir vid/dang | Out-Null
-          "1`n00:00:01,000 --> 00:00:20,000`nPhụ đề trong phim: ổn" | Out-File -Encoding utf8 phu.srt
+          (1..19 | ForEach-Object { "$_`n00:00:{0:d2},000 --> 00:00:{0:d2},900`nPhụ đề trong phim: ổn, câu $_`n" -f $_ }) -join "`n" | Out-File -Encoding utf8 phu.srt
           $src = "-f","lavfi","-i","testsrc2=s=1280x720:r=30","-f","lavfi","-i","sine=300"
           ff/ffmpeg -v error -y @src -i phu.srt -map 0 -map 1 -map 2 -t 20 -vf $v -c:v libx265 -x265-params log-level=error -preset ultrafast -pix_fmt yuv420p10le -c:a ac3 -c:s ass vid/dang/hevc10-ac3-ass.mkv
           ff/ffmpeg -v error -y @src -t 20 -vf $v -c:v libvpx-vp9 -deadline realtime -cpu-used 8 -c:a libopus vid/dang/vp9-opus.webm
@@ -89,7 +92,9 @@ jobs:
         run: python tools/wintest/models.py PlayerM sensevoice silero-vad hy-mt3 cohere-nano ytdlp
       - name: Chạy thử
         shell: bash
-        run: python tools/wintest/test.py PlayerM ${{ inputs.ai == '1' && 'ai' || '' }}
+        env:
+          CHI: ${{ inputs.chi }}
+        run: python tools/wintest/test.py PlayerM ${{ inputs.ai == '1' && 'ai' || '' }} "chi:$CHI"
       - name: Đăng kết quả
         if: always()
         shell: bash
