@@ -1,6 +1,6 @@
 # HANDOFF – PlayerM
 
-Tài liệu bàn giao cho phiên làm việc sau. Bắt đầu 19/12/2026, cập nhật lần cuối 24/12/2026 11:3x giờ VN (Claude Duet bàn giao sang Claude chat). **Đọc mục 0 trước**; các mục 6–28 là nhật ký theo thời gian, mục sau mới hơn mục trước.
+Tài liệu bàn giao cho phiên làm việc sau. Bắt đầu 19/12/2026, cập nhật lần cuối 24/12/2026 trưa giờ VN (Claude Duet bàn giao sang Claude chat). **Đọc mục 0 trước**; các mục 6–28 là nhật ký theo thời gian, mục sau mới hơn mục trước.
 
 > Không ghi token, mật khẩu hay khoá nào vào file này hay vào repo. Chỉ ghi **tên** secret.
 
@@ -11,17 +11,16 @@ Tài liệu bàn giao cho phiên làm việc sau. Bắt đầu 19/12/2026, cập
 **Câu mở đầu Sơn dán vào chat mới:** "Anh đang làm app PlayerM cho Windows. Repo PrimoGin/PlayerM (public), nhánh main. Em đọc HANDOFF.md (mục 0 trước) rồi làm tiếp với anh. Nhớ: viết tiếng Việt, bàn với anh trước, chỉ dựng bản khi anh nói build; commit chưa dựng thì thêm [skip ci]. Mã lõi lấy từ repo PrimoGin/readerPM nhánh claude/project-thread-4u05yu." Nếu chat không đọc được repo thì Sơn tải `HANDOFF.md` lên chat.
 
 ### 0a. Đang ở đâu
-- **Bản mới nhất: build-31** (23/12/2026 07:03 giờ VN, run 51203502047, commit afe9690): build-30 + mục 45 (hộp thoại không chìm, khung AI, menu, cửa sổ nhỏ). Bộ thử trên Windows đạt 33/33 và 18/18 (mục 46). **Sơn chưa thử.** Trước đó: build-30 (23/12 00:03, commit 3bdbe10, mục 37b, 40, 41, 42, 43b), build-29 (Sơn thử một phần).
+- **Bản mới nhất: build-32** (24/12/2026 11:53 giờ VN, run 51512596380, commit a22afe1): sửa bộ dịch Gemini / Groq, bộ nghe Cohere Nano (chọn tay), vạch chương + Bỏ qua, lặp A–B, phụ đề có sẵn của trang web, chốt chặn khi thoát (mục 48). Bộ thử Windows 37/38 và 18/18. **Sơn chưa thử.** Trước đó: build-31 (23/12, mục 45, 46), build-30.
 - **Repo đã PUBLIC từ 23/12/2026** (Sơn đổi): ai cũng đọc được mã, HANDOFF, log và release. Không ghi khoá, mật khẩu, tên phim riêng, địa chỉ NAS thật, thông tin cá nhân vào đây.
-- **Chưa dựng:** không còn mã app nào chờ dựng.
-- **ĐANG BÀN (24/12, mục 47): sửa bộ dịch Gemini / Groq và thêm Cohere Nano**, theo file bàn giao từ readerPM. Đã so mã và thử, CHƯA viết mã, chờ Sơn duyệt.
-- **Để build-32, chờ Sơn chọn:** vạch chương + nút Bỏ qua, lặp A–B, phụ đề có sẵn của YouTube (mục 38, 39), chốt chặn khi thoát app (mục 44).
+- **Chưa dựng, CHỜ SƠN NÓI "build" (build-33):** sửa lỗi app không thoát hẳn khi đóng lúc đang lặp A–B hoặc phụ đề AI đang chạy (mục 48f, commit dc9dc9c). Đã thử trên Windows bằng cách thay mã vào build-32: 0/40 lần kẹt (trước đó 12/40).
+- **Chờ Sơn nghe thử Cohere Nano** rồi mới cho "Tự chọn" dùng (phim Hàn trước).
 - **Tạm dừng:** ý 7 "Xem gần đây" (Sơn 22/12 16:11: "tạm dừng để đó"), chưa viết gì.
 - **Chờ Sơn chọn (mục 35):** ý 4 chỉ theo chương, ý 5 để sau (mục 35).
 - **Sơn chưa thử bản nào từ sau build-24, bắt đầu thử từ build-29** (22/12 16:23). Đã nhờ thử: Hy-MT3 trên RTX 2060 (mở lần đầu / lần hai, giây/câu, tua xa), 4K + phụ đề AI, hộp Kiểu chữ, ảnh xem trước trên phim NAS, PikPak, nhớ chỗ xem dở khi tắt ngang, phim HDR có nhạt màu không, còn tiến trình sót không.
 - build-25 (mục 28: bộ nhớ đệm CUDA 4 GB cho Hy-MT3, báo "đang mở"). Workflow tự xoá build-23.
 - Bản trước: build-24 (mục 26: sherpa-dml vá đúng chỗ, nghe mặc định CPU, Job Object dọn tiến trình) và build-23 (mục 25: đo tốc độ tiến trình riêng, chọn thư mục mô hình…). Sơn đã thử build-24: card nghe đúng RTX 2060 nhưng CPU vẫn nhanh hơn; SenseVoice, Zipformer, Moonshine văng trên DirectML (tự về CPU) → nghe tiếng để CPU (mục 27).
-- **GitHub Releases của repo:** `build-31`, `build-30`, `build-29`, `test-win` (ảnh và kết quả bộ thử, ghi đè mỗi lần) (workflow giữ 3 bản `build-*` mới nhất, tự xoá bản cũ), `sherpa-dml-v2.0.4` (sherpa-onnx DirectML, **vá lần 3**, run 50845214646, 17,7 MB), `ffmpeg-win` (ffmpeg rút gọn, 5,7 MB). Hai release sau không bị tự xoá.
+- **GitHub Releases của repo:** `build-32`, `build-31`, `build-30`, `test-win` (ảnh và kết quả bộ thử, ghi đè mỗi lần) (workflow giữ 3 bản `build-*` mới nhất, tự xoá bản cũ), `sherpa-dml-v2.0.4` (sherpa-onnx DirectML, **vá lần 3**, run 50845214646, 17,7 MB), `ffmpeg-win` (ffmpeg rút gọn, 5,7 MB). Hai release sau không bị tự xoá.
 
 ### 0b. Cách dựng (chỉ khi Sơn nói "build")
 - Workflow chỉ chạy khi bấm tay (workflow_dispatch), push không tự dựng. Trên GitHub: tab **Actions** → chọn workflow → **Run workflow** (nhánh main). Claude chat không có quyền chạy thì Sơn bấm; phiên có `gh` thì `gh api -X POST repos/PrimoGin/PlayerM/actions/workflows/<tệp>/dispatches -f ref=main`.
@@ -992,3 +991,14 @@ Ba việc: sửa bộ dịch (47a–47d), thêm Cohere Nano (47e), và 4 mục �
 
 ### 48e. Chốt chặn khi thoát
 - `exitGuard()` trong `Main.kt`: quá 6 giây từ lúc bấm thoát mà app còn thì ghi các luồng vào `<dữ liệu>\exit-stuck.txt` rồi tự tắt hẳn. Thử bằng bản cố ý treo: tắt ở khoảng 6,5 giây; bản thường tắt trong 2 giây. Sơn thấy tệp này thì gửi, để biết kẹt ở đâu.
+- **Sửa lại ở 48f:** chốt chặn này không cứu được khi cả máy ảo Java đứng.
+
+### 48f. Dựng và thử build-32; tìm ra lỗi app không thoát hẳn (mục 44)
+- build-32: run 51512596380, commit a22afe1. `test-gui` 18/18 (run 51513014749). `test-windows` **37/38** (run 51513012101): S bỏ qua, lặp A–B, sang tập kế, nút Bỏ qua ở cả hai cách vẽ, Cohere Nano nghe 35 câu trên Windows và dịch được. Nano nghe thiếu đầu câu đầu phim ("Good morning, every-").
+- **Chưa thử được YouTube thật:** YouTube chặn máy của GitHub ("Sign in to confirm…"). Phần đọc và tải mới thử bằng trang giả.
+- **Mục hỏng: đóng app lúc đang lặp A–B, tiến trình còn sống.** Lặp mở / đóng 40 lần (`tools/wintest/quit2.py`, workflow `test-quit.yml` kiểu `lap`, run lưu trong Actions): kẹt 12/40, trong đó 11/19 lần khi đang lặp A–B.
+- **Nguyên nhân:** `quit()` giải phóng VLC xong thì vòng lặp A–B vẫn gọi `player.smoothTime()` → `mp.status().time()` trên vùng nhớ đã trả. Máy ảo Java đứng cả, nên chốt chặn 6 giây (một luồng Java) cũng không chạy. Vòng hiện phụ đề AI và lặp câu (R) cũng hỏi như vậy, nên nhiều khả năng đây là lỗi ở mục 44 (chưa chứng minh trực tiếp).
+- **Sửa (commit dc9dc9c, CHƯA DỰNG):** `VideoPlayer` có cờ `dead`, mọi lệnh gọi VLC đi qua `vlc(...)`, giải phóng rồi thì trả giá trị rỗng. Thêm lệnh mới cho VLC thì **phải bọc `vlc(...)`**. Chốt chặn tắt bằng `TerminateProcess` (`ProcGuard.killSelf`) thay `halt`.
+- **Thử lại:** thay mã hiện tại vào build-32 (`test-quit.yml`, `kieu=lap`, `va=1`: biên dịch nhánh main rồi thay jar, không ra bản mới): **0/40 kẹt**, lâu nhất 0,7 giây.
+- Kèm theo trong commit đó: nút "Bỏ qua" ngắn lại khi thanh điều khiển chật ở cách "VLC vẽ trực tiếp" (trước đó đẩy mất nút toàn màn hình).
+- Phiên này không được tạo release bằng tay (403), chỉ workflow tạo được.
