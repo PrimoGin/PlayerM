@@ -326,11 +326,15 @@ def t_wait():
     for i, f in enumerate([A, B, A, B, A]):
         shutil.rmtree(os.path.join(DATA, "cache"), ignore_errors=True)
         n = os.path.basename(f)[:6]; subprocess.Popen([EXE, f], cwd=APP); t0 = time.time(); wait(lambda: main_win() and n in main_win()[1], 15); seen = []
-        while time.time() - t0 < 40:
-            seen.append((round(time.time() - t0, 1), moving()[0]))
-            if len(seen) == 2: shot(f"cho-luc-mo-phim-{i + 1}")
-            if any(not m for _, m in seen) and all(m for _, m in seen[-3:]): break
-        shot(f"cho-xong-{i + 1}"); ok(f"mở phim thì dừng chờ phụ đề rồi tự chạy, lượt {i + 1}", any(not m for _, m in seen) and seen[-1][1], seen[:12]); time.sleep(3)
+        # đo dày 0,25 giây (cú dừng có khi chưa tới một giây); ghi từng quãng [bắt đầu, chạy hay đứng, dài bao lâu]
+        last = region().tobytes(); runs = []; shots = 0
+        while time.time() - t0 < 16:
+            time.sleep(.22); c = region().tobytes(); mv = sum(abs(x - y) for x, y in zip(last, c)) / 3200 > .1; last = c; now = round(time.time() - t0, 1)
+            if not runs or runs[-1][1] != mv: runs.append([now, mv, 0])
+            runs[-1][2] = round(now - runs[-1][0], 1)
+            if not mv and runs[-1][2] >= .4 and shots < sum(1 for r in runs if not r[1]): shots = sum(1 for r in runs if not r[1]); shot(f"cho-luc-mo-phim-{i + 1}-{shots}")
+        stops = [r for r in runs if not r[1] and r[2] >= .4]
+        ok(f"mở phim thì dừng chờ phụ đề rồi tự chạy, lượt {i + 1}", len(stops) == 1 and runs[-1][1], runs)
     s = settings(); s["aiWait"] = "0"; kill(); json.dump(s, open(os.path.join(DATA, "settings.json"), "w", encoding="utf-8"))
 if WITH_AI: step("chờ lúc mở phim", t_wait)
 
