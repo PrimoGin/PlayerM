@@ -5,6 +5,12 @@ Giờ Việt Nam. Bản tải ở [Releases](https://github.com/PrimoGin/PlayerM
 - [Các bản đã dựng](#build-33--24122026)
 - [Cần cải thiện so với player khác](#cần-cải-thiện-so-với-player-khác)
 
+## Chưa dựng
+
+**Sửa lỗi**
+- Nhạc nền không còn hiện thành chữ "The." khi nghe bằng SenseVoice, và không làm app đoán nhầm phim nói tiếng Anh.
+- Mở được phim web giấu sau ảnh lớn hơn 64 KB.
+
 ## build-33 – 24/12/2026
 
 **Tốt hơn**

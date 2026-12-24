@@ -453,7 +453,7 @@ public final class Session {
         if (!"auto".equals(asrChoice) || !"auto".equals(heardLang) || langVoteN >= LANG_GIVE_UP) return;
         if (samples < RATE || text == null || text.trim().length() < 2) return;
         String l = spoken == null ? "" : spoken;
-        if (!Langs.SV.contains(l)) return;
+        if (!Langs.SV.contains(l) || !HeardText.sure(text, l)) return;
         langVotes.merge(l, 1, Integer::sum);
         langVoteN++;
         if (langVoteN < LANG_VOTES) return;
@@ -575,6 +575,8 @@ public final class Session {
                 if (held != null && !held.equals(heardLang)) { heardLang = held; dirty = true; }
                 String sp = alt != null && !alt.equals("qwen3-asr") && !alt.equals("cohere-nano") ? heardLang : h.lang;
                 dropOld(en);
+                // chỉ SenseVoice bịa kiểu này; mô hình khác thì giữ nguyên chữ
+                if (asr.tellsLang() && alt == null && !para && HeardText.noise(h.text, heardLang)) continue;
                 addLines(h.text, sp, st, en, h, x0);
                 rest(st, System.currentTimeMillis() - t0);
                 if (asr.tellsLang()) voteLang(h.lang, smp.length, h.text);

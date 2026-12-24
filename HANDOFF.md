@@ -1022,3 +1022,10 @@ Ba việc: sửa bộ dịch (47a–47d), thêm Cohere Nano (47e), và 4 mục �
 - **Bộ thử thêm:** 6 dạng phim (AV1, HEVC 10-bit + AC3 + ASS, MPEG-2, MPEG-4, VP9, WMV) ở cả hai cách vẽ, phụ đề trong phim; đầu vào `chi` để chạy riêng một bước.
 - Chưa sửa, có từ trước: phim có phụ đề mà không đánh dấu mặc định thì VLC không tự bật, trong khi nút CC vẫn sáng.
 - **Thử lại chính bản build-33 đã phát hành:** `test-windows` 50/50, `test-gui` 18/18, lặp đóng app 0/40 lần kẹt (run 51532888685, 51532892483, 51532895656).
+
+## 51. 24/12/2026 15:10 — Bù hai lỗi bản iOS đã sửa (Sơn chọn "Bù lỗi trước") — ĐÃ VIẾT, CHƯA DỰNG
+
+- Nhánh `claude/project-thread-uvudqd`.
+- **Chữ bịa của SenseVoice:** `subai/HeardText.java` (luật của bản iOS) bỏ câu chỉ có "The." / "I", và câu một hai từ chữ Latin khi phim đã giữ tiếng Nhật, Trung, Hàn. Câu quá ngắn không tính phiếu đoán tiếng. Chỉ áp cho SenseVoice; phim tiếng Anh thật vẫn chuyển Parakeet.
+- **`Hls.tsStart`:** đầu là ảnh thật (PNG, JPEG, GIF, WebP) thì tìm tới 4 MB, kiểm thêm byte 0x47 thứ tư.
+- **Đã thử (Linux):** biên dịch SubAI và `Hls`; `tools/mttest` 19/19; ảnh giả 300 KB tìm đúng chỗ. **Chưa thử** trên Windows và phim thật.

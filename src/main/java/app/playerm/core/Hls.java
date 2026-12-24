@@ -331,11 +331,18 @@ public final class Hls {
      */
     public static int tsStart(byte[] d) {
         if (d.length > 188 && d[0] == 0x47 && d[188] == 0x47) return 0;
-        int lim = Math.min(d.length - 377, 64 * 1024);
-        for (int o = 0; o < lim; o++) {
-            if (d[o] == 0x47 && d[o + 188] == 0x47 && d[o + 376] == 0x47) return o;
-        }
+        int lim = Math.min(d.length - 377, picture(d) ? 4 * 1024 * 1024 : 64 * 1024);
+        for (int o = 0; o < lim; o++)
+            if (d[o] == 0x47 && d[o + 188] == 0x47 && d[o + 376] == 0x47 && (o + 564 >= d.length || d[o + 564] == 0x47)) return o;
         return 0;
+    }
+
+    /** Đầu là ảnh thật (PNG, JPEG, GIF, WebP): ảnh có thể to, tìm xa hơn. */
+    private static boolean picture(byte[] d) {
+        if (d.length < 4) return false;
+        int a = d[0] & 255, b = d[1] & 255, c = d[2] & 255, e = d[3] & 255;
+        return a == 0x89 && b == 'P' && c == 'N' && e == 'G' || a == 0xFF && b == 0xD8 && c == 0xFF
+                || a == 'G' && b == 'I' && c == 'F' && e == '8' || a == 'R' && b == 'I' && c == 'F' && e == 'F';
     }
 
     /** Playlist đoạn để đọc tiếng: playlist chỉ tiếng (#EXT-X-MEDIA TYPE=AUDIO) nếu có, không thì biến thể nhẹ nhất. */
