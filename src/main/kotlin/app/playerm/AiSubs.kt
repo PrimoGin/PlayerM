@@ -212,6 +212,15 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
             val until = System.currentTimeMillis() + 15_000
             while (!started && System.currentTimeMillis() < until) delay(50)
             if (!started) return@launch
+            // giờ phát nhích hai lần là hình của phim mới đã lên; dừng sớm hơn thì màn hình đứng ở hình của phim cũ
+            var last = player.time()
+            var moved = 0
+            val shown = System.currentTimeMillis() + 3000
+            while (moved < 2 && System.currentTimeMillis() < shown) {
+                delay(30)
+                val t = player.time()
+                if (t != last) { moved++; last = t }
+            }
             // mở lại phim đã nghe rồi thì câu có sẵn, khỏi dừng
             if (app.current === e && app.aiOn && app.playing && heardTo < player.time() + 5000 && !cueNear(player.time())) startWait()
         }
@@ -370,7 +379,7 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
                 seekFlag = true
                 heardTo = -1
                 // đã có câu ở đó (nhảy theo câu, lặp câu, tua lại chỗ đã nghe) thì khỏi dừng chờ
-                if (waitOnSeek && mode == "hear" && app.playing && !cueNear(pos)) startWait()
+                if (waitOnSeek && mode == "hear" && app.playing && openWait?.isActive != true && !cueNear(pos)) startWait()
             }
             lastPos = pos
             lastWall = now
