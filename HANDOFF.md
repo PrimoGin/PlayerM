@@ -1,6 +1,6 @@
 # HANDOFF – PlayerM
 
-Tài liệu bàn giao cho phiên làm việc sau. Bắt đầu 19/12/2026, cập nhật lần cuối 24/12/2026 trưa giờ VN (Claude Duet bàn giao sang Claude chat). **Đọc mục 0 trước**; các mục 6–28 là nhật ký theo thời gian, mục sau mới hơn mục trước.
+Tài liệu bàn giao cho phiên làm việc sau. Bắt đầu 19/12/2026, cập nhật lần cuối 24/12/2026 chiều giờ VN (Claude Duet bàn giao sang Claude chat). **Đọc mục 0 trước**; các mục 6–28 là nhật ký theo thời gian, mục sau mới hơn mục trước.
 
 > Không ghi token, mật khẩu hay khoá nào vào file này hay vào repo. Chỉ ghi **tên** secret.
 
@@ -11,18 +11,17 @@ Tài liệu bàn giao cho phiên làm việc sau. Bắt đầu 19/12/2026, cập
 **Câu mở đầu Sơn dán vào chat mới:** "Anh đang làm app PlayerM cho Windows. Repo PrimoGin/PlayerM (public), nhánh main. Em đọc HANDOFF.md (mục 0 trước) rồi làm tiếp với anh. Nhớ: viết tiếng Việt, bàn với anh trước, chỉ dựng bản khi anh nói build; commit chưa dựng thì thêm [skip ci]. Mã lõi lấy từ repo PrimoGin/readerPM nhánh claude/project-thread-4u05yu." Nếu chat không đọc được repo thì Sơn tải `HANDOFF.md` lên chat.
 
 ### 0a. Đang ở đâu
-- **Bản mới nhất: build-32** (24/12/2026 11:53 giờ VN, run 51512596380, commit a22afe1): sửa bộ dịch Gemini / Groq, bộ nghe Cohere Nano (chọn tay), vạch chương + Bỏ qua, lặp A–B, phụ đề có sẵn của trang web, chốt chặn khi thoát (mục 48). Bộ thử Windows 37/38 và 18/18. **Sơn chưa thử.** Trước đó: build-31 (23/12, mục 45, 46), build-30.
+- **Bản mới nhất: build-33** (24/12/2026 14:05 giờ VN, run 51532435215, commit 2f0e612): VLC 3.0.24, hết lỗi không thoát hẳn, bật phụ đề AI thì tắt phụ đề thường (mục 48f, 50). **Sơn chưa thử.** Trước đó: build-32 (24/12, mục 48), build-31 (mục 45, 46).
 - **Repo đã PUBLIC từ 23/12/2026** (Sơn đổi): ai cũng đọc được mã, HANDOFF, log và release. Không ghi khoá, mật khẩu, tên phim riêng, địa chỉ NAS thật, thông tin cá nhân vào đây.
-- **Chưa dựng, CHỜ SƠN NÓI "build" (build-33):** sửa lỗi app không thoát hẳn khi đóng lúc đang lặp A–B hoặc phụ đề AI đang chạy (mục 48f, commit dc9dc9c). Đã thử trên Windows bằng cách thay mã vào build-32: 0/40 lần kẹt (trước đó 12/40).
+- **Chưa dựng:** không còn mã app nào chờ dựng.
 - **Tài liệu cho người dùng (24/12, mục 49):** `CHANGELOG.md` (lịch sử + việc cần cải thiện so với player khác), `HUONG-DAN.md` (mô hình, card, đo tốc độ), `README.md`. **Mỗi lần dựng: chuyển mục "Chưa dựng" của CHANGELOG thành build-N; đổi nút, mô hình thì sửa HUONG-DAN.**
-- **Đề nghị gộp vào build-33, CHỜ SƠN CHỌN:** nâng VLC 3.0.21 lên 3.0.24 (vá bảo mật, mục 49).
 - **Chờ Sơn nghe thử Cohere Nano** rồi mới cho "Tự chọn" dùng (phim Hàn trước).
 - **Tạm dừng:** ý 7 "Xem gần đây" (Sơn 22/12 16:11: "tạm dừng để đó"), chưa viết gì.
 - **Chờ Sơn chọn (mục 35):** ý 4 chỉ theo chương, ý 5 để sau (mục 35).
 - **Sơn chưa thử bản nào từ sau build-24, bắt đầu thử từ build-29** (22/12 16:23). Đã nhờ thử: Hy-MT3 trên RTX 2060 (mở lần đầu / lần hai, giây/câu, tua xa), 4K + phụ đề AI, hộp Kiểu chữ, ảnh xem trước trên phim NAS, PikPak, nhớ chỗ xem dở khi tắt ngang, phim HDR có nhạt màu không, còn tiến trình sót không.
 - build-25 (mục 28: bộ nhớ đệm CUDA 4 GB cho Hy-MT3, báo "đang mở"). Workflow tự xoá build-23.
 - Bản trước: build-24 (mục 26: sherpa-dml vá đúng chỗ, nghe mặc định CPU, Job Object dọn tiến trình) và build-23 (mục 25: đo tốc độ tiến trình riêng, chọn thư mục mô hình…). Sơn đã thử build-24: card nghe đúng RTX 2060 nhưng CPU vẫn nhanh hơn; SenseVoice, Zipformer, Moonshine văng trên DirectML (tự về CPU) → nghe tiếng để CPU (mục 27).
-- **GitHub Releases của repo:** `build-32`, `build-31`, `build-30`, `test-win` (ảnh và kết quả bộ thử, ghi đè mỗi lần) (workflow giữ 3 bản `build-*` mới nhất, tự xoá bản cũ), `sherpa-dml-v2.0.4` (sherpa-onnx DirectML, **vá lần 3**, run 50845214646, 17,7 MB), `ffmpeg-win` (ffmpeg rút gọn, 5,7 MB). Hai release sau không bị tự xoá.
+- **GitHub Releases của repo:** `build-33`, `build-32`, `build-31`, `test-win` (ảnh và kết quả bộ thử, ghi đè mỗi lần) (workflow giữ 3 bản `build-*` mới nhất, tự xoá bản cũ), `sherpa-dml-v2.0.4` (sherpa-onnx DirectML, **vá lần 3**, run 50845214646, 17,7 MB), `ffmpeg-win` (ffmpeg rút gọn, 5,7 MB). Hai release sau không bị tự xoá.
 
 ### 0b. Cách dựng (chỉ khi Sơn nói "build")
 - Workflow chỉ chạy khi bấm tay (workflow_dispatch), push không tự dựng. Trên GitHub: tab **Actions** → chọn workflow → **Run workflow** (nhánh main). Claude chat không có quyền chạy thì Sơn bấm; phiên có `gh` thì `gh api -X POST repos/PrimoGin/PlayerM/actions/workflows/<tệp>/dispatches -f ref=main`.
@@ -1009,7 +1008,17 @@ Ba việc: sửa bộ dịch (47a–47d), thêm Cohere Nano (47e), và 4 mục �
 
 - Viết `CHANGELOG.md`, `HUONG-DAN.md`, `README.md` (trước chỉ có chữ "nothing"). Tên nút trong hướng dẫn lấy từ mã. Ghi chú release từ bản sau có link tới hai file (sửa `build-windows.yml`); release cũ giữ nguyên vì phiên này không sửa release được.
 - **So với mpv 0.42, PotPlayer, MPC-HC, VLC, chỉ phần phát phim. Thứ tự em đề nghị, Sơn chưa chốt:**
-  1. **Nâng VLC đi kèm 3.0.21 → 3.0.24.** Bản 22/9/2026 vá hơn 130 lỗi bảo mật (betanews, Debian DSA-6515-1: tệp phim hỏng có thể chạy mã lạ). Đổi địa chỉ tải trong `build-windows.yml`, rồi thử lại: `avcodec-hw=d3d11va` với cách vẽ direct (mục 43), marquee UTF-8 (mục 42), danh sách plugin xoá bớt (mục 23), thoát app (mục 48f). Chưa làm.
+  1. **Nâng VLC đi kèm 3.0.21 → 3.0.24. ĐÃ LÀM, mục 50.** Bản 22/9/2026 vá hơn 130 lỗi bảo mật (betanews, Debian DSA-6515-1: tệp phim hỏng có thể chạy mã lạ). Đổi địa chỉ tải trong `build-windows.yml`, rồi thử lại: `avcodec-hw=d3d11va` với cách vẽ direct (mục 43), marquee UTF-8 (mục 42), danh sách plugin xoá bớt (mục 23), thoát app (mục 48f). Chưa làm.
   2. 4K và HDR ở cách "PlayerM vẽ hình": khung RV32 8-bit chép qua RAM. Hai hướng: cửa sổ trong suốt trên khung VLC (mục 41c), hoặc thử libmpv 0.42 (có D3D11 render API). Việc lớn, làm bản thử riêng.
   3. Bộ cài, gắn đuôi phim, báo có bản mới (bộ cài chỉ làm khi Sơn bảo).
   4. Còn thiếu: tìm phụ đề trên mạng, xoay / phóng hình, chỉnh màu, equalizer, bookmark và danh sách phát lưu lại, tự đổi phím.
+
+## 50. 24/12/2026 12:59 — Sơn: "Ok dựng rồi build đi" — VLC 3.0.24, build-33
+
+- **VLC 3.0.24:** bước lấy VLC tách ra `tools/vlc/prepare.ps1` (đổi bản ở dòng `$ver`, có so sha256 với tệp của VideoLAN), dùng chung cho `build-windows.yml` và bộ thử. Gói sau khi bỏ bớt: 83 MB; zip 159 MB.
+- **Thử trước khi dựng** bằng đầu vào `va=1` của `test-windows` / `test-gui` / `test-quit`: `tools/wintest/thay-ma.sh` biên dịch nhánh main và lấy VLC hiện tại, thay vào build-32. Đạt 50/50, 18/18, 0/40 lần kẹt.
+- **CPU:** hai lượt chạy trên hai máy GitHub khác nhau cho số chênh nhiều (4K 91 % và 132 % một nhân), không so được. So hai bản VLC trên **cùng một máy** (`test-hw.yml`, `va=1`): như nhau, H.264 4K 8–10 %, HEVC 10-bit 4K 22–29 % cả máy. Máy thử không có card nên **giải mã bằng card với VLC mới chưa thử được**, Sơn thử.
+- **Lỗi thấy khi nâng:** VLC 3.0.24 tự nạp file `.ai.….vi.srt` PlayerM đã lưu cạnh phim, chữ chồng lên phụ đề AI. Sửa ở `AiSubs`: bật phụ đề AI ở mọi kiểu thì `ccOn = false` và tắt track phụ đề của VLC (dò lại mỗi giây, vì VLC chọn track muộn), tắt AI thì bật lại; Sơn tự bấm CC thì để nguyên cho phim đó (`ccKept`).
+- **Bộ thử thêm:** 6 dạng phim (AV1, HEVC 10-bit + AC3 + ASS, MPEG-2, MPEG-4, VP9, WMV) ở cả hai cách vẽ, phụ đề trong phim; đầu vào `chi` để chạy riêng một bước.
+- Chưa sửa, có từ trước: phim có phụ đề mà không đánh dấu mặc định thì VLC không tự bật, trong khi nút CC vẫn sáng.
+- **Thử lại chính bản build-33 đã phát hành:** `test-windows` 50/50, `test-gui` 18/18, lặp đóng app 0/40 lần kẹt (run 51532888685, 51532892483, 51532895656).
