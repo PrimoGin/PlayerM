@@ -1,6 +1,6 @@
 # HANDOFF – PlayerM
 
-Tài liệu bàn giao cho phiên làm việc sau. Bắt đầu 19/12/2026, cập nhật lần cuối 23/12/2026 rạng sáng giờ VN (Claude Duet bàn giao sang Claude chat). **Đọc mục 0 trước**; các mục 6–28 là nhật ký theo thời gian, mục sau mới hơn mục trước.
+Tài liệu bàn giao cho phiên làm việc sau. Bắt đầu 19/12/2026, cập nhật lần cuối 24/12/2026 11:3x giờ VN (Claude Duet bàn giao sang Claude chat). **Đọc mục 0 trước**; các mục 6–28 là nhật ký theo thời gian, mục sau mới hơn mục trước.
 
 > Không ghi token, mật khẩu hay khoá nào vào file này hay vào repo. Chỉ ghi **tên** secret.
 
@@ -8,12 +8,13 @@ Tài liệu bàn giao cho phiên làm việc sau. Bắt đầu 19/12/2026, cập
 
 ## 0. Bắt đầu ở đây (cập nhật 22/12/2026 sáng — Sơn chuyển từ Claude Duet sang Claude chat)
 
-**Câu mở đầu Sơn dán vào chat mới:** "Anh đang làm app PlayerM cho Windows. Repo private PrimoGin/PlayerM, nhánh main. Em đọc HANDOFF.md (mục 0 trước) rồi làm tiếp với anh. Nhớ: viết tiếng Việt, bàn với anh trước, chỉ dựng bản khi anh nói build; commit chưa dựng thì thêm [skip ci]. Mã lõi lấy từ repo PrimoGin/readerPM nhánh claude/project-thread-4u05yu." Nếu chat không đọc được repo thì Sơn tải `HANDOFF.md` lên chat.
+**Câu mở đầu Sơn dán vào chat mới:** "Anh đang làm app PlayerM cho Windows. Repo PrimoGin/PlayerM (public), nhánh main. Em đọc HANDOFF.md (mục 0 trước) rồi làm tiếp với anh. Nhớ: viết tiếng Việt, bàn với anh trước, chỉ dựng bản khi anh nói build; commit chưa dựng thì thêm [skip ci]. Mã lõi lấy từ repo PrimoGin/readerPM nhánh claude/project-thread-4u05yu." Nếu chat không đọc được repo thì Sơn tải `HANDOFF.md` lên chat.
 
 ### 0a. Đang ở đâu
 - **Bản mới nhất: build-31** (23/12/2026 07:03 giờ VN, run 51203502047, commit afe9690): build-30 + mục 45 (hộp thoại không chìm, khung AI, menu, cửa sổ nhỏ). Bộ thử trên Windows đạt 33/33 và 18/18 (mục 46). **Sơn chưa thử.** Trước đó: build-30 (23/12 00:03, commit 3bdbe10, mục 37b, 40, 41, 42, 43b), build-29 (Sơn thử một phần).
 - **Repo đã PUBLIC từ 23/12/2026** (Sơn đổi): ai cũng đọc được mã, HANDOFF, log và release. Không ghi khoá, mật khẩu, tên phim riêng, địa chỉ NAS thật, thông tin cá nhân vào đây.
 - **Chưa dựng:** không còn mã app nào chờ dựng.
+- **ĐANG BÀN (24/12, mục 47): sửa bộ dịch Gemini / Groq và thêm Cohere Nano**, theo file bàn giao từ readerPM. Đã so mã và thử, CHƯA viết mã, chờ Sơn duyệt.
 - **Để build-32, chờ Sơn chọn:** vạch chương + nút Bỏ qua, lặp A–B, phụ đề có sẵn của YouTube (mục 38, 39), chốt chặn khi thoát app (mục 44).
 - **Tạm dừng:** ý 7 "Xem gần đây" (Sơn 22/12 16:11: "tạm dừng để đó"), chưa viết gì.
 - **Chờ Sơn chọn (mục 35):** ý 4 chỉ theo chương, ý 5 để sau (mục 35).
@@ -902,3 +903,63 @@ Run 51186915605 (test-gui) không khởi động: "recent account payments have 
 - `test-windows.yml` (run 51204109838): 33/33. Mục "đóng app không sót tiến trình" lần này đạt; lỗi ở mục 44b vẫn chưa rõ nguyên nhân.
 - **Chưa kiểm:** giải mã bằng card thật, màu / HDR, CUDA (chờ máy Sơn).
 - Email Gmail của Sơn nằm trong thông tin tác giả của commit đầu be44000 (GitHub tự gắn khi tạo repo). **Sơn chốt 23/12 07:35: tạm không cần xoá, để nguyên.** Nếu sau này đổi ý: phải viết lại lịch sử main, các tag và nhánh `claude/project-thread-1tu44o`.
+
+## 47. 24/12/2026 11:17 — So với file bàn giao "dịch và nghe AI" của readerPM — CHỜ SƠN DUYỆT, CHƯA VIẾT MÃ
+
+Sơn gửi file `HANDOFF-dich-va-nghe-AI.md` (phiên readerPM viết 24/12 11:05): "so với code hiện tại của mình rồi nói anh biết cần sửa gì. Bàn với anh trước". Mã mẫu: repo `PrimoGin/readerPM`, nhánh `claude/project-thread-4u05yu`, `Gemini.java`, `Groq.java`, `AutoSub.java` (`hearNano`, `nanoPass`, `scriptLang`, `voteNano`), `ModelPack.java` (`NANO`); HANDOFF bên đó mục 15ap–15as.
+
+### 47a. Gemini: chỗ mã PlayerM đang sai hoặc thiếu (`subai/Gemini.java`)
+| # | Hiện tại | Phải là |
+|---|---|---|
+| 1 | Trả `[]` hoặc thiếu câu (mã 200): `parse` trả `""`, Session coi là đã dịch, câu mất bản dịch và **lưu luôn vào bộ nhớ phim** (đã chạy thử `parse`) | thiếu quá nửa: nghỉ mô hình 10 phút, đưa mô hình khác; câu còn thiếu để `null` cho hỏi lại, có giới hạn số lần |
+| 2 | 5xx, quá tải, 429 theo phút: ném lỗi, Session chờ rồi gọi lại **đúng mô hình đó** | nghỉ mô hình (5xx: 5 phút, không trừ lượt; 429 phút: ít nhất 1 phút), chuyển ngay mô hình kế; tối đa đổi 4 lần mỗi đoạn |
+| 3 | Chờ tới 90 s | 40 s (Gemma 90 s), quá thì nghỉ 10 phút và đổi |
+| 4 | Không gửi `thinkingConfig` | Hydrogen `low`, 3.8 Flash `low`, còn lại (3 Flash, 3.6, Helium, các Lite, Gemma 4) `minimal`; 2.5 Flash Lite `thinkingBudget: 0`; bị 400 nhắc `thinking` / `schema` thì bỏ đúng phần đó, gửi lại một lần, nhớ cho lần sau |
+| 5 | JSON bị cắt: bỏ cả đoạn, gọi lại (đã chạy thử) | `salvage`: giữ các cặp `{"i","t"}` còn nguyên, hỏi lại câu thiếu |
+| 6 | `PLAN` cũ: 3.5 Lite → 3.1 Lite → 3.8 → 3.6 → 3 Flash → Hydrogen → 2.5 Lite, không có Helium, Gemma; `core()` trả rỗng với `gemma-…` (đã chạy thử) | thứ tự ở 47b; `core()` nhận Gemma |
+| 7 | Chuỗi mô hình lưu trong `gemini.json` không có số phiên bản: thêm mô hình vào `PLAN` cũng không ai thấy | thêm `plan_v`, khác thì hỏi lại `GET v1beta/models` |
+| 8 | `temperature` 0.3 | 0.15 |
+| 9 | Lời dặn chỉ có "keep names as they are" | cách viết tên theo tiếng phim (47c); **bảng tên riêng của Sơn (mục 40) phải thắng luật này** |
+
+Ý thêm của phiên này: `lastCall` đang chung cho mọi mô hình, nên đổi từ Hydrogen sang 3 Flash vẫn chờ 12 giây; nên nhớ giờ gọi theo từng mô hình. Tua phim giữa lúc đang đổi mô hình thì phải thôi ngay (kiểm `stop` ở đầu mỗi vòng).
+
+Đã đúng sẵn: khớp mô hình theo tên từ danh sách Google; bỏ `part` có `thought: true`; 429 theo ngày / `limit: 0` thì bỏ tới hết ngày Los Angeles; 50 câu mỗi đoạn, 6 câu ngữ cảnh; `systemInstruction` + `responseSchema`; đoạn gấp 8 câu (mới bật, vừa tua) sẽ tự rơi vào nhóm "dưới 20 câu".
+
+### 47b. Hạn mức gói miễn phí và thứ tự gọi (đo 24/12/2026, tính theo từng mô hình)
+- 5 lượt/phút, 20 lượt/ngày: 4 Hydrogen, 3 Flash, Helium (`gemini-helium`), 3.8 Flash, 3.6 Flash. 15/phút, 500/ngày: 3.1 Flash Lite, 3.5 Flash Lite. 30/phút, 14.400/ngày, 16.000 token/phút: Gemma 4 31B, 26B.
+- **Từ 20 câu:** 4 Hydrogen → 3 Flash → Helium → 3.8 Flash → 3.1 Lite → 3.5 Lite → Gemma 31B → Gemma 26B → 3.6 Flash.
+- **Dưới 20 câu:** 3.1 Lite → 3.5 Lite → các bản 20 lượt → Gemma.
+- Mức tin cậy: mới gọi thật một lần ở phiên readerPM, chất lượng do Claude chấm; mã Android chưa được Sơn xác nhận.
+
+### 47c. Lời dặn viết tên (thay "keep names as they are")
+- Trung (zh, yue), chỉ khi dịch sang tiếng Việt: `write Chinese names of people, places, sects, martial arts moves and treasures in their Sino-Vietnamese (Hán-Việt) reading with capitals, e.g. 李逍遥 -> Lý Tiêu Dao, 峨眉派 -> phái Nga Mi, never in Pinyin; translate idioms and lines of poetry by their meaning (a well-known Hán-Việt idiom may stay as it is)`
+- Nhật: `write Japanese names in romaji (e.g. Tanaka Yuki), never translate their meaning, and leave out honorifics like -san or -chan unless they matter`
+- Tiếng khác: giữ như cũ. Tiếng phim lấy từ `heardLang` hoặc `spoken` của các câu trong đoạn; dùng chung cho Groq.
+
+### 47d. Groq (`subai/Groq.java`)
+- Hạn mức từ 14/12/2026: 10 lượt/phút, 100 lượt/ngày, 8.000 token/phút mỗi mô hình. Mã đang giãn 2,5 s → phải ít nhất 6,3 s. Một lô 30 câu Nhật gửi đi khoảng 1.100 token (ước lượng), cộng phần trả về thì 10 lượt/phút vượt 8.000 token → phải giãn thêm theo số token.
+- Ô "Mô hình" trong hộp Khoá Groq là ô gõ tự do: đổi thành hai lựa chọn `openai/gpt-oss-120b` (mặc định) và `qwen/qwen3.8-27b`; tên đã lưu mà không còn thì về mặc định. Hiện số lượt x/100.
+- `Session.java`: câu "hết lượt Gemini hôm nay" viết cứng, hiện cả khi hết lượt Groq.
+- Đã đúng sẵn: Groq là một lựa chọn trong Bộ dịch; chỉ tự chuyển khi hết lượt ngày hoặc khoá bị từ chối.
+
+### 47e. Bộ nghe Cohere Transcribe 2.0 Nano (chưa có trong PlayerM)
+- **Đã thử ở phiên này** bằng Java API + JNI sherpa-onnx **2.0.4** (đúng bản PlayerM dùng), Linux, 2 luồng, 8 đoạn 48,7 giây tiếng (Anh, Nhật, Hàn, Trung, Quảng Đông): đọc được bản bọc, 3 file đúng sha256. **Chưa thử trên Windows, tiếng Việt, tiếng phim thật.**
+
+| Mô hình | giây nghe / giây tiếng | RAM đỉnh | Ghi chú |
+|---|---|---|---|
+| SenseVoice | 0,042 | 0,47 GB | sai vài chữ ("pieces of code", 開飯) |
+| Cohere Nano | 0,078 | 1,5 GB | đúng cả 5 đoạn Anh, Nhật, Hàn, Trung gốc; Quảng Đông sai một chữ đầu; im lặng và tiếng ồn không bịa chữ |
+| Qwen3-ASR | 0,302 | 1,9 GB | |
+
+- File ở release `asr-models` của `PrimoGin/readerPM-Public-APK` (tải 578 MB, trên đĩa 955 MB); sha256 là của file **sau khi giải nén** (hợp với `Models.fetch`, `gzip: true`):
+  - `cohere-nano-encoder.int8.onnx.gz` → 754.558.800 byte, `178e6ab1e93f4e3f19fcaef52d7051c18fa948ada3546018881d6beee968d04a`, tải 459.792.482
+  - `cohere-nano-decoder.int8.onnx.gz` → 199.824.695 byte, `002d10a92376fc06bd10a83974fc464349eea85f693912be4432ba4f01f1ffd9`, tải 118.440.933
+  - `cohere-nano-tokens.txt` → 207.432 byte, `21ab6cd6f8e45f78021764f2e904e66434ff3a82508463a7f0a218eada320899`
+- 14 tiếng: vi en ja ko zh fr de es it pt nl pl el ar. Có dấu câu, Apache-2.0. Không cho giờ từng chữ, không báo tiếng đã nghe.
+- Việc phải làm: gói mới trong `catalog.json` (cần `silero-vad`); `Asr.Sherpa` thêm engine cohere (`OfflineCohereTranscribeModelConfig`); mỗi câu `setOption("language", …)` và `setOption("use_itn", "1")` khi biết tiếng, `"0"` = tự nhận tiếng; câu chạm trần 6 mã/giây thì nghe lại với im lặng nối sau (dài bằng câu + 3 s), lấy bản dài hơn (đã thử: câu Nhật nhanh 1,7 lần từ bị cụt thành đủ); đoán tiếng theo chữ viết, 12 câu dài mà 3/4 giống nhau thì giữ; tên .srt `coherenano`; thêm vào bảng AI, menu, đo tốc độ. Mặc định nghe bằng CPU (chưa thử DirectML).
+- Bản bọc làm riêng cho 2.0.4: nâng sherpa-onnx thì phải thử lại (`tools/wrap_cohere_nano.py` bên readerPM).
+
+### 47f. Chờ Sơn chọn
+1. Duyệt sửa bộ dịch (47a–47d).
+2. Thêm Cohere Nano làm mô hình chọn tay; có cho "Tự chọn" dùng Nano với phim Hàn không.
+3. Gộp với 4 mục đề nghị cho v32 (vạch chương + Bỏ qua, phụ đề có sẵn của YouTube, chốt chặn khi thoát, lặp A–B).
