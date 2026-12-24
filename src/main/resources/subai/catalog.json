@@ -224,6 +224,62 @@
       ]
     },
     {
+      "id": "cohere-nano",
+      "title": "Cohere Nano",
+      "kind": "asr",
+      "engine": "cohere",
+      "languages": [
+        "vi",
+        "en",
+        "ja",
+        "ko",
+        "zh",
+        "fr",
+        "de",
+        "es",
+        "it",
+        "pt",
+        "nl",
+        "pl",
+        "el",
+        "ar"
+      ],
+      "requires": [
+        "silero-vad"
+      ],
+      "use": "14 thứ tiếng (Việt, Anh, Nhật, Hàn, Trung, châu Âu) trong một mô hình, tự nhận tiếng, có dấu câu · nhanh gần gấp 4 Qwen3-ASR, tốn khoảng 1,5 GB RAM; chọn tay",
+      "license": "Apache-2.0 (Cohere Labs, Cohere Transcribe 2.0 Nano); bản int8 do sherpa-onnx chuyển",
+      "params": {
+        "encoder": "encoder.int8.onnx",
+        "decoder": "decoder.int8.onnx",
+        "tokens": "tokens.txt"
+      },
+      "files": [
+        {
+          "name": "tokens.txt",
+          "url": "https://github.com/PrimoGin/readerPM-Public-APK/releases/download/asr-models/cohere-nano-tokens.txt",
+          "size": 207432,
+          "sha256": "21ab6cd6f8e45f78021764f2e904e66434ff3a82508463a7f0a218eada320899"
+        },
+        {
+          "name": "decoder.int8.onnx",
+          "url": "https://github.com/PrimoGin/readerPM-Public-APK/releases/download/asr-models/cohere-nano-decoder.int8.onnx.gz",
+          "size": 199824695,
+          "transfer": 118440933,
+          "gzip": true,
+          "sha256": "002d10a92376fc06bd10a83974fc464349eea85f693912be4432ba4f01f1ffd9"
+        },
+        {
+          "name": "encoder.int8.onnx",
+          "url": "https://github.com/PrimoGin/readerPM-Public-APK/releases/download/asr-models/cohere-nano-encoder.int8.onnx.gz",
+          "size": 754558800,
+          "transfer": 459792482,
+          "gzip": true,
+          "sha256": "178e6ab1e93f4e3f19fcaef52d7051c18fa948ada3546018881d6beee968d04a"
+        }
+      ]
+    },
+    {
       "id": "qwen3-asr",
       "gpuNote": "Có thể chậm hơn nếu nghe bằng card (GPU)",
       "title": "Qwen3-ASR 0.6B",

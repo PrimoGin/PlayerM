@@ -29,6 +29,7 @@ public final class Langs {
         Set<String> all = new LinkedHashSet<>(PK);
         all.addAll(SV);
         all.add("vi");
+        all.addAll(NANO);
         if (t.matches("[a-z]{2,3}(-.*)?")) {
             String b = t.contains("-") ? t.substring(0, t.indexOf('-')) : t;
             switch (b) {
@@ -59,6 +60,37 @@ public final class Langs {
             if (!vi.isEmpty() && !vi.equals(c) && t.contains(vi)) return c;
         }
         return "";
+    }
+
+    /** Tiếng Cohere Transcribe 2.0 Nano nghe được. */
+    public static final Set<String> NANO = new HashSet<>(Arrays.asList(
+            "vi", "en", "ja", "ko", "zh", "fr", "de", "es", "it", "pt", "nl", "pl", "el", "ar"));
+
+    /** Đoán tiếng theo chữ viết: ja, ko, zh, vi; "" khi không chắc (chữ Latin khác). */
+    public static String script(String t) {
+        if (t == null) return "";
+        int kana = 0, han = 0, hangul = 0, viet = 0;
+        for (int i = 0; i < t.length(); i++) {
+            char c = t.charAt(i);
+            if (c >= 0x3040 && c <= 0x30FF && c != 0x30FB && c != 0x30FC) kana++;
+            else if (c >= 0x3400 && c <= 0x9FFF) han++;
+            else if (c >= 0xAC00 && c <= 0xD7A3) hangul++;
+            else if (c >= 0x1EA0 && c <= 0x1EF9 || "ăđơưĂĐƠƯ".indexOf(c) >= 0) viet++;
+        }
+        if (hangul > 0 && hangul >= kana + han) return "ko";
+        if (kana > 0) return "ja";
+        if (han > 0) return "zh";
+        return viet > 0 ? "vi" : "";
+    }
+
+    /** Tiếng của một lô câu: theo mô hình nghe ([spoken], phần đông), không có thì theo chữ viết. */
+    public static String of(java.util.List<String> lines, java.util.List<String> spoken) {
+        java.util.Map<String, Integer> votes = new java.util.HashMap<>();
+        if (spoken != null) for (String s : spoken) if (s != null && !s.isEmpty() && !"auto".equals(s)) votes.merge(s, 1, Integer::sum);
+        String best = "";
+        int n = 0;
+        for (java.util.Map.Entry<String, Integer> e : votes.entrySet()) if (e.getValue() > n) { n = e.getValue(); best = e.getKey(); }
+        return !best.isEmpty() ? best : script(String.join(" ", lines));
     }
 
     /** Tên tiếng Việt của một mã ("en" → "tiếng Anh"). */

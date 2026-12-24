@@ -96,5 +96,5 @@ final class Names {
     }
 
     /** Câu dặn đi kèm [list]. */
-    static final String RULE = " When the input has \"names\", each entry gives a name and the exact way to write it: always write it that way.";
+    static final String RULE = " When the input has \"names\", each entry gives a name and the exact way to write it: always write it that way, whatever is said above about names.";
 }

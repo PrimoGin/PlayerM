@@ -19,7 +19,7 @@ final class Bench {
     private Bench() { }
 
     /** Kiểu mô hình sherpa-onnx đo được (máy chủ AI không đo). */
-    private static final Set<String> ENGINES = Set.of("sensevoice", "transducer", "nemo_transducer", "qwen3asr", "moonshine");
+    private static final Set<String> ENGINES = Set.of("sensevoice", "transducer", "nemo_transducer", "qwen3asr", "moonshine", "cohere");
 
     /** Kết quả một lần nghe (một mô hình, một cách chạy). */
     static final class Run {

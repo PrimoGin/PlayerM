@@ -56,6 +56,9 @@ public abstract class Asr {
     /** Nói được tiếng đã nghe (SenseVoice) để bỏ phiếu chọn ngôn ngữ phim. */
     public boolean tellsLang() { return false; }
 
+    /** Mô hình tự nhận tiếng rồi giữ một tiếng cho cả phim (Cohere Nano): tiếng đang giữ; null = chưa chắc. */
+    public String heldLang() { return null; }
+
     public void release() { }
 
     // ------------------------------------------------------------------ sherpa-onnx
@@ -122,6 +125,14 @@ public abstract class Asr {
                             .setEncoder(path(models, p, "encoder"))
                             .setDecoder(path(models, p, "decoder"))
                             .setTokenizer(dirPath(models, p, "tokenizer")).build());
+                    break;
+                case "cohere":
+                    // tiếng đặt theo từng câu lúc nghe, xem hearNano
+                    mc.setCohereTranscribe(com.k2fsa.sherpa.onnx.OfflineCohereTranscribeModelConfig.builder()
+                            .setEncoder(path(models, p, "encoder"))
+                            .setDecoder(path(models, p, "decoder"))
+                            .setLanguage("en").build());
+                    if (!"auto".equals(this.language)) held = this.language;
                     break;
                 case "moonshine":
                     mc.setMoonshine(com.k2fsa.sherpa.onnx.OfflineMoonshineModelConfig.builder()
@@ -192,6 +203,7 @@ public abstract class Asr {
             String id = p.id.toLowerCase(Locale.ROOT);
             if (id.equals("haas-ja")) return "haasja";
             if (id.equals("qwen3-asr")) return "qwen3asr";
+            if (id.equals("cohere-nano")) return "coherenano";
             if (id.startsWith("moon-")) return "moonshine";
             int dash = id.indexOf('-');
             return dash > 0 ? id.substring(0, dash) : id;
@@ -242,7 +254,59 @@ public abstract class Asr {
             }
         }
 
+        // ---- Cohere Transcribe 2.0 Nano (HANDOFF mục 47e, chuyển từ readerPM AutoSub.hearNano)
+
+        private volatile String held;
+        private final java.util.Map<String, Integer> votes = new java.util.HashMap<>();
+        private int voted;
+
+        @Override public String heldLang() { return held; }
+
+        /**
+         * sherpa-onnx 2.0.4 dừng ở 6 token mỗi giây tiếng, người nói nhanh bị cụt câu: câu chạm trần thì nghe lại với im
+         * lặng nối sau, lấy bản dài hơn.
+         */
+        private Heard hearNano(float[] x) {
+            String[] out = new String[1];
+            int n = nanoPass(x, out);
+            String t = out[0];
+            if (n > 0 && n >= (int) (x.length * 6L / Audio.RATE) - 1) {
+                nanoPass(java.util.Arrays.copyOf(x, x.length * 2 + 3 * Audio.RATE), out);
+                if (out[0].length() > t.length()) t = out[0];
+            }
+            String l = held != null ? held : Langs.script(t);
+            if (held == null) voteNano(l, x.length);
+            return new Heard(t, l);
+        }
+
+        private int nanoPass(float[] x, String[] out) {
+            OfflineStream os = rec.createStream();
+            try {
+                // trong bản bọc, use_itn = 0 nghĩa là tự nhận tiếng
+                os.setOption("language", held != null ? held : "en");
+                os.setOption("use_itn", held != null ? "1" : "0");
+                os.acceptWaveform(x, Audio.RATE);
+                rec.decode(os);
+                OfflineRecognizerResult r = rec.getResult(os);
+                out[0] = r.getText() == null ? "" : r.getText().trim();
+                return r.getTokens() == null ? 0 : r.getTokens().length;
+            } finally {
+                os.release();
+            }
+        }
+
+        /** Nano không cho biết nghe tiếng gì: 12 câu dài mà ba phần tư cùng một tiếng (theo chữ viết) thì giữ tiếng đó. */
+        private void voteNano(String l, int samples) {
+            if (samples < Audio.RATE || voted >= 60) return;
+            voted++;
+            if (!l.isEmpty()) votes.merge(l, 1, Integer::sum);
+            if (voted < 12) return;
+            for (java.util.Map.Entry<String, Integer> e : votes.entrySet())
+                if (e.getValue() * 4 >= voted * 3) { held = e.getKey(); return; }
+        }
+
         private Heard hearOnce(float[] samples) {
+            if ("cohere".equals(pack.engine)) return hearNano(samples);
             float[] x = pack.louder ? louder(samples) : samples;
             OfflineStream os = rec.createStream();
             try {

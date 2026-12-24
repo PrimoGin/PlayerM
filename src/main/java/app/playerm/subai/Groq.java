@@ -22,14 +22,22 @@ import java.util.regex.Pattern;
 
 /**
  * Dịch bằng Groq (chuyển từ readerPM Groq.java, Sơn 20/12): API chuẩn OpenAI, khoá miễn phí của Sơn do PlayerM gửi
- * theo phiên. Mô hình mặc định openai/gpt-oss-120b. Free tier ~30 lần/phút: giãn 2,5 giây. Hết lượt trong ngày thì
+ * theo phiên. Mô hình mặc định openai/gpt-oss-120b. Gọi cách nhau ít nhất 6,3 giây. Hết lượt trong ngày thì
  * ghi vào &lt;dữ liệu&gt;/groq.json để không gọi nữa tới hôm sau (giờ UTC).
  */
 public final class Groq implements Mt {
 
-    static final String API = "https://api.groq.com/openai/v1/chat/completions";
+    /** Đổi được để thử với máy chủ giả. */
+    static String api = "https://api.groq.com/openai/v1/chat/completions";
     public static final String DEFAULT_MODEL = "openai/gpt-oss-120b";
-    private static final long GAP_MS = 2_500;
+    /** Mô hình khoá miễn phí còn dùng được (24/12/2026); Llama 3.3 70B, Qwen3 32B, Kimi K2 đã tắt. */
+    public static final List<String> MODELS = List.of(DEFAULT_MODEL, "qwen/qwen3.8-27b");
+    /** Từ 14/12/2026: 10 lượt/phút, 100 lượt/ngày, 8.000 token/phút mỗi mô hình. */
+    static final int PER_DAY = 100;
+    static long gapMs = 6_300;
+    private static final long TPM = 7_600;
+    /** Số token Groq tính cho lần gọi gần nhất: giãn thêm để không quá hạn mức token mỗi phút. */
+    private static long lastTokens;
     private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
     private static final Object TURN = new Object();
     private static long lastCall;
@@ -41,10 +49,12 @@ public final class Groq implements Mt {
 
     public Groq(String key, String model) {
         this.key = key == null ? "" : key.trim();
-        this.model = model == null || model.trim().isEmpty() ? DEFAULT_MODEL : model.trim();
+        // tên đã lưu của mô hình Groq đã tắt thì về mặc định
+        this.model = model != null && MODELS.contains(model.trim()) ? model.trim() : DEFAULT_MODEL;
     }
 
-    @Override public int batch() { return 30; }
+    /** 100 lượt mỗi ngày: đoạn dài cho đỡ tốn lượt. */
+    @Override public int batch() { return 50; }
 
     @Override public String name() { return "Groq · " + model; }
 
@@ -83,7 +93,7 @@ public final class Groq implements Mt {
         put("used", n + 1);
     }
 
-    public String usage() { return "Groq hôm nay: " + usedToday() + " lần" + (outToday() ? " (hết lượt)" : ""); }
+    public String usage() { return "Groq hôm nay: " + usedToday() + "/" + PER_DAY + " lần" + (outToday() ? " (hết lượt)" : ""); }
 
     // ------------------------------------------------------------------ dịch
 
@@ -98,7 +108,7 @@ public final class Groq implements Mt {
         if (outToday()) throw new Refused("Đã hết lượt gọi Groq hôm nay", true, false, 0);
         Map<String, Object> body = Json.of("model", model, "temperature", 0.2,
                 "messages", List.of(
-                        Json.of("role", "system", "content", Gemini.system(target)
+                        Json.of("role", "system", "content", Gemini.system(target, Langs.of(lines, spoken))
                                 + " Wrap the array as {\"items\": [...]} so the reply is one JSON object."),
                         Json.of("role", "user", "content", Gemini.input(context, lines, names))),
                 "response_format", Json.of("type", "json_object"));
@@ -106,7 +116,7 @@ public final class Groq implements Mt {
         if (model.contains("gpt-oss")) body.put("reasoning_effort", "low");
         else if (model.contains("qwen3")) body.put("reasoning_effort", "none");
         synchronized (TURN) {
-            long wait = lastCall + GAP_MS - System.currentTimeMillis();
+            long wait = lastCall + Math.max(gapMs, lastTokens * 60_000 / TPM) - System.currentTimeMillis();
             if (wait > 0) {
                 Net.sleep(wait, stop);
             }
@@ -131,12 +141,14 @@ public final class Groq implements Mt {
     private String post(Map<String, Object> body, BooleanSupplier stop) throws IOException {
         count();
         try {
-            HttpResponse<String> r = Net.send(HTTP, HttpRequest.newBuilder(URI.create(API)).timeout(Duration.ofSeconds(90))
+            HttpResponse<String> r = Net.send(HTTP, HttpRequest.newBuilder(URI.create(api)).timeout(Duration.ofSeconds(90))
                     .header("Authorization", "Bearer " + key).header("Content-Type", "application/json; charset=utf-8")
                     .POST(HttpRequest.BodyPublishers.ofString(Json.write(body), StandardCharsets.UTF_8)).build(),
                     HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8), stop);
             if (r.statusCode() / 100 != 2) throw refused(r.statusCode(), r.body(), r.headers().firstValue("Retry-After").orElse(null));
-            List<Object> ch = Json.list(Json.obj(r.body()), "choices");
+            Map<String, Object> j = Json.obj(r.body());
+            lastTokens = Json.num(Json.map(j, "usage"), "total_tokens", 0);
+            List<Object> ch = Json.list(j, "choices");
             if (ch.isEmpty()) throw new IOException("Groq không trả bản dịch");
             @SuppressWarnings("unchecked") Map<String, Object> first = (Map<String, Object>) ch.get(0);
             String text = Json.str(Json.map(first, "message"), "content", "");

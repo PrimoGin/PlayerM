@@ -23,6 +23,9 @@ public interface Mt {
     class Refused extends IOException {
         public final boolean daily, badKey;
         public final long retryMs;
+        /** Mã HTTP (0 = không có) và máy chủ đang quá tải (5xx). */
+        public int code;
+        public boolean busy;
         public Refused(String m, boolean daily, boolean badKey, long retryMs) {
             super(m);
             this.daily = daily;
@@ -33,7 +36,7 @@ public interface Mt {
 
     /**
      * Dịch [lines] sang [target] ("vi" hoặc "en"). [spoken]: tiếng của từng câu theo mô hình nghe (có thể rỗng).
-     * Trả một bản dịch cho mỗi câu ("" nếu không có). Chạy chặn trên luồng gọi.
+     * Trả một bản dịch cho mỗi câu ("" = để trống, null = bộ dịch bỏ sót câu này, nên hỏi lại). Chạy chặn trên luồng gọi.
      */
     String[] translate(List<Item> context, List<String> lines, List<String> spoken, String target, BooleanSupplier stop)
             throws IOException;

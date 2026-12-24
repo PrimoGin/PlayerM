@@ -52,6 +52,8 @@ public final class Session {
         boolean draft;
         /** Nghe bằng mô hình cũ, giữ để hiện tạm tới khi mô hình mới nghe tới đây (không dịch, không lưu). */
         boolean old;
+        /** Số lần bộ dịch bỏ sót câu này. */
+        int missed;
     }
     private final List<Line> lines = new ArrayList<>();
     private final List<long[]> done = new ArrayList<>();
@@ -364,7 +366,14 @@ public final class Session {
                     cacheAsr = sp;
                 } else if (!"auto".equals(asrChoice)) {
                     // Sơn chọn tay một mô hình (Parakeet, Haas-ja, Qwen3-ASR…): dùng cho cả phim
-                    asr = new Asr.Sherpa(m, p, Langs.SV.contains(heardLang) ? heardLang : "auto");
+                    String known = Langs.SV.contains(heardLang) ? heardLang : "auto";
+                    if ("cohere".equals(p.engine)) {
+                        // Cohere Nano nghe chắc hơn khi biết trước tiếng: lấy từ lần nghe trước, hoặc nhãn bản tiếng
+                        String tl = Langs.NANO.contains(heardLang) ? heardLang : Langs.iso2(track == null ? "" : track.lang + " " + track.title);
+                        known = Langs.NANO.contains(tl) ? tl : "auto";
+                        if (!"auto".equals(known)) heardLang = known;
+                    }
+                    asr = new Asr.Sherpa(m, p, known);
                     alt = p.id;
                     para = "parakeet".equals(p.id);
                     cacheAsr = p.id;
@@ -562,7 +571,9 @@ public final class Session {
                 long x0 = x == smp ? st : vadBase + Math.max(0, s.getStart() - PAD) * 1000L / RATE;
                 if (denoiser != null) x = denoiser.clean(x);
                 Asr.Heard h = asr.hear(x);
-                String sp = alt != null && !alt.equals("qwen3-asr") ? heardLang : h.lang;
+                String held = asr.heldLang();
+                if (held != null && !held.equals(heardLang)) { heardLang = held; dirty = true; }
+                String sp = alt != null && !alt.equals("qwen3-asr") && !alt.equals("cohere-nano") ? heardLang : h.lang;
                 dropOld(en);
                 addLines(h.text, sp, st, en, h, x0);
                 rest(st, System.currentTimeMillis() - t0);
@@ -889,8 +900,10 @@ public final class Session {
                 if (!got[0]) firstDone(sent);
                 synchronized (this) {
                     for (int i = 0; i < batch.size(); i++) {
-                        batch.get(i).tr = out[i] == null ? "" : out[i];
-                        batch.get(i).draft = false;
+                        Line l = batch.get(i);
+                        // bộ dịch bỏ sót: hỏi lại ở lô sau, ba lần vẫn không có thì thôi (hiện tiếng gốc)
+                        l.tr = out[i] != null ? out[i] : ++l.missed >= 3 ? "" : null;
+                        l.draft = false;
                     }
                     dirty = true;
                 }
@@ -909,7 +922,7 @@ public final class Session {
                 if ((e.daily || e.badKey) && toHyMt(e.getMessage())) continue;
                 if (e.daily || e.badKey) {
                     trOn = false;
-                    trNote = e.daily ? "hết lượt Gemini hôm nay, hiện tiếng gốc" : e.getMessage();
+                    trNote = e.daily ? "hết lượt " + (mt == null ? "" : mt.name() + " ") + "hôm nay, hiện tiếng gốc" : e.getMessage();
                     note(e.getMessage() + " · phụ đề hiện tiếng gốc");
                     return;
                 }
@@ -1160,7 +1173,8 @@ public final class Session {
                     l.spoken = Json.str(m, "l", "");
                     if (!trKey.isEmpty() && m.containsKey(trKey)) {
                         String t = Json.str(m, trKey, "");
-                        if (t.isEmpty() || !HyMt.bad(l.text, t)) l.tr = t;
+                        // bản cũ lưu cả câu bị bỏ sót thành "" (HANDOFF mục 47a): dịch lại một lần
+                        if (t.isEmpty() ? Json.num(j, "trv", 0) >= 2 : !HyMt.bad(l.text, t)) l.tr = t;
                     }
                     if (!l.text.isEmpty()) lines.add(l);
                 }
@@ -1170,7 +1184,7 @@ public final class Session {
                 if (renamed && srtKind.equals(target)) srtKind = "orig"; // dịch lại xong thì lưu lại file .srt
                 srtSaved = !srtKind.isEmpty();
                 String hl = Json.str(j, "heard_lang", "");
-                if (Langs.SV.contains(hl) || Langs.PK.contains(hl) || "vi".equals(hl)) heardLang = hl;
+                if (Langs.SV.contains(hl) || Langs.PK.contains(hl) || Langs.NANO.contains(hl)) heardLang = hl;
                 cacheAsr = Json.str(j, "asr", "");
                 durationMs = Json.num(j, "duration", -1);
             }
@@ -1200,7 +1214,7 @@ public final class Session {
                 if (!target.isEmpty() && l.tr != null && !l.draft) o.put(target, l.tr);
                 ls.add(o);
             }
-            Map<String, Object> j = Json.of("v", 1, "key", filmKey, "done", rs, "lines", ls, "duration", durationMs);
+            Map<String, Object> j = Json.of("v", 1, "trv", 2, "key", filmKey, "done", rs, "lines", ls, "duration", durationMs);
             if (srtSaved) j.put("srt_kind", srtKind);
             if (!"auto".equals(heardLang)) j.put("heard_lang", heardLang);
             if (!cacheAsr.isEmpty()) j.put("asr", cacheAsr);
