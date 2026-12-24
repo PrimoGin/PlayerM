@@ -7,6 +7,9 @@ on:
       tag:
         description: "Lấy VLC từ bản nào (build-N)"
         required: true
+      va:
+        description: "1 = đo thêm VLC hiện tại (tools/vlc/prepare.ps1) trên cùng máy, xen kẽ 2 lượt"
+        default: ""
 
 permissions:
   contents: read
@@ -34,3 +37,14 @@ jobs:
       - shell: bash
         if: always()
         run: cat tools/hwtest/ket-qua.txt; for f in tools/hwtest/log/0[36]*; do echo "=== $f"; grep -a -i "hard\|d3d11\|chroma\|convert\|vmem\|filter" "$f" | head -40; done
+      # so hai bản VLC trên cùng một máy: hai máy GitHub khác nhau thì số CPU không so được
+      - shell: pwsh
+        if: ${{ inputs.va == '1' }}
+        run: |
+          ./tools/vlc/prepare.ps1
+          $old = (Get-ChildItem PlayerM -Recurse -Filter libvlc.dll | Select-Object -First 1).DirectoryName
+          $new = (Resolve-Path build/vlc-staging/vlc).Path
+          foreach ($r in 1..2) { foreach ($p in @(@("CU", $old), @("MOI", $new))) {
+            powershell -NoProfile -ExecutionPolicy Bypass -File tools/hwtest/thu.ps1 -Vlc $p[1] -Giay 10 | Out-Null
+            Write-Host "=== LUOT $r $($p[0])"; Get-Content tools/hwtest/ket-qua.txt -Encoding utf8
+          } }
