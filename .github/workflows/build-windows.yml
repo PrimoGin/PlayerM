@@ -127,7 +127,6 @@ jobs:
           Test-Path "$app/app/resources/subai/ffmpeg/ffmpeg.exe"
 
       # Đăng lên Release (không tính vào hạn mức artifact của tài khoản).
-      # Repo private: chỉ thành viên repo tải được.
       - name: Đăng Release
         shell: bash
         env:
@@ -138,7 +137,7 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "PlayerM build ${{ github.run_number }}" \
-            --notes "Bản portable: giải nén rồi chạy PlayerM.exe. Đã có sẵn VLC, SubAI (ffmpeg, sherpa-onnx); mô hình, llama-server (kèm Hy-MT3) và yt-dlp + deno (lần đầu mở link trang web) tải trong app." \
+            --notes "Bản portable: giải nén rồi chạy PlayerM.exe. Đã có sẵn VLC, SubAI (ffmpeg, sherpa-onnx); mô hình, llama-server (kèm Hy-MT3) và yt-dlp + deno (lần đầu mở link trang web) tải trong app. Thay đổi trong bản này: https://github.com/$GITHUB_REPOSITORY/blob/main/CHANGELOG.md · Hướng dẫn: https://github.com/$GITHUB_REPOSITORY/blob/main/HUONG-DAN.md" \
             --prerelease \
             PlayerM-portable.zip
 

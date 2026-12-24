@@ -14,6 +14,8 @@ Tài liệu bàn giao cho phiên làm việc sau. Bắt đầu 19/12/2026, cập
 - **Bản mới nhất: build-32** (24/12/2026 11:53 giờ VN, run 51512596380, commit a22afe1): sửa bộ dịch Gemini / Groq, bộ nghe Cohere Nano (chọn tay), vạch chương + Bỏ qua, lặp A–B, phụ đề có sẵn của trang web, chốt chặn khi thoát (mục 48). Bộ thử Windows 37/38 và 18/18. **Sơn chưa thử.** Trước đó: build-31 (23/12, mục 45, 46), build-30.
 - **Repo đã PUBLIC từ 23/12/2026** (Sơn đổi): ai cũng đọc được mã, HANDOFF, log và release. Không ghi khoá, mật khẩu, tên phim riêng, địa chỉ NAS thật, thông tin cá nhân vào đây.
 - **Chưa dựng, CHỜ SƠN NÓI "build" (build-33):** sửa lỗi app không thoát hẳn khi đóng lúc đang lặp A–B hoặc phụ đề AI đang chạy (mục 48f, commit dc9dc9c). Đã thử trên Windows bằng cách thay mã vào build-32: 0/40 lần kẹt (trước đó 12/40).
+- **Tài liệu cho người dùng (24/12, mục 49):** `CHANGELOG.md` (lịch sử + việc cần cải thiện so với player khác), `HUONG-DAN.md` (mô hình, card, đo tốc độ), `README.md`. **Mỗi lần dựng: chuyển mục "Chưa dựng" của CHANGELOG thành build-N; đổi nút, mô hình thì sửa HUONG-DAN.**
+- **Đề nghị gộp vào build-33, CHỜ SƠN CHỌN:** nâng VLC 3.0.21 lên 3.0.24 (vá bảo mật, mục 49).
 - **Chờ Sơn nghe thử Cohere Nano** rồi mới cho "Tự chọn" dùng (phim Hàn trước).
 - **Tạm dừng:** ý 7 "Xem gần đây" (Sơn 22/12 16:11: "tạm dừng để đó"), chưa viết gì.
 - **Chờ Sơn chọn (mục 35):** ý 4 chỉ theo chương, ý 5 để sau (mục 35).
@@ -1002,3 +1004,12 @@ Ba việc: sửa bộ dịch (47a–47d), thêm Cohere Nano (47e), và 4 mục �
 - **Thử lại:** thay mã hiện tại vào build-32 (`test-quit.yml`, `kieu=lap`, `va=1`: biên dịch nhánh main rồi thay jar, không ra bản mới): **0/40 kẹt**, lâu nhất 0,7 giây.
 - Kèm theo trong commit đó: nút "Bỏ qua" ngắn lại khi thanh điều khiển chật ở cách "VLC vẽ trực tiếp" (trước đó đẩy mất nút toàn màn hình).
 - Phiên này không được tạo release bằng tay (403), chỉ workflow tạo được.
+
+## 49. 24/12/2026 12:46 — Sơn: ghi changelog trên GitHub, so với player khác, thêm hướng dẫn mô hình / card / đo — ĐÃ GHI, KHÔNG ĐỔI MÃ APP
+
+- Viết `CHANGELOG.md`, `HUONG-DAN.md`, `README.md` (trước chỉ có chữ "nothing"). Tên nút trong hướng dẫn lấy từ mã. Ghi chú release từ bản sau có link tới hai file (sửa `build-windows.yml`); release cũ giữ nguyên vì phiên này không sửa release được.
+- **So với mpv 0.42, PotPlayer, MPC-HC, VLC, chỉ phần phát phim. Thứ tự em đề nghị, Sơn chưa chốt:**
+  1. **Nâng VLC đi kèm 3.0.21 → 3.0.24.** Bản 22/9/2026 vá hơn 130 lỗi bảo mật (betanews, Debian DSA-6515-1: tệp phim hỏng có thể chạy mã lạ). Đổi địa chỉ tải trong `build-windows.yml`, rồi thử lại: `avcodec-hw=d3d11va` với cách vẽ direct (mục 43), marquee UTF-8 (mục 42), danh sách plugin xoá bớt (mục 23), thoát app (mục 48f). Chưa làm.
+  2. 4K và HDR ở cách "PlayerM vẽ hình": khung RV32 8-bit chép qua RAM. Hai hướng: cửa sổ trong suốt trên khung VLC (mục 41c), hoặc thử libmpv 0.42 (có D3D11 render API). Việc lớn, làm bản thử riêng.
+  3. Bộ cài, gắn đuôi phim, báo có bản mới (bộ cài chỉ làm khi Sơn bảo).
+  4. Còn thiếu: tìm phụ đề trên mạng, xoay / phóng hình, chỉnh màu, equalizer, bookmark và danh sách phát lưu lại, tự đổi phím.
