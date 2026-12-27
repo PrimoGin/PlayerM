@@ -15,6 +15,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Bắt đầu 19/12/2026, cập
 - **Repo đã PUBLIC từ 23/12/2026** (Sơn đổi): ai cũng đọc được mã, HANDOFF, log và release. Không ghi khoá, mật khẩu, tên phim riêng, địa chỉ NAS thật, thông tin cá nhân vào đây.
 - **Chưa dựng, chờ Sơn nói "build" (thành build-34), mục 52:** 2 lỗi (nhạc ra "The.", ảnh giả HLS dài), 4 tính năng (dừng chờ phụ đề lúc mở phim, link chia sẻ PikPak, tìm phụ đề SubtitleCat, hẹn giờ tắt) và lỗi ô Tìm nhanh không nhận phím. Lúc dựng: đổi mục "Chưa dựng" của CHANGELOG thành build-34, sửa "Viết theo build-33" trong HUONG-DAN.
 - **Sơn duyệt mục 51 lúc 15:34 24/12**, đã viết xong, xem mục 52.
+- **Chờ Sơn chọn (28/12, mục 53):** các ý lấy từ WhisperJAV (bộ cắt câu WhisperSeg, chạy mô hình nghe bằng card qua CrispASR, dọn chữ lặp). Chưa viết gì.
 - **Tài liệu cho người dùng (24/12, mục 49):** `CHANGELOG.md` (lịch sử + việc cần cải thiện so với player khác), `HUONG-DAN.md` (mô hình, card, đo tốc độ), `README.md`. **Mỗi lần dựng: chuyển mục "Chưa dựng" của CHANGELOG thành build-N; đổi nút, mô hình thì sửa HUONG-DAN.**
 - **Chờ Sơn nghe thử Cohere Nano** rồi mới cho "Tự chọn" dùng (phim Hàn trước).
 - **Tạm dừng:** ý 7 "Xem gần đây" (Sơn 22/12 16:11: "tạm dừng để đó"), chưa viết gì.
@@ -1053,3 +1054,13 @@ Có từ trước. Ô chỉ xin con trỏ một lần sau 16 ms; máy vẽ chậ
 - PikPak: chỉ thử với **máy chủ giả** (`tools/wine/gia/`): mật khẩu sai / đúng, thư mục, phim bị cắt, lưu rồi xem tiếp. **Chưa thử link thật**, máy thử không có tài khoản.
 - Hẹn giờ: thử trong Wine với đồng hồ chạy nhanh: dừng phim, đóng app, hết phim này đều đúng.
 - Bài thử mới trong `tools/wintest/test.py`: "ô tìm nhanh", "chờ lúc mở phim", "SubtitleCat". Nhật ký của lần chạy portable giờ lưu tên riêng, không ghi đè nhật ký chính.
+
+## 53. 28/12/2026 — Xem WhisperJAV theo yêu cầu của Sơn: CHỈ NGHIÊN CỨU, chưa viết mã, chờ Sơn chọn
+
+Nguồn: `meizhong986/WhisperJAV` (MIT, bản đọc là nhánh chính lúc 28/12, ghi chú phát hành 1.10.4). Công cụ Python tạo tệp .srt từ phim tiếng Nhật, chạy cả phim rồi mới có phụ đề.
+
+- **Không ghép nguyên:** cần Python 3.13 + PyTorch, 8–15 GB đĩa; làm xong cả phim mới ra chữ, còn PlayerM nghe trước rồi hiện ngay.
+- **Đáng lấy 1 – WhisperSeg** (`TransWithAI/Whisper-Vad-EncDec-ASMR-onnx`, MIT, 119 MB, ONNX): bộ dò tiếng nói học từ khoảng 500 giờ tiếng Nhật nói nhỏ, thì thầm. Họ đo trên **một** đoạn 283 giây: F1 0,787, Silero v6.2 0,654, Silero v3.1 0,625. PlayerM dùng Silero (ngưỡng 0,4) cho mọi mô hình; câu Silero bỏ sót thì mô hình nào cũng không nghe được. sherpa-onnx không chạy được mô hình này (vào [1,80,3000] log-mel, ra [1,1500] xác suất, mỗi khung 20 ms): phải gọi thẳng onnxruntime, tự tính log-mel. Thông số của họ: ngưỡng 0,35, đệm 300 ms.
+- **Đáng lấy 2 – CrispASR** (`CrispStrobe/CrispASR`, C++, như llama-server cho mô hình nghe): có bản Windows Vulkan khoảng 25 MB và CUDA khoảng 684 MB, có máy chủ `/v1/audio/transcriptions` mà `OpenAi.transcribe` đang gọi. Mở được Haas-ja (0,9–1,6 GB bộ nhớ card), Cohere Transcribe 2 (2,9 GB), Qwen3-ASR 1.7B bản anime Nhật q8 (3,7 GB; số đo của họ trên RTX 3060). Có thể là lối thoát cho việc DirectML chậm hơn CPU (mục 27). Chưa chạy thử. Bản anime: dữ liệu học ghi GPL-3.0, giấy phép không rõ → chỉ để người dùng tự tải.
+- **Đáng lấy 3 – dọn chữ lặp** (`repetition_cleaner.py`): "ああああ", "はい、はい、はい…" rút còn một hai lần. PlayerM chưa có gì ngoài `musicNoise`.
+- **Không lấy:** danh sách 3590 câu "ảo giác" tiếng Nhật: viết cho Whisper (PlayerM không dùng) và xoá cả lời thật như "お母さん". Nghe hai lượt rồi gộp: tốn gấp đôi, không hợp xem trực tiếp.
