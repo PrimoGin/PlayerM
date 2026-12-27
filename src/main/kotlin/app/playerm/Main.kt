@@ -624,6 +624,7 @@ private fun aiMenu(app: AppState, a: Actions): MenuEntry {
             MenuEntry(sep = true),
             MenuEntry("Đo tốc độ nghe (card / CPU)…", enabled = has) { app.dialog = Dlg.AsrBench },
             MenuEntry("Lọc nhạc nền (DPDFNet)", checked = ai.denoise) { ai.denoise = !ai.denoise; ai.changed() },
+            MenuEntry("Bắt giọng nhỏ, tiếng Nhật (WhisperSeg)", checked = ai.softVoice) { ai.flipSoftVoice() },
             MenuEntry(sep = true),
             MenuEntry("Mô hình và máy chủ AI…") { app.dialog = Dlg.Models },
             MenuEntry("Khoá Gemini…") { app.dialog = Dlg.Gemini },

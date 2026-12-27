@@ -61,6 +61,8 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
     var asrOnCard by mutableStateOf(Settings.string("aiAsrCard") == "1")
     /** Lọc nhạc nền bằng DPDFNet trước khi nghe (khi đã tải). */
     var denoise by mutableStateOf(Settings.string("aiDenoise") != "0")
+    /** Phim tiếng Nhật thì cắt câu bằng WhisperSeg (bắt giọng nhỏ, thì thầm); chưa tải gói thì không ảnh hưởng gì. */
+    var softVoice by mutableStateOf(Settings.string("aiSoftVoice") != "0")
 
     /** Card SubAI thấy (tải một lần khi mở bảng / trang mô hình). */
     data class Gpu(val name: String, val vendor: String, val mib: Long, val discrete: Boolean)
@@ -141,6 +143,7 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
         Settings.putString("aiGpuCard", gpuCard)
         Settings.putString("aiAsrCard", if (asrOnCard) "1" else "0")
         Settings.putString("aiDenoise", if (denoise) "1" else "0")
+        Settings.putString("aiSoftVoice", if (softVoice) "1" else "0")
     }
 
     /** Đổi lựa chọn: lưu, và mở lại phiên nếu đang chạy. */
@@ -148,6 +151,15 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
         save()
         if (restart && app.aiOn) restart()
     }
+
+    /** Gạt "Bắt giọng nhỏ": phiên mở lại ngay sau đó nghe lại từ chỗ đang xem. */
+    fun flipSoftVoice() {
+        softVoice = !softVoice
+        recut = true
+        changed()
+    }
+
+    private var recut = false
 
     fun toggle() {
         if (app.aiOn) { off(); Settings.putString("aiUsed", "0") } else on()
@@ -267,6 +279,7 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
             }
             sessionId = r.optString("id")
             sessionKey = e.key
+            recut = false
             running = true
             // hai lớp chữ chồng nhau thì không đọc được: tạm tắt phụ đề thường (kể cả file .srt VLC tự nạp cạnh phim), tắt
             // phụ đề AI thì bật lại. Muốn xem cả hai thì bấm CC (HANDOFF mục 50)
@@ -313,6 +326,7 @@ class AiSubs(private val app: AppState, private val player: VideoPlayer, private
             .put("gpuMode", if (gpuCard == "cpu") "off" else "auto")
             .put("gpuCard", gpuCard)
             .put("denoise", denoise)
+            .put("softVoice", softVoice).put("recut", recut)
             .put("leadMinutes", 15)
         var url = src.playUrl(e)
         if (e.src == "web") {

@@ -37,7 +37,41 @@ Khoá chỉ nhập trong app và được mã hoá trên máy. Đừng gửi kho
 
 - **Moonshine** (Nhật, Hàn, Trung, Việt) chỉ dùng khi xem PikPak hay link web. Tải trong hộp Mô hình, "Tự chọn" sẽ tự dùng.
 - **Lọc nhạc nền (DPDFNet)**, 10 MB: bật khi nhạc to làm nghe sai. Thấy mất chữ thì tắt đi.
+- **Bắt giọng nhỏ (WhisperSeg)**, 119 MB (từ build-34): chỉ có tác dụng với phim tiếng Nhật. Bấm **Tải** một lần, app tự dùng. Gạt công tắc thì app nghe lại từ chỗ đang xem, nên so hai cách ngay trên một phim được.
 - Tải, xoá, đổi thư mục mô hình: khung AI › **Mô hình và máy chủ AI…**
+
+### Nghe bằng card NVIDIA qua CrispASR (thử)
+
+Nghe bằng card trong PlayerM (DirectML) thường chậm hơn CPU. [CrispASR](https://github.com/CrispStrobe/CrispASR) là chương trình riêng, miễn phí, chạy mô hình nghe bằng CUDA. PlayerM nối vào nó như một máy chủ AI trên máy (dùng được từ build-33).
+
+> Các bước này viết theo tài liệu của CrispASR, chưa chạy thử với card thật.
+
+1. Vào [trang tải của CrispASR](https://github.com/CrispStrobe/CrispASR/releases/latest), tải `crispasr-windows-x86_64-cuda.zip` (khoảng 700 MB, đã kèm CUDA). Giải nén **tất cả** ra một thư mục, ví dụ `D:\CrispASR`. Chỉ tải từ trang này.
+2. Tải một mô hình, để cùng thư mục với `crispasr.exe`:
+
+   | Mô hình | Tệp | Cỡ | Bộ nhớ card |
+   |---|---|---|---|
+   | [Haas-ja](https://huggingface.co/cstr/Haas-ja-v1.0-GGUF) (nên thử trước, so được với Haas-ja trong app) | `haas-ja-v1.0-q8_0.gguf` | 656 MB | khoảng 1 GB |
+   | [Qwen3-ASR 1.7B anime Nhật](https://huggingface.co/cstr/qwen3-asr-1.7b-ja-anime-GGUF) | `qwen3-asr-1.7b-ja-anime-q8_0.gguf` | 2,5 GB | khoảng 3,7 GB |
+
+3. Mở thư mục đó, bấm vào thanh địa chỉ, gõ `cmd` rồi Enter. Dán lệnh sau, đổi tên tệp nếu dùng mô hình khác:
+
+   ```
+   crispasr.exe --server -m haas-ja-v1.0-q8_0.gguf --port 8090
+   ```
+
+   Để yên cửa sổ đen này trong lúc xem phim. Tắt nó là tắt máy chủ.
+4. Mở trình duyệt vào `http://127.0.0.1:8090/v1/models`. Hiện ra chữ có tên mô hình là chạy được.
+5. Trong PlayerM: khung AI › **Mô hình và máy chủ AI…** › **Thêm máy chủ…**
+   - Tên: `CrispASR Haas`
+   - Dùng để: **Nghe tiếng phim**
+   - Địa chỉ: `http://127.0.0.1:8090`
+   - Bấm **Thử kết nối**, bấm chọn mô hình hiện ra, rồi **Lưu**
+6. Ở khung AI, mục **Mô hình nghe**, chọn **CrispASR Haas** rồi bật phụ đề AI.
+
+**So với cách cũ:** mở cùng một phim, bật mỗi cách một phút, xem khung AI ghi "đã nghe" tới đâu. Mở Task Manager › Performance xem card NVIDIA có chạy không.
+
+**Không chạy:** Windows hỏi về tường lửa thì chọn từ chối cũng được, vì chỉ dùng trong máy. Báo thiếu bộ nhớ card thì tắt Hy-MT3 hoặc dùng Haas-ja. Cổng 8090 bận thì đổi số, ở cả lệnh lẫn PlayerM.
 
 ## 3. Chọn bộ dịch
 

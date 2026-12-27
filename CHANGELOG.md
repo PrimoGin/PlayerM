@@ -14,6 +14,8 @@ Giờ Việt Nam. Bản tải ở [Releases](https://github.com/PrimoGin/PlayerM
 - Mở link chia sẻ PikPak: dán link vào "Mở link…" (`Ctrl+U`), có hỏi mật khẩu nếu link cần. Phim chưa lưu thì PikPak có thể chỉ cho xem một đoạn; bấm "Lưu và xem tiếp" để lưu vào PikPak của mình.
 - Tìm phụ đề trên mạng (SubtitleCat): menu Phụ đề › "Tìm phụ đề trên mạng…". Dùng ngay hoặc đem dịch sang tiếng Việt; lần sau mở phim tự nạp lại.
 - Hẹn giờ tắt: menu Phát › "Hẹn giờ tắt", từ 15 đến 120 phút hoặc hết phim này. Đến giờ thì dừng phim, hoặc đóng luôn PlayerM.
+- "Bắt giọng nhỏ (WhisperSeg)" trong khung AI, tải 119 MB: phim tiếng Nhật được cắt câu bằng bộ dò học từ giọng nói nhỏ, thì thầm, để bớt sót câu.
+- Chữ lặp do nghe nhầm nhạc, tiếng thở ("ああああああ", "no no no no no") được rút còn hai lần.
 - "Dừng chờ phụ đề" trong khung AI: vừa mở phim hay vừa tua thì dừng tới khi có câu đầu rồi tự chạy. Tắt sẵn.
 
 **Sửa lỗi**

@@ -182,6 +182,18 @@ fun AiPanel(app: AppState, actions: Actions, maxHeight: androidx.compose.ui.unit
                     if (packs["denoise"]?.first == false) PmButton("Tải", { download("denoise") })
                     else Toggle(ai.denoise) { ai.denoise = !ai.denoise; ai.changed() }
                 }
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Bắt giọng nhỏ (WhisperSeg)", color = Pal.text, fontSize = 13.sp)
+                        Text(
+                            if (packs["whisperseg"]?.first == false) "Chưa tải (119 MB) · phim tiếng Nhật nói nhỏ" else "Phim tiếng Nhật: bớt sót câu nói nhỏ, thì thầm",
+                            color = Pal.muted, fontSize = 11.sp,
+                        )
+                    }
+                    if (packs["whisperseg"]?.first == false) PmButton("Tải", { download("whisperseg") })
+                    else Toggle(ai.softVoice) { ai.flipSoftVoice() }
+                }
                 // nghe tiếng mặc định bằng CPU; bằng card (DirectML, card chọn ở mục Card đồ hoạ) chỉ khi bật
                 if (!ai.asr.startsWith("conn:")) {
                     if (ai.asrDml) {

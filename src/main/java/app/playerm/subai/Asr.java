@@ -406,8 +406,21 @@ public abstract class Asr {
 
     // ------------------------------------------------------------------ cắt câu
 
+    /** Bộ dò tiếng nói, cắt phim thành từng câu: Silero (mặc định) hoặc WhisperSeg. */
+    interface Cut {
+        void accept(float[] window);
+        boolean empty();
+        SpeechSegment front();
+        void pop();
+        void flush();
+        void reset();
+        void release();
+        /** Đã quyết xong tới mẫu thứ mấy (từ lúc reset); -1 = tới đâu xong tới đó. */
+        default long settled() { return -1; }
+    }
+
     /** Silero VAD với thông số cho phim (giống readerPM). */
-    public static final class Cutter {
+    public static final class Cutter implements Cut {
         private final Vad vad;
 
         public Cutter(java.io.File model) throws IOException {

@@ -516,6 +516,29 @@
       ]
     },
     {
+      "id": "whisperseg",
+      "title": "WhisperSeg (bắt giọng nhỏ)",
+      "kind": "filter",
+      "engine": "whisperseg",
+      "languages": [
+        "ja"
+      ],
+      "use": "phim tiếng Nhật: cắt câu bằng bộ dò học từ giọng nói nhỏ, thì thầm, bớt sót câu so với Silero (bật/tắt trong bảng Phụ đề AI)",
+      "license": "MIT (TransWithAI, Whisper-Vad-EncDec-ASMR)",
+      "params": {
+        "model": "whisperseg.onnx"
+      },
+      "files": [
+        {
+          "name": "whisperseg.onnx",
+          "url": "https://huggingface.co/TransWithAI/Whisper-Vad-EncDec-ASMR-onnx/resolve/6963d4305de71a565ef84ecce4e14982b27371d4/model.onnx",
+          "size": -1,
+          "transfer": 119000000,
+          "sha256": "cd47513515766d57f740e3094440dbbca9ab87e026b9cf21540d7ad588c0e047"
+        }
+      ]
+    },
+    {
       "id": "hy-mt3",
       "title": "Hy-MT3 1.8B",
       "kind": "mt",

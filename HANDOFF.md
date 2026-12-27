@@ -13,9 +13,9 @@ Tài liệu bàn giao cho phiên làm việc sau. Bắt đầu 19/12/2026, cập
 ### 0a. Đang ở đâu
 - **Bản mới nhất: build-33** (24/12/2026 14:05 giờ VN, run 51532435215, commit 2f0e612): VLC 3.0.24, hết lỗi không thoát hẳn, bật phụ đề AI thì tắt phụ đề thường (mục 48f, 50). **Sơn chưa thử.** Trước đó: build-32 (24/12, mục 48), build-31 (mục 45, 46).
 - **Repo đã PUBLIC từ 23/12/2026** (Sơn đổi): ai cũng đọc được mã, HANDOFF, log và release. Không ghi khoá, mật khẩu, tên phim riêng, địa chỉ NAS thật, thông tin cá nhân vào đây.
-- **Chưa dựng, chờ Sơn nói "build" (thành build-34), mục 52:** 2 lỗi (nhạc ra "The.", ảnh giả HLS dài), 4 tính năng (dừng chờ phụ đề lúc mở phim, link chia sẻ PikPak, tìm phụ đề SubtitleCat, hẹn giờ tắt) và lỗi ô Tìm nhanh không nhận phím. Lúc dựng: đổi mục "Chưa dựng" của CHANGELOG thành build-34, sửa "Viết theo build-33" trong HUONG-DAN.
+- **Chưa dựng, chờ Sơn nói "build" (thành build-34), mục 52 và 54:** 2 lỗi (nhạc ra "The.", ảnh giả HLS dài), 4 tính năng (dừng chờ phụ đề lúc mở phim, link chia sẻ PikPak, tìm phụ đề SubtitleCat, hẹn giờ tắt) và lỗi ô Tìm nhanh không nhận phím. Lúc dựng: đổi mục "Chưa dựng" của CHANGELOG thành build-34, sửa "Viết theo build-33" trong HUONG-DAN.
 - **Sơn duyệt mục 51 lúc 15:34 24/12**, đã viết xong, xem mục 52.
-- **Chờ Sơn chọn (28/12, mục 53):** các ý lấy từ WhisperJAV (bộ cắt câu WhisperSeg, chạy mô hình nghe bằng card qua CrispASR, dọn chữ lặp). Chưa viết gì.
+- **Sơn chọn ý 1 và 3 của mục 53 (28/12 06:20), kèm hướng dẫn CrispASR, chưa dựng:** đã viết xong, vào build-34, xem mục 54. Còn thiếu: thử WhisperSeg và CrispASR **thật**.
 - **Tài liệu cho người dùng (24/12, mục 49):** `CHANGELOG.md` (lịch sử + việc cần cải thiện so với player khác), `HUONG-DAN.md` (mô hình, card, đo tốc độ), `README.md`. **Mỗi lần dựng: chuyển mục "Chưa dựng" của CHANGELOG thành build-N; đổi nút, mô hình thì sửa HUONG-DAN.**
 - **Chờ Sơn nghe thử Cohere Nano** rồi mới cho "Tự chọn" dùng (phim Hàn trước).
 - **Tạm dừng:** ý 7 "Xem gần đây" (Sơn 22/12 16:11: "tạm dừng để đó"), chưa viết gì.
@@ -1064,3 +1064,26 @@ Nguồn: `meizhong986/WhisperJAV` (MIT, bản đọc là nhánh chính lúc 28/1
 - **Đáng lấy 2 – CrispASR** (`CrispStrobe/CrispASR`, C++, như llama-server cho mô hình nghe): có bản Windows Vulkan khoảng 25 MB và CUDA khoảng 684 MB, có máy chủ `/v1/audio/transcriptions` mà `OpenAi.transcribe` đang gọi. Mở được Haas-ja (0,9–1,6 GB bộ nhớ card), Cohere Transcribe 2 (2,9 GB), Qwen3-ASR 1.7B bản anime Nhật q8 (3,7 GB; số đo của họ trên RTX 3060). Có thể là lối thoát cho việc DirectML chậm hơn CPU (mục 27). Chưa chạy thử. Bản anime: dữ liệu học ghi GPL-3.0, giấy phép không rõ → chỉ để người dùng tự tải.
 - **Đáng lấy 3 – dọn chữ lặp** (`repetition_cleaner.py`): "ああああ", "はい、はい、はい…" rút còn một hai lần. PlayerM chưa có gì ngoài `musicNoise`.
 - **Không lấy:** danh sách 3590 câu "ảo giác" tiếng Nhật: viết cho Whisper (PlayerM không dùng) và xoá cả lời thật như "お母さん". Nghe hai lượt rồi gộp: tốn gấp đôi, không hợp xem trực tiếp.
+
+## 54. 28/12/2026 06:20 — WhisperSeg, dọn chữ lặp, hướng dẫn CrispASR — ĐÃ VIẾT, CHƯA DỰNG
+
+### 54a. Dọn chữ lặp (`Repeats.java`)
+Gọi trong `Session.addLines`, cho mọi mô hình. Cụm 1–16 mẩu (một chữ Nhật/Trung/Hàn, hoặc một từ) lặp liền từ 4 lần thì để lại 2; số không đụng. Có tính dấu câu, nên "気持ちいい、いい、いい" giữ nguyên. 26/26 câu thử.
+
+### 54b. WhisperSeg (`WhisperSeg.java`, `Ort.java`, gói `whisperseg` trong catalog)
+- `Ort` gọi C API của chính `onnxruntime` đi kèm sherpa qua JNA, không thêm thư viện. Mở bằng **đường dẫn đủ**, vì Windows 11 có sẵn một `onnxruntime.dll` khác trong System32.
+- Đầu ra của mô hình là **số thô (logit)**, không phải xác suất như trang giới thiệu ghi; phải qua sigmoid.
+- Cửa sổ 30 giây gối nhau, cửa sổ đầu 10 giây để có câu sớm. `settled()` báo đã quyết tới đâu; `heardTo` tính theo số đó.
+- Dùng khi phim tiếng Nhật (`heardLang`, hoặc phần lớn câu có kana với mô hình không nói tiếng), bật `softVoice` (cài `aiSoftVoice`, mặc định bật) và đã tải gói. Không mở được thì về Silero và báo.
+- Gạt công tắc gửi `recut`: nghe lại từ chỗ đang xem. Mở lại phim cũ đã nghe bằng Silero thì **giữ nguyên**, khỏi tốn lượt dịch.
+- Gói tải từ Hugging Face, ghim commit và sha256; cỡ tệp để -1 vì trang chỉ ghi "119 MB".
+
+### 54c. Đã thử
+- Phép tính log-mel khớp `WhisperFeatureExtractor` tới 1e-7. `Ort` chạy đúng trên Linux và trong Wine với cả hai bộ DLL (`sherpa`, `sherpa-dml`).
+- Cả luồng SubAI trên Linux (`tools/nghe/`): Haas-ja thật, tiếng Nhật tổng hợp, **bộ dò giả** (đo độ to), 7 kiểu chạy: trúng 32/32 câu, giờ lệch nhiều nhất 0,55 giây. Máy chủ ngoài thử bằng máy chủ giả.
+- Khung AI xem trong Wine.
+
+### 54d. CHƯA thử, phải làm trước khi tin
+- **WhisperSeg thật**: tên đầu vào/đầu ra, tốc độ, có bắt được nhiều câu hơn Silero không, có thêm chữ rác không. Máy soạn mã không ra được Hugging Face.
+- **CrispASR thật**: hướng dẫn trong HUONG-DAN mục 2 viết theo tài liệu của họ.
+- Định thêm workflow `test-nghe.yml` (tải mô hình thật, chạy trên máy Windows của GitHub) nhưng chế độ tự động của Claude chặn lệnh đẩy và chạy workflow mới; chờ Sơn đồng ý.

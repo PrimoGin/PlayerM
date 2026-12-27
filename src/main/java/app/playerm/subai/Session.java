@@ -89,7 +89,15 @@ public final class Session {
     private volatile long gen;
     private Thread asrThread, trThread;
     private Asr asr;
-    private Asr.Cutter vad;
+    private Asr.Cut vad;
+    /** Bật "Bắt giọng nhỏ": phim tiếng Nhật thì cắt câu bằng WhisperSeg. softBad = mở không được, thôi không thử lại. */
+    private boolean softBad;
+    /** Mở phiên đã có câu nghe từ lần trước. */
+    private boolean cached;
+    /** Phần nghe trong bộ nhớ đệm cắt câu bằng gì: "" = Silero, "soft" = WhisperSeg. */
+    private volatile String cacheCut = "";
+    /** Số câu nghe được, và số câu có chữ kana (tiếng Nhật), cho mô hình không tự nói tiếng phim. */
+    private int heardN, kanaN;
     private volatile boolean para;
     /** Mô hình chuyên đang nghe (parakeet, haas-ja, moon-ja…, hoặc gói Sơn chọn tay); null = SenseVoice. */
     private volatile String alt;
@@ -97,7 +105,7 @@ public final class Session {
     private long vadBase = -1, expectMs = -1;
     private final float[] win = new float[512];
     private int winLen;
-    private final float[] ring = new float[RATE * 40];
+    private final float[] ring = new float[RATE * 60];
     private long fed;
     private final HashMap<String, Integer> langVotes = new HashMap<>();
     private int langVoteN;
@@ -163,6 +171,15 @@ public final class Session {
             return;
         }
         load();
+        synchronized (this) { cached = !lines.isEmpty(); }
+        // Sơn vừa gạt "Bắt giọng nhỏ": nghe lại từ chỗ đang xem dù phim đã nghe xong. Chỉ mở lại phim cũ thì giữ nguyên, khỏi tốn lượt dịch
+        if (HEAR.equals(mode) && cached && Json.bool(opts, "recut", false)) {
+            boolean soft = Json.bool(opts, "softVoice", true) && "ja".equals(heardLang) && srv.models().ready("whisperseg");
+            if (soft != "soft".equals(cacheCut)) {
+                redoAhead();
+                cacheCut = soft ? "soft" : "";
+            }
+        }
         if (!target.isEmpty()) {
             trOn = true;
             trThread = new Thread(this::trLoop, "subai-dich-" + id);
@@ -320,6 +337,7 @@ public final class Session {
                 }
                 if (!ensureModel()) { queue.clear(); continue; }
                 take(c);
+                if (softDue()) toSoft();
                 if (System.currentTimeMillis() - lastSave > 30_000) {
                     lastSave = System.currentTimeMillis();
                     save();
@@ -385,6 +403,7 @@ public final class Session {
             Models.Pack v = m.get("silero-vad");
             if (v == null || !m.ready(v.id)) throw new IOException("chưa tải Silero VAD");
             vad = new Asr.Cutter(m.file(v, "silero_vad.onnx"));
+            if (softDue()) toSoft();
             Models.Pack dn = m.get("denoise");
             if (Json.bool(opts, "denoise", true) && dn != null && m.ready(dn.id) && denoiser == null) {
                 try { denoiser = new Asr.Denoiser(m.file(dn, dn.param("model"))); }
@@ -421,6 +440,37 @@ public final class Session {
         if (old != null) old.release();
         if (!id.startsWith("moon-")) redoAhead();
         cacheAsr = id;
+    }
+
+    /** Phim tiếng Nhật, đang bật "Bắt giọng nhỏ" và đã tải WhisperSeg, mà còn cắt câu bằng Silero. */
+    private boolean softDue() {
+        if (softBad || vad == null || vad instanceof WhisperSeg || !Json.bool(opts, "softVoice", true)) return false;
+        boolean ja = "ja".equals(heardLang) || (!"auto".equals(asrChoice) && "auto".equals(heardLang) && kanaN >= 3 && kanaN * 2 > heardN);
+        return ja && srv.models().ready("whisperseg");
+    }
+
+    /** Đổi sang WhisperSeg và nghe lại từ vị trí hình. Chỉ gọi giữa hai mẩu tiếng: giờ của câu tính theo số mẫu bộ dò đã nhận. */
+    private void toSoft() {
+        Asr.Cut c;
+        try {
+            Models m = srv.models();
+            Models.Pack p = m.get("whisperseg");
+            c = new WhisperSeg(m.file(p, p.param("model")));
+        } catch (Throwable e) {
+            softBad = true;
+            Log.w("WhisperSeg: " + e.getMessage());
+            note("Không mở được WhisperSeg, cắt câu như thường: " + e.getMessage());
+            return;
+        }
+        vad.release();
+        vad = c;
+        vadBase = -1;
+        expectMs = -1;
+        winLen = 0;
+        fed = 0;
+        if (!cached && !"soft".equals(cacheCut)) redoAhead();
+        cacheCut = "soft";
+        Log.i("phiên " + id + ": cắt câu bằng WhisperSeg");
     }
 
     /** Bỏ những gì đã nghe từ vị trí hình trở đi và đọc lại từ đó. */
@@ -525,7 +575,9 @@ public final class Session {
             }
         }
         expectMs = c.pos + c.n * 1000L / RATE;
-        synchronized (this) { if (curRange != null) curRange[1] = expectMs; }
+        // WhisperSeg quyết theo từng cửa sổ 30 giây: chỉ tính là đã nghe tới chỗ nó quyết xong
+        long settled = vad.settled();
+        synchronized (this) { if (curRange != null) curRange[1] = settled < 0 ? expectMs : Math.max(curRange[1], vadBase + settled * 1000L / RATE); }
     }
 
     private void endOfSound() {
@@ -557,6 +609,7 @@ public final class Session {
             vad.flush();
             drain();
             vad.reset();
+            synchronized (this) { if (curRange != null && expectMs > curRange[1]) curRange[1] = expectMs; }
         }
         vadBase = -1;
         expectMs = -1;
@@ -636,10 +689,12 @@ public final class Session {
     /** [h], [x0]: giờ từng chữ của mô hình và mốc 0 của nó trên phim; không có thì chia giờ theo số chữ. */
     void addLines(String text, String spoken, long s, long e, Asr.Heard h, long x0) {
         if (text == null) return;
-        String t = text.trim();
+        String t = Repeats.tidy(text.trim());
         boolean any = false;
         for (int i = 0; i < t.length() && !any; i++) any = Character.isLetterOrDigit(t.charAt(i));
         if (!any) return;
+        heardN++;
+        if (t.codePoints().anyMatch(c -> c >= 0x3041 && c <= 0x30FA)) kanaN++;
         String sp = spoken == null ? "" : spoken;
         List<String> parts = split(t);
         long[][] at = times(parts, s, e, h, x0);
@@ -1109,6 +1164,7 @@ public final class Session {
             if (!"auto".equals(heardLang)) sb.append("Nghe ").append(Langs.name(heardLang));
             if (asr != null) sb.append(sb.length() > 0 ? " bằng " : "Nghe bằng ").append(asrName());
             if (denoiser != null) sb.append(" + lọc nhạc nền");
+            if (vad instanceof WhisperSeg) sb.append(" + bắt giọng nhỏ");
             if (sb.length() > 0) sb.append(" · ");
             sb.append("đã nghe ").append(clock(heard)).append(" · ").append(n).append(" câu");
         }
@@ -1143,7 +1199,8 @@ public final class Session {
         Asr a = asr;
         if (a == null) return "";
         Models.Pack p = srv.models().get(a.id);
-        return p != null ? p.title : a.id;
+        OpenAi.Conn c = a instanceof Asr.Remote ? srv.conn(a.id) : null;
+        return p != null ? p.title : c != null ? c.title : a.id;
     }
 
     /** Lấy note một lần (PlayerM hiện lên Dynamic Island). */
@@ -1204,6 +1261,7 @@ public final class Session {
                 String hl = Json.str(j, "heard_lang", "");
                 if (Langs.SV.contains(hl) || Langs.PK.contains(hl) || Langs.NANO.contains(hl)) heardLang = hl;
                 cacheAsr = Json.str(j, "asr", "");
+                cacheCut = Json.str(j, "cut", "");
                 durationMs = Json.num(j, "duration", -1);
             }
         } catch (Exception e) {
@@ -1236,6 +1294,7 @@ public final class Session {
             if (srtSaved) j.put("srt_kind", srtKind);
             if (!"auto".equals(heardLang)) j.put("heard_lang", heardLang);
             if (!cacheAsr.isEmpty()) j.put("asr", cacheAsr);
+            if (!cacheCut.isEmpty()) j.put("cut", cacheCut);
             Names nm = "vi".equals(target) ? names : cacheNames;
             if (!nm.isEmpty()) j.put("names", nm.json());
             dirty = false;
