@@ -28,12 +28,14 @@ def whisper(x, p=18, n=400):
     b, a = butter(2, 300 / (SR / 2), "high"); return lfilter(b, a, y[:len(x)])
 
 def db(x, d): return x * 10 ** (d / 20)
-kinds = [("bình thường", lambda x: x, 1.4), ("nhỏ (-26 dB)", lambda x: db(x, -26), 1.4), ("thì thầm (-8 dB)", lambda x: db(whisper(x), -8), 1.4), ("thì thầm nhỏ (-22 dB)", lambda x: db(whisper(x), -22), 1.4), ("nói sát nhau 0,4 giây", lambda x: x, .4), ("nhỏ, sát nhau 0,6 giây", lambda x: db(x, -26), .6)]
+kinds = [("bình thường", lambda x: x, 1.4), ("nhỏ (-26 dB)", lambda x: db(x, -26), 1.4), ("thì thầm (-8 dB)", lambda x: db(whisper(x), -8), 1.4), ("thì thầm nhỏ (-22 dB)", lambda x: db(whisper(x), -22), 1.4), ("nói sát nhau 0,4 giây", lambda x: x, .4), ("nhỏ, sát nhau 0,6 giây", lambda x: db(x, -26), .6), ("có nhạc nền", lambda x: x, 1.0)]
 base = [voice(i, s, "ja-JP-NanamiNeural" if i % 2 else "ja-JP-KeitaNeural") for i, s in enumerate(L)]
 out, tl, t = [np.zeros(SR)], [], 1.0
 for k, f, g in kinds:
     for i, x in enumerate(base):
         y = f(x); out += [y, np.zeros(int(SR * g))]; tl.append((k, t, t + len(y) / SR, L[i])); t += len(y) / SR + g
+# nhạc nền dưới kiểu cuối, thấp hơn lời khoảng 12 dB
+z0 = [z for z in tl if z[0] == "có nhạc nền"][0][1]; bed = np.arange(int((t - z0) * SR)) / SR; bed = sum(np.sin(2 * np.pi * h * bed * (1 + .0 * h)) for h in (196, 247, 294, 392, 587)) * (.6 + .4 * np.sin(2 * np.pi * bed / .5)) * .012
 # 60 giây không lời: nhạc hợp âm rồi tiếng thở, để đếm chữ rác
 n = SR * 60; tt = np.arange(n) / SR; m = np.zeros(n)
 for j in range(30):
@@ -41,7 +43,7 @@ for j in range(30):
     m[a:b] = sum(np.sin(2 * np.pi * h * tt[a:b]) for h in q) * np.exp(-(tt[a:b] - tt[a]) * 1.2) * .06
 m[SR * 30:] = lfilter(*butter(2, [400 / 8000, 2500 / 8000], "band"), r.normal(0, .12, n))[SR * 30:] * np.clip(np.sin(2 * np.pi * tt[SR * 30:] / 2.6), 0, 1)
 music = (t, t + 60); out += [m, np.zeros(SR)]
-x = np.concatenate(out); x += r.normal(0, 10 ** (-58 / 20), len(x)); (np.clip(x, -1, 1) * 32767).astype("<i2").tofile("kq/ja.raw"); dur = len(x) / SR
+x = np.concatenate(out); q0 = int(z0 * SR); x[q0:q0 + len(bed)] += bed[:len(x) - q0]; x += r.normal(0, 10 ** (-58 / 20), len(x)); (np.clip(x, -1, 1) * 32767).astype("<i2").tofile("kq/ja.raw"); dur = len(x) / SR
 subprocess.run(["ff/ffmpeg", "-v", "error", "-y", "-f", "s16le", "-ar", str(SR), "-ac", "1", "-i", "kq/ja.raw", "-f", "lavfi", "-i", "color=c=blue:s=320x180:r=10", "-shortest", "-c:v", "mpeg4", "-c:a", "aac", "-b:a", "128k", "kq/film.mp4"], check=True)
 print(f"phim thử {dur:.0f} giây, {len(tl)} câu", flush=True)
 

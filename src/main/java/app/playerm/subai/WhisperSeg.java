@@ -36,6 +36,9 @@ final class WhisperSeg implements Asr.Cut {
     private int probN;
     private float peak, low;
     private int lowAt = -1;
+    /** Độ to và chỗ hết của câu vừa cắt được. */
+    private float voice = -90;
+    private long voiceEnd = -1000;
 
     WhisperSeg(File model) throws IOException {
         if (!model.isFile()) throw new IOException("chưa tải WhisperSeg");
@@ -93,12 +96,16 @@ final class WhisperSeg implements Asr.Cut {
         } else if (p < low) {
             low = p;
             lowAt = probN - 1;
-        } else if (p >= low + RISE) split(lowAt); // điểm lên lại: câu mới
+        } else if (p >= low + RISE) { // điểm lên lại: câu mới, nếu chỗ trũng đúng là chỗ lặng chứ không phải giữa một chữ
+            int at = hush(lowAt, low < ON);
+            if (at > 0) split(at);
+            else fresh();
+        }
         if (f - start >= LONGEST) {
             // quá dài: cắt ở chỗ nói nhỏ nhất trong 40% cuối, phần sau là câu mới
             int at = LONGEST * 3 / 5;
             for (int i = at; i < LONGEST; i++) if (probs[i] < probs[at]) at = i;
-            split(at);
+            split(hush(at, true));
         }
         if (p >= ON) quiet = -1;
         else if (p < OFF && quiet < 0) quiet = f;
@@ -106,6 +113,26 @@ final class WhisperSeg implements Asr.Cut {
             if (quiet - start >= SHORTEST) emit(start, quiet);
             on = false;
         }
+    }
+
+    /** Chỗ nhỏ tiếng nhất (trung bình 100 ms) quanh khung [at] của câu; -1 nếu không nhỏ hơn hẳn lời nói và không [sure]. */
+    private int hush(int at, boolean sure) {
+        float loud = -90, best = 90;
+        int where = at;
+        for (int k = 2; k < probN - 2; k++) {
+            float d = loudness((start + k - 2) * FRAME, 5 * FRAME);
+            loud = Math.max(loud, d);
+            if (Math.abs(k - at) <= 20 && k > SHORTEST && d < best) { best = d; where = k; }
+        }
+        return sure || best <= loud - 10 ? where : -1;
+    }
+
+    /** Độ to (dB) của [n] mẫu từ mẫu [from] tính từ lúc reset. */
+    private float loudness(long from, int n) {
+        double s = 1e-9;
+        int a = (int) Math.max(0, from - bufAt), b = (int) Math.min(len, from - bufAt + n);
+        for (int x = a; x < b; x++) s += buf[x] * buf[x];
+        return (float) (10 * Math.log10(s / Math.max(1, b - a)));
     }
 
     private void fresh() {
@@ -128,22 +155,22 @@ final class WhisperSeg implements Asr.Cut {
         if (i < 0 || n < 1) return;
         // gọt hai đầu: bỏ phần nhỏ tiếng hơn hẳn lời nói. Nhạc nền đều đều thì chênh lệch ít, gọt được ít hay không gọt
         float[] db = new float[n];
-        for (int k = 0; k < n; k++) {
-            double s = 1e-9;
-            for (int x = i + k * FRAME; x < i + (k + 1) * FRAME; x++) s += buf[x] * buf[x];
-            db[k] = (float) (10 * Math.log10(s / FRAME));
-        }
+        for (int k = 0; k < n; k++) db[k] = loudness((a + k) * FRAME, FRAME);
         float[] by = db.clone();
         Arrays.sort(by);
         float quietest = by[n / 10], loudest = by[n * 95 / 100], level = quietest + (loudest - quietest) * 0.3f;
         int from = 0, to = n;
+        // mẩu lặng giữa hai câu mà điểm vẫn cao: tiếng đều đều, hoặc ngắn và nhỏ hơn hẳn câu vừa rồi. Nghe thì ra "うん。" bịa
+        if (loudest - quietest < 5 || (n < 60 && a - voiceEnd < 75 && loudest < voice - 12 && loudest - quietest < 12)) return;
         if (loudest - quietest > 10) {
             while (from < n - 2 && !(db[from] > level && db[from + 1] > level && db[from + 2] > level)) from++;
             while (to > from + 2 && !(db[to - 1] > level && db[to - 2] > level && db[to - 3 < 0 ? 0 : to - 3] > level)) to--;
-            from = Math.max(0, from - 6);
+            from = Math.max(0, from - 8);
             to = Math.min(n, to + 10);
         }
         if (to - from < SHORTEST) return;
+        voice = loudest;
+        voiceEnd = b;
         i += from * FRAME;
         out.add(new SpeechSegment(bufAt + i, Arrays.copyOfRange(buf, i, i + (to - from) * FRAME)));
     }
@@ -173,6 +200,8 @@ final class WhisperSeg implements Asr.Cut {
         bufAt = winAt = judged = 0;
         on = false;
         quiet = -1;
+        voice = -90;
+        voiceEnd = -1000;
     }
 
     @Override public void release() { ort.close(); }

@@ -637,7 +637,8 @@ public final class Session {
             long en = st + smp.length * 1000L / RATE;
             try {
                 long t0 = System.currentTimeMillis();
-                float[] x = padded(s.getStart(), smp);
+                // WhisperSeg đã chừa đầu đuôi; đệm thêm là lấn sang câu bên cạnh, chữ bị nghe hai lần
+                float[] x = vad instanceof WhisperSeg ? smp : padded(s.getStart(), smp);
                 // giờ của chữ tính từ đầu x: x dài hơn smp thì có phần đệm phía trước
                 long x0 = x == smp ? st : vadBase + Math.max(0, s.getStart() - PAD) * 1000L / RATE;
                 if (denoiser != null) x = denoiser.clean(x);
