@@ -44,9 +44,9 @@ Khoá chỉ nhập trong app và được mã hoá trên máy. Đừng gửi kho
 
 Nghe bằng card trong PlayerM (DirectML) thường chậm hơn CPU. [CrispASR](https://github.com/CrispStrobe/CrispASR) là chương trình riêng, miễn phí, chạy mô hình nghe bằng CUDA. PlayerM nối vào nó như một máy chủ AI trên máy (dùng được từ build-33).
 
-> Các bước này viết theo tài liệu của CrispASR, chưa chạy thử với card thật.
+> Đã chạy thử CrispASR 0.8.61 bản CPU trên Windows, nối với PlayerM được. Bản CUDA với card thật thì chưa thử.
 
-1. Vào [trang tải của CrispASR](https://github.com/CrispStrobe/CrispASR/releases/latest), tải `crispasr-windows-x86_64-cuda.zip` (khoảng 700 MB, đã kèm CUDA). Giải nén **tất cả** ra một thư mục, ví dụ `D:\CrispASR`. Chỉ tải từ trang này.
+1. Vào [trang tải của CrispASR](https://github.com/CrispStrobe/CrispASR/releases/latest), tải `crispasr-windows-x86_64-cuda.zip` (khoảng 840 MB, đã kèm CUDA). Giải nén **tất cả** ra một thư mục, ví dụ `D:\CrispASR`. Chỉ tải từ trang này.
 2. Tải một mô hình, để cùng thư mục với `crispasr.exe`:
 
    | Mô hình | Tệp | Cỡ | Bộ nhớ card |
@@ -57,10 +57,10 @@ Nghe bằng card trong PlayerM (DirectML) thường chậm hơn CPU. [CrispASR](
 3. Mở thư mục đó, bấm vào thanh địa chỉ, gõ `cmd` rồi Enter. Dán lệnh sau, đổi tên tệp nếu dùng mô hình khác:
 
    ```
-   crispasr.exe --server -m haas-ja-v1.0-q8_0.gguf --port 8090
+   crispasr.exe --server -m haas-ja-v1.0-q8_0.gguf --port 8090 -l ja
    ```
 
-   Để yên cửa sổ đen này trong lúc xem phim. Tắt nó là tắt máy chủ.
+   `-l ja` là phim tiếng Nhật. Để yên cửa sổ đen này trong lúc xem phim. Tắt nó là tắt máy chủ.
 4. Mở trình duyệt vào `http://127.0.0.1:8090/v1/models`. Hiện ra chữ có tên mô hình là chạy được.
 5. Trong PlayerM: khung AI › **Mô hình và máy chủ AI…** › **Thêm máy chủ…**
    - Tên: `CrispASR Haas`

@@ -15,7 +15,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Bắt đầu 19/12/2026, cập
 - **Repo đã PUBLIC từ 23/12/2026** (Sơn đổi): ai cũng đọc được mã, HANDOFF, log và release. Không ghi khoá, mật khẩu, tên phim riêng, địa chỉ NAS thật, thông tin cá nhân vào đây.
 - **Chưa dựng, chờ Sơn nói "build" (thành build-34), mục 52 và 54:** 2 lỗi (nhạc ra "The.", ảnh giả HLS dài), 4 tính năng (dừng chờ phụ đề lúc mở phim, link chia sẻ PikPak, tìm phụ đề SubtitleCat, hẹn giờ tắt) và lỗi ô Tìm nhanh không nhận phím. Lúc dựng: đổi mục "Chưa dựng" của CHANGELOG thành build-34, sửa "Viết theo build-33" trong HUONG-DAN.
 - **Sơn duyệt mục 51 lúc 15:34 24/12**, đã viết xong, xem mục 52.
-- **Sơn chọn ý 1 và 3 của mục 53 (28/12 06:20), kèm hướng dẫn CrispASR, chưa dựng:** đã viết xong, vào build-34, xem mục 54. Còn thiếu: thử WhisperSeg và CrispASR **thật**.
+- **Ý 1 và 3 của mục 53 (28/12): đã viết và thử bằng mô hình thật, nằm ở nhánh `test`, main chưa có.** Khi Sơn nói "build": gộp `test` vào `main` rồi dựng (mục 54e). Chờ Sơn thử CrispASR trên RTX 2060.
 - **Tài liệu cho người dùng (24/12, mục 49):** `CHANGELOG.md` (lịch sử + việc cần cải thiện so với player khác), `HUONG-DAN.md` (mô hình, card, đo tốc độ), `README.md`. **Mỗi lần dựng: chuyển mục "Chưa dựng" của CHANGELOG thành build-N; đổi nút, mô hình thì sửa HUONG-DAN.**
 - **Chờ Sơn nghe thử Cohere Nano** rồi mới cho "Tự chọn" dùng (phim Hàn trước).
 - **Tạm dừng:** ý 7 "Xem gần đây" (Sơn 22/12 16:11: "tạm dừng để đó"), chưa viết gì.
@@ -1083,7 +1083,24 @@ Gọi trong `Session.addLines`, cho mọi mô hình. Cụm 1–16 mẩu (một c
 - Cả luồng SubAI trên Linux (`tools/nghe/`): Haas-ja thật, tiếng Nhật tổng hợp, **bộ dò giả** (đo độ to), 7 kiểu chạy: trúng 32/32 câu, giờ lệch nhiều nhất 0,55 giây. Máy chủ ngoài thử bằng máy chủ giả.
 - Khung AI xem trong Wine.
 
-### 54d. CHƯA thử, phải làm trước khi tin
-- **WhisperSeg thật**: tên đầu vào/đầu ra, tốc độ, có bắt được nhiều câu hơn Silero không, có thêm chữ rác không. Máy soạn mã không ra được Hugging Face.
-- **CrispASR thật**: hướng dẫn trong HUONG-DAN mục 2 viết theo tài liệu của họ.
-- Định thêm workflow `test-nghe.yml` (tải mô hình thật, chạy trên máy Windows của GitHub) nhưng chế độ tự động của Claude chặn lệnh đẩy và chạy workflow mới; chờ Sơn đồng ý.
+### 54d. Thử bằng mô hình thật (nhánh `test`, Sơn đồng ý 28/12 07:09)
+`.github/workflows/test-nghe.yml` + `tools/nghe/that.py`: chỉ chạy khi đẩy lên nhánh `test` commit **không** có [skip ci]; chỉ có quyền đọc, không ra bản, không ra release. Phim thử 393 giây, 112 câu tiếng Nhật (giọng edge-tts, thì thầm giả lập bằng LPC). Run cuối 52197597011:
+
+| Kiểu câu | Silero: có chữ / giống lời | WhisperSeg: có chữ / giống lời |
+|---|---|---|
+| Bình thường | 16/16 · 99% | 16/16 · 100% |
+| Nhỏ (-26 dB) | 11/16 · 58% | 16/16 · 100% |
+| Thì thầm | 16/16 · 100% | 16/16 · 99% |
+| Thì thầm nhỏ | 16/16 · 87% | 16/16 · 99% |
+| Sát nhau 0,4 giây | 16/16 · 85% | 16/16 · 96% |
+| Nhỏ, sát nhau 0,6 giây | 14/16 · 45% | 16/16 · 93% |
+| Có nhạc nền | 16/16 · 85% | 16/16 · 100% |
+| 60 giây không lời | 4 câu rác | 0 câu rác |
+
+- Thời gian nghe cả phim: 16 → 23 giây (CPU máy GitHub); câu đầu 1,5 → 2,6 giây.
+- **Đầu ra WhisperSeg không dùng thẳng được:** nó giữ điểm cao thêm khoảng 1 giây hai đầu câu, lúc đầu các câu dính thành dòng dài, hiện sớm 0,8 giây. Đã thêm: tách ở chỗ trũng (`DIP`, `RISE`, chỉ khi đó là chỗ lặng thật), tách ở khoảng lặng từ 0,34 giây trong đoạn, gọt hai đầu theo độ to, bỏ mẩu lặng giữa hai câu (nghe ra "うん。" bịa). Không đệm thêm `PAD` cho WhisperSeg, chữ sẽ bị nghe hai lần.
+- **CrispASR 0.8.61 bản CPU:** nối được, Haas-ja q8 giống lời 94–100%. Phải thêm `-l ja`, không thì mỗi câu nó báo không đoán được tiếng.
+- **Còn chưa thử:** phim thật (tiếng ồn, nhiều người nói), và CrispASR CUDA trên RTX 2060 (chờ Sơn).
+
+### 54e. Khi Sơn nói "build"
+Mã nằm ở nhánh `test`, **main chưa có**. Gộp `test` vào `main` trước, rồi mới chạy "Build Windows (PlayerM)" trên main.
