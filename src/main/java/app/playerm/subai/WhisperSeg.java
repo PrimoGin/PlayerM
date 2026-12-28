@@ -10,12 +10,16 @@ import java.util.Arrays;
 /**
  * Cắt câu bằng WhisperSeg (TransWithAI/Whisper-Vad-EncDec-ASMR-onnx, MIT): bộ dò tiếng nói học từ khoảng 500 giờ tiếng Nhật nói
  * nhỏ, thì thầm, bắt được những câu Silero bỏ qua (HANDOFF mục 53, 54). Mô hình nhìn từng cửa sổ 30 giây, trả một số cho mỗi
- * 20 ms. Cửa sổ đi gối nhau: 1,5 giây cuối chưa tin (chưa thấy phần sau), để cửa sổ kế nhìn lại cùng 3 giây trước đó.
+ * 20 ms. Nó giữ điểm cao thêm khoảng một giây ở hai đầu câu, nên phải tách ở chỗ điểm trũng xuống giữa hai câu và gọt hai đầu
+ * theo độ to của tiếng, không thì các câu dính thành một dòng dài và hiện sớm. Cửa sổ đi gối nhau: 1,5 giây cuối chưa tin (chưa thấy phần sau), để cửa sổ kế nhìn lại cùng 3 giây trước đó.
  */
 final class WhisperSeg implements Asr.Cut {
     private static final int RATE = Audio.RATE, FRAME = RATE / 50, WINDOW = RATE * 30, TAIL = RATE * 3 / 2, BACK = RATE * 3, FIRST = RATE * 10;
     /** Ngưỡng theo WhisperJAV; im 0,5 giây mới hết câu, câu dài nhất 15 giây như Silero của PlayerM (câu vụn thì dịch kém). */
     private static final float ON = 0.35f, OFF = 0.20f;
+    /** Chỗ trũng giữa hai câu: xuống dưới DIP, thấp hơn cả trước lẫn sau ít nhất RISE. Đo với tiếng thật: trong câu hiếm khi xuống vậy. */
+    private static final float DIP = 0.65f, RISE = 0.30f;
+    private static final int PART = 30;
     private static final int SILENCE = 25, SHORTEST = 10, LONGEST = 750;
 
     private final Ort ort;
@@ -30,6 +34,8 @@ final class WhisperSeg implements Asr.Cut {
     private long start, quiet = -1;
     private float[] probs = new float[LONGEST + 2];
     private int probN;
+    private float peak, low;
+    private int lowAt = -1;
 
     WhisperSeg(File model) throws IOException {
         if (!model.isFile()) throw new IOException("chưa tải WhisperSeg");
@@ -78,17 +84,21 @@ final class WhisperSeg implements Asr.Cut {
             start = f;
             quiet = -1;
             probN = 0;
+            fresh();
         }
         if (probN < probs.length) probs[probN++] = p;
+        if (lowAt < 0) {
+            peak = Math.max(peak, p);
+            if (probN >= PART && p < DIP && p <= peak - RISE) { low = p; lowAt = probN - 1; }
+        } else if (p < low) {
+            low = p;
+            lowAt = probN - 1;
+        } else if (p >= low + RISE) split(lowAt); // điểm lên lại: câu mới
         if (f - start >= LONGEST) {
             // quá dài: cắt ở chỗ nói nhỏ nhất trong 40% cuối, phần sau là câu mới
             int at = LONGEST * 3 / 5;
             for (int i = at; i < LONGEST; i++) if (probs[i] < probs[at]) at = i;
-            emit(start, start + at);
-            System.arraycopy(probs, at, probs, 0, probN - at);
-            probN -= at;
-            start += at;
-            if (quiet >= 0 && quiet < start) quiet = start;
+            split(at);
         }
         if (p >= ON) quiet = -1;
         else if (p < OFF && quiet < 0) quiet = f;
@@ -98,9 +108,44 @@ final class WhisperSeg implements Asr.Cut {
         }
     }
 
+    private void fresh() {
+        peak = 0;
+        lowAt = -1;
+    }
+
+    /** Tách câu đang nghe ở khung thứ [at] của nó. */
+    private void split(int at) {
+        emit(start, start + at);
+        System.arraycopy(probs, at, probs, 0, probN - at);
+        probN -= at;
+        start += at;
+        if (quiet >= 0 && quiet < start) quiet = start;
+        fresh();
+    }
+
     private void emit(long a, long b) {
-        int i = (int) (a * FRAME - bufAt), j = (int) Math.min(len, b * FRAME - bufAt);
-        if (i >= 0 && j > i) out.add(new SpeechSegment(a * FRAME, Arrays.copyOfRange(buf, i, j)));
+        int i = (int) (a * FRAME - bufAt), j = (int) Math.min(len, b * FRAME - bufAt), n = (j - i) / FRAME;
+        if (i < 0 || n < 1) return;
+        // gọt hai đầu: bỏ phần nhỏ tiếng hơn hẳn lời nói. Nhạc nền đều đều thì chênh lệch ít, gọt được ít hay không gọt
+        float[] db = new float[n];
+        for (int k = 0; k < n; k++) {
+            double s = 1e-9;
+            for (int x = i + k * FRAME; x < i + (k + 1) * FRAME; x++) s += buf[x] * buf[x];
+            db[k] = (float) (10 * Math.log10(s / FRAME));
+        }
+        float[] by = db.clone();
+        Arrays.sort(by);
+        float quietest = by[n / 10], loudest = by[n * 95 / 100], level = quietest + (loudest - quietest) * 0.3f;
+        int from = 0, to = n;
+        if (loudest - quietest > 10) {
+            while (from < n - 2 && !(db[from] > level && db[from + 1] > level && db[from + 2] > level)) from++;
+            while (to > from + 2 && !(db[to - 1] > level && db[to - 2] > level && db[to - 3 < 0 ? 0 : to - 3] > level)) to--;
+            from = Math.max(0, from - 6);
+            to = Math.min(n, to + 10);
+        }
+        if (to - from < SHORTEST) return;
+        i += from * FRAME;
+        out.add(new SpeechSegment(bufAt + i, Arrays.copyOfRange(buf, i, i + (to - from) * FRAME)));
     }
 
     @Override

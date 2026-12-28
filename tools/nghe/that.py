@@ -28,12 +28,12 @@ def whisper(x, p=18, n=400):
     b, a = butter(2, 300 / (SR / 2), "high"); return lfilter(b, a, y[:len(x)])
 
 def db(x, d): return x * 10 ** (d / 20)
-kinds = [("bình thường", lambda x: x), ("nhỏ (-26 dB)", lambda x: db(x, -26)), ("thì thầm (-8 dB)", lambda x: db(whisper(x), -8)), ("thì thầm nhỏ (-22 dB)", lambda x: db(whisper(x), -22))]
+kinds = [("bình thường", lambda x: x, 1.4), ("nhỏ (-26 dB)", lambda x: db(x, -26), 1.4), ("thì thầm (-8 dB)", lambda x: db(whisper(x), -8), 1.4), ("thì thầm nhỏ (-22 dB)", lambda x: db(whisper(x), -22), 1.4), ("nói sát nhau 0,4 giây", lambda x: x, .4), ("nhỏ, sát nhau 0,6 giây", lambda x: db(x, -26), .6)]
 base = [voice(i, s, "ja-JP-NanamiNeural" if i % 2 else "ja-JP-KeitaNeural") for i, s in enumerate(L)]
 out, tl, t = [np.zeros(SR)], [], 1.0
-for k, f in kinds:
+for k, f, g in kinds:
     for i, x in enumerate(base):
-        y = f(x); out += [y, np.zeros(int(SR * 1.4))]; tl.append((k, t, t + len(y) / SR, L[i])); t += len(y) / SR + 1.4
+        y = f(x); out += [y, np.zeros(int(SR * g))]; tl.append((k, t, t + len(y) / SR, L[i])); t += len(y) / SR + g
 # 60 giây không lời: nhạc hợp âm rồi tiếng thở, để đếm chữ rác
 n = SR * 60; tt = np.arange(n) / SR; m = np.zeros(n)
 for j in range(30):
@@ -73,11 +73,14 @@ def run(name, asr, soft):
         time.sleep(.5)
     took = time.time() - t0; time.sleep(1); a = call(f"/session/all?id={i}")["cues"]; note = q.get("note"); call("/session/close", {"id": i}); time.sleep(1)
     print(f"\n== {name}: {took:.0f} giây cho {dur:.0f} giây phim, câu đầu sau {first} giây, {len(a)} câu · {st['text']} {note or ''}")
-    for k, _ in kinds:
-        g = [z for z in tl if z[0] == k]; hit = 0; sim = 0
+    for k, _, _ in kinds:
+        g = [z for z in tl if z[0] == k]; hit = 0; sim = 0; off = []
         for _, b, e, s in g:
             h = "".join(c["t"] for c in a if min(c["e"], e * 1000) - max(c["s"], b * 1000) > 150); hit += bool(h); sim += difflib.SequenceMatcher(None, clean(s), clean(h)).ratio()
-        print(f"   {k:22s} có chữ {hit}/{len(g)} · giống lời gốc {sim / len(g) * 100:.0f}%")
+        for _, b, e, s in g:
+            v = [c["s"] / 1000 - b for c in a if min(c["e"], e * 1000) - max(c["s"], b * 1000) > 150]
+            if v: off.append(v[0])
+        print(f"   {k:22s} giờ hiện lệch giữa {np.median(off) if off else 0:+.2f}, xa nhất {max(off, key=abs) if off else 0:+.2f} giây · có chữ {hit}/{len(g)} · giống lời gốc {sim / len(g) * 100:.0f}%")
     junk = [c["t"] for c in a if c["s"] >= music[0] * 1000 - 200]; print(f"   60 giây không lời: {len(junk)} câu rác {junk[:12]}", flush=True)
     if "Haas-ja" in name:
         for z in a: print(f"     {z['s'] / 1000:7.2f}-{z['e'] / 1000:7.2f} {z['t']}", flush=True)
@@ -100,18 +103,17 @@ def probe():
     m = P[int(music[0] * 50):int(music[1] * 50)]; print("không lời: cao nhất", round(float(np.nanmax(m)), 2), flush=True)
 
 if not left:
-    probe()
     run("Haas-ja Silero", "haas-ja", False); run("Haas-ja WhisperSeg", "haas-ja", True)
 
 exe = glob.glob(os.path.join(ca, "cpu", "**", "crispasr.exe"), recursive=True)[0]
-c = subprocess.Popen([exe, "--server", "-m", os.path.join(ca, "haas-ja-v1.0-q8_0.gguf"), "--port", "8090"], cwd=os.path.dirname(exe), stdout=open("kq/crispasr.log", "w"), stderr=subprocess.STDOUT)
+c = subprocess.Popen([exe, "--server", "-m", os.path.join(ca, "haas-ja-v1.0-q8_0.gguf"), "--port", "8090", "-l", "ja"], cwd=os.path.dirname(exe), stdout=open("kq/crispasr.log", "w"), stderr=subprocess.STDOUT)
 for _ in range(90):
     try: print("\nCrispASR /v1/models:", urllib.request.urlopen("http://127.0.0.1:8090/v1/models", timeout=3).read().decode()[:400]); break
     except Exception as e: last = e; time.sleep(1)
 else: print("CrispASR không trả lời:", last, "mã thoát", c.poll())
 conn = {"id": "c1", "title": "CrispASR Haas", "kind": "asr", "baseUrl": "http://127.0.0.1:8090", "model": "haas"}
 try:
-    print("Thử kết nối:", call("/connections/test", {"conn": conn})); call("/connections", {"list": [conn]}); run("CrispASR Silero", "conn:c1", False); run("CrispASR WhisperSeg", "conn:c1", True)
+    print("Thử kết nối:", call("/connections/test", {"conn": conn})); call("/connections", {"list": [conn]}); run("CrispASR WhisperSeg", "conn:c1", True)
 except Exception as e: print("LỖI CrispASR", e)
 c.kill(); time.sleep(1); print("\n--- crispasr.log"); print("\n".join(open("kq/crispasr.log", encoding="utf-8", errors="replace").read().splitlines()[:40]))
 p.stdin.close(); p.wait(20); print("\n--- SubAI"); print("\n".join(z for z in open("kq/err.txt", encoding="utf-8", errors="replace").read().splitlines() if " W " in z or "whisperseg" in z.lower())[:3000])
