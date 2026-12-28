@@ -161,18 +161,35 @@ final class WhisperSeg implements Asr.Cut {
         float quietest = by[n / 10], loudest = by[n * 95 / 100], level = quietest + (loudest - quietest) * 0.3f;
         int from = 0, to = n;
         // mẩu lặng giữa hai câu mà điểm vẫn cao: tiếng đều đều, hoặc ngắn và nhỏ hơn hẳn câu vừa rồi. Nghe thì ra "うん。" bịa
-        if (loudest - quietest < 5 || (n < 60 && a - voiceEnd < 75 && loudest < voice - 12 && loudest - quietest < 12)) return;
+        if (loudest < -55 || loudest - quietest < 5 || (n < 60 && a - voiceEnd < 75 && loudest < voice - 12 && loudest - quietest < 12)) return;
         if (loudest - quietest > 10) {
             while (from < n - 2 && !(db[from] > level && db[from + 1] > level && db[from + 2] > level)) from++;
             while (to > from + 2 && !(db[to - 1] > level && db[to - 2] > level && db[to - 3 < 0 ? 0 : to - 3] > level)) to--;
             from = Math.max(0, from - 8);
             to = Math.min(n, to + 10);
+            // hai câu nói sát nhau: điểm không kịp trũng, nhưng giữa chúng có khoảng lặng thật từ 0,34 giây
+            int cut = to - from < 125 ? -1 : pause(db, level, from + PART, to - PART);
+            if (cut > 0) {
+                emit(a, a + cut);
+                emit(a + cut, b);
+                return;
+            }
         }
         if (to - from < SHORTEST) return;
         voice = loudest;
         voiceEnd = b;
         i += from * FRAME;
         out.add(new SpeechSegment(bufAt + i, Arrays.copyOfRange(buf, i, i + (to - from) * FRAME)));
+    }
+
+    /** Giữa khoảng lặng dài nhất (từ 17 khung liền dưới [level]) trong [from, to); -1 = không có. */
+    private static int pause(float[] db, float level, int from, int to) {
+        int best = 16, at = -1;
+        for (int k = from, run = 0; k < to; k++) {
+            run = db[k] < level ? run + 1 : 0;
+            if (run > best) { best = run; at = k - run / 2; }
+        }
+        return at;
     }
 
     @Override
