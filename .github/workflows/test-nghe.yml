@@ -1,0 +1,58 @@
+name: Thử phần nghe trên Windows
+
+# Chỉ chạy trên nhánh test (đẩy commit không có [skip ci]). Không dựng bản, không đăng release, chỉ có quyền đọc.
+# Thử WhisperSeg (bắt giọng nhỏ) và máy chủ CrispASR bằng mô hình thật (HANDOFF mục 54).
+on:
+  push:
+    branches: [test]
+
+permissions:
+  contents: read
+
+env:
+  PYTHONIOENCODING: utf-8
+  PYTHONUTF8: "1"
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10'
+      - name: Lấy build-33, thay bằng mã của nhánh này
+        shell: bash
+        run: |
+          gh release download build-33 --repo "$GITHUB_REPOSITORY" -p PlayerM-portable.zip
+          7z x PlayerM-portable.zip > /dev/null
+          bash tools/wintest/thay-ma.sh
+          pip install edge-tts numpy scipy > /dev/null
+          curl -sL -o ff.zip https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip
+          7z e ff.zip -off "*/bin/ffmpeg.exe" -r > /dev/null
+      - name: Lấy CrispASR (bản CPU, máy này không có card) và Haas-ja GGUF
+        shell: bash
+        run: |
+          gh release view --repo CrispStrobe/CrispASR --json tagName,publishedAt,assets --jq '.tagName, .publishedAt, (.assets[] | select(.name|test("windows|runtime")) | "\(.name) \(.size)")'
+          mkdir -p ca; gh release download --repo CrispStrobe/CrispASR -p 'crispasr-windows-x86_64-cpu.zip' -D ca
+          7z x -y -oca/cpu ca/crispasr-windows-x86_64-cpu.zip > /dev/null; find ca/cpu -type f | head -40
+          curl -sL -o ca/haas-ja-v1.0-q8_0.gguf https://huggingface.co/cstr/Haas-ja-v1.0-GGUF/resolve/607fa1450398d589643fbb0e8bb1d0424af68d11/haas-ja-v1.0-q8_0.gguf
+          sha256sum ca/*.gguf; ls -l ca
+          X=$(find ca/cpu -name crispasr.exe | head -1); "$X" --help 2>&1 | grep -i "server\|--port\|--host\|gpu\|-dev\|--backend" | head -40 || true
+      - name: Thử
+        shell: bash
+        run: python tools/nghe/that.py PlayerM ca
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nghe
+          path: |
+            kq
