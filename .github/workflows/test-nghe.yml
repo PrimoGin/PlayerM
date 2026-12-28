@@ -35,7 +35,7 @@ jobs:
           gh release download build-33 --repo "$GITHUB_REPOSITORY" -p PlayerM-portable.zip
           7z x PlayerM-portable.zip > /dev/null
           bash tools/wintest/thay-ma.sh
-          pip install edge-tts numpy scipy > /dev/null
+          pip install edge-tts numpy scipy onnxruntime transformers > /dev/null
           curl -sL -o ff.zip https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip
           7z e ff.zip -off "*/bin/ffmpeg.exe" -r > /dev/null
       - name: Lấy CrispASR (bản CPU, máy này không có card) và Haas-ja GGUF

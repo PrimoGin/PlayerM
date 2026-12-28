@@ -79,8 +79,28 @@ def run(name, asr, soft):
             h = "".join(c["t"] for c in a if min(c["e"], e * 1000) - max(c["s"], b * 1000) > 150); hit += bool(h); sim += difflib.SequenceMatcher(None, clean(s), clean(h)).ratio()
         print(f"   {k:22s} có chữ {hit}/{len(g)} · giống lời gốc {sim / len(g) * 100:.0f}%")
     junk = [c["t"] for c in a if c["s"] >= music[0] * 1000 - 200]; print(f"   60 giây không lời: {len(junk)} câu rác {junk[:12]}", flush=True)
+    if "Haas-ja" in name:
+        for z in a: print(f"     {z['s'] / 1000:7.2f}-{z['e'] / 1000:7.2f} {z['t']}", flush=True)
     json.dump(a, open(f"kq/{re.sub(r'[^A-Za-z0-9]+', '-', name)}.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+def probe():
+    """Số thô của WhisperSeg quanh từng câu thật: vào sớm/muộn, ra sớm/muộn bao nhiêu ms, chỗ lặng giữa hai câu xuống tới đâu."""
+    import onnxruntime as ort
+    from transformers import WhisperFeatureExtractor
+    y = np.fromfile("kq/ja.raw", "<i2").astype("f4") / 32768; fe = WhisperFeatureExtractor(feature_size=80); se = ort.InferenceSession(os.path.join(data, "models", "whisperseg", "whisperseg.onnx"))
+    print("vào", [(v.name, v.shape) for v in se.get_inputs()], "ra", [(v.name, v.shape) for v in se.get_outputs()])
+    P = np.full(len(y) // 320 + 1600, np.nan); t0 = time.time(); n = 0
+    for a in range(0, len(y), SR * 25):
+        o = se.run(None, {se.get_inputs()[0].name: fe(y[a:a + SR * 30], sampling_rate=SR, return_tensors="np").input_features})[0][0]; n += 1; o = 1 / (1 + np.exp(-o))
+        f = a // 320; k = 0 if a == 0 else 125; P[f + k:f + 1500] = o[k:]
+    print(f"{(time.time() - t0) / n * 1000:.0f} ms một cửa sổ (python)")
+    np.set_printoptions(precision=2, suppress=True, linewidth=250)
+    for j, (k, b, e, s) in enumerate(tl):
+        fb, fe_ = int(b * 50), int(e * 50); nx = int(tl[j + 1][1] * 50) if j + 1 < len(tl) else fe_ + 60; on = [i for i in range(max(0, fb - 40), nx) if P[i] >= .35]; gap = P[fe_:nx]
+        print(f"  {k[:10]:10s} vào {((on[0] if on else 0) - fb) * 20:+5d} ms · ra {(max([i for i in on if i < fe_ + 65], default=0) - fe_) * 20:+5d} ms · đáy chỗ lặng {gap.min():.2f} · dưới 0,2: {(gap < .2).sum() * 20} ms · dưới 0,35: {(gap < .35).sum() * 20} ms · trong câu thấp nhất {P[fb + 5:fe_ - 5].min():.2f}")
+    m = P[int(music[0] * 50):int(music[1] * 50)]; print("không lời: cao nhất", round(float(np.nanmax(m)), 2), flush=True)
+
 if not left:
+    probe()
     run("Haas-ja Silero", "haas-ja", False); run("Haas-ja WhisperSeg", "haas-ja", True)
 
 exe = glob.glob(os.path.join(ca, "cpu", "**", "crispasr.exe"), recursive=True)[0]
